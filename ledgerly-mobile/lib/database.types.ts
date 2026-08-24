@@ -1,6 +1,6 @@
-import type { Database } from "../../ledgerly-web/src/integrations/supabase/types";
+import type { Database } from "../supabase/types";
 
-export type { Database } from "../../ledgerly-web/src/integrations/supabase/types";
+export type { Database } from "../supabase/types";
 
 export type Tables<T extends keyof Database["public"]["Tables"]> =
   Database["public"]["Tables"][T]["Row"];

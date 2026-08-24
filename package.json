@@ -1,5 +1,12 @@
 {
+  "name": "ledgerly-monorepo",
+  "private": true,
+  "scripts": {
+    "verify:sync": "node tools/verify-supabase-sync.mjs",
+    "test:sync": "node tests/database/supabase-sync.test.mjs"
+  },
   "dependencies": {
+    "@opentelemetry/api": "^1.9.1",
     "supabase": "^2.109.1"
   }
 }

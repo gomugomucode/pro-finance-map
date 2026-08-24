@@ -7,8 +7,27 @@ on:
     branches: [ main, develop ]
 
 jobs:
+  database-sync-ci:
+    name: Supabase Database Sync & Parity Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify Supabase Migration Parity
+        run: node tools/verify-supabase-sync.mjs
+
+      - name: Run Schema Drift Test Suite
+        run: node tests/database/supabase-sync.test.mjs
+
   web-ci:
     name: Ledgerly Web - Lint, Typecheck, Test & Build
+    needs: [ database-sync-ci ]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -25,6 +44,11 @@ jobs:
         run: |
           cd ledgerly-web
           npm ci
+
+      - name: Verify Web Local Supabase Sync Script
+        run: |
+          cd ledgerly-web
+          npm run db:verify
 
       - name: Run Web Linting
         run: |
@@ -43,6 +67,7 @@ jobs:
 
   mobile-ci:
     name: Ledgerly Mobile - Typecheck & Tests
+    needs: [ database-sync-ci ]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -59,6 +84,11 @@ jobs:
         run: |
           cd ledgerly-mobile
           npm ci
+
+      - name: Verify Mobile Local Supabase Sync Script
+        run: |
+          cd ledgerly-mobile
+          npm run db:verify
 
       - name: Run Mobile Type Check
         run: |
