@@ -26,6 +26,9 @@ dist-ssr/
 .expo/
 android/
 ios/
+test-results/
+playwright-report/
+coverage/
 
 # Logs & Debug
 logs
