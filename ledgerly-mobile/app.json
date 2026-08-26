@@ -25,11 +25,16 @@
       "package": "app.ledgerly.mobile",
       "permissions": [
         "CAMERA",
-        "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE",
         "USE_BIOMETRIC",
-        "RECEIVE_SMS",
-        "READ_SMS"
+        "USE_FINGERPRINT",
+        "VIBRATE"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_SMS",
+        "android.permission.RECEIVE_SMS",
+        "android.permission.SEND_SMS",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {
@@ -38,7 +43,15 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      "expo-local-authentication"
+      "expo-local-authentication",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "The app accesses your photos to allow you to upload receipt and invoice attachments.",
+          "cameraPermission": "The app accesses your camera to allow you to snap photos of physical receipts and invoices.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "extra": {
       "router": {
