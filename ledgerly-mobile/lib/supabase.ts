@@ -60,3 +60,58 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_ANON_KEY, 
     detectSessionInUrl: false,
   },
 });
+
+export async function signInWithGoogleOAuth() {
+  const Linking = await import("expo-linking");
+  const redirectUrl = Linking.createURL("auth/callback");
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: redirectUrl,
+      skipBrowserRedirect: true,
+    },
+  });
+
+  if (error) throw error;
+  if (data?.url) {
+    await Linking.openURL(data.url);
+  }
+  return data;
+}
+
+export async function extractSessionFromUrl(url: string) {
+  try {
+    const hashIndex = url.indexOf("#");
+    const queryIndex = url.indexOf("?");
+    const paramsString =
+      hashIndex !== -1
+        ? url.substring(hashIndex + 1)
+        : queryIndex !== -1
+        ? url.substring(queryIndex + 1)
+        : "";
+
+    if (!paramsString) return null;
+
+    const params = new URLSearchParams(paramsString);
+    const access_token = params.get("access_token");
+    const refresh_token = params.get("refresh_token");
+    const code = params.get("code");
+
+    if (access_token && refresh_token) {
+      const { data, error } = await supabase.auth.setSession({
+        access_token,
+        refresh_token,
+      });
+      if (error) throw error;
+      return data.session;
+    } else if (code) {
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+      if (error) throw error;
+      return data.session;
+    }
+  } catch (err) {
+    console.warn("Failed to extract auth session from URL", err);
+  }
+  return null;
+}
+
