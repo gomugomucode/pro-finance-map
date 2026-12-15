@@ -1,0 +1,156 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { createBusinessDocument, listBusinessDocuments } from "@/lib/finance.functions";
+import { BusinessPageShell } from "@/components/BusinessPageShell";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { toast } from "sonner";
+import { Eye, FileText, Loader2, Upload } from "lucide-react";
+
+export const Route = createFileRoute("/_authenticated/documents")({
+  component: DocumentsRoute,
+});
+
+function DocumentsRoute() {
+  return (
+    <BusinessPageShell
+      title="Bills & Document Vault"
+      subtitle="Upload supplier bills, receipts, and invoices to encrypted private storage."
+      requiredPermission="documents:manage"
+    >
+      {({ businessId }) => <DocumentsContent businessId={businessId} />}
+    </BusinessPageShell>
+  );
+}
+
+function DocumentsContent({ businessId }: { businessId: string }) {
+  const queryClient = useQueryClient();
+  const [entityType, setEntityType] = useState<"sale" | "purchase" | "expense" | "payment" | "general">("general");
+  const [uploading, setUploading] = useState(false);
+
+  const { data: docs = [] } = useQuery({
+    queryKey: ["business_documents", businessId],
+    queryFn: () => listBusinessDocuments({ data: { business_id: businessId } }),
+  });
+
+  const saveMutation = useMutation({
+    mutationFn: (payload: { file_name: string; storage_path: string; mime_type: string; size_bytes: number }) =>
+      createBusinessDocument({
+        data: {
+          business_id: businessId,
+          entity_type: entityType,
+          ...payload,
+        },
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["business_documents", businessId] });
+      toast.success("Document uploaded & indexed.");
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to index document"),
+  });
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) {
+      toast.error("File exceeds 15 MB limit.");
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const storagePath = `business/${businessId}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const { error } = await supabase.storage.from("receipts").upload(storagePath, file, {
+        contentType: file.type || "application/octet-stream",
+      });
+      if (error) throw error;
+
+      await saveMutation.mutateAsync({
+        file_name: file.name,
+        storage_path: storagePath,
+        mime_type: file.type || "application/octet-stream",
+        size_bytes: file.size,
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
+  };
+
+  const openPreview = async (path: string) => {
+    const { data, error } = await supabase.storage.from("receipts").createSignedUrl(path, 120);
+    if (error || !data?.signedUrl) {
+      toast.error(error?.message || "Could not generate signed preview URL");
+      return;
+    }
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="card-elevated p-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1.5 w-full sm:w-64">
+          <Label>Document Category</Label>
+          <Select value={entityType} onValueChange={(v: typeof entityType) => setEntityType(v)}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="general">General Business Doc</SelectItem>
+              <SelectItem value="sale">Sales Invoice</SelectItem>
+              <SelectItem value="purchase">Supplier Bill</SelectItem>
+              <SelectItem value="expense">Expense Receipt</SelectItem>
+              <SelectItem value="payment">Payment Slip</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <label className="inline-flex items-center gap-2 rounded-lg bg-primary-action px-4 py-2.5 text-sm font-semibold text-white cursor-pointer hover:opacity-95 transition">
+          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+          <span>{uploading ? "Uploading..." : "Upload Bill / Receipt"}</span>
+          <input
+            type="file"
+            accept="image/*,application/pdf"
+            onChange={handleFileChange}
+            disabled={uploading}
+            className="hidden"
+          />
+        </label>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {docs.length === 0 ? (
+          <div className="col-span-full card-elevated p-10 text-center text-xs text-muted-foreground">
+            No bills or documents uploaded yet.
+          </div>
+        ) : (
+          docs.map((d: any) => (
+            <div key={d.id} className="card-elevated p-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent text-primary">
+                  <FileText className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold truncate">{d.file_name}</div>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <Badge variant="outline" className="text-[10px] capitalize">{d.entity_type}</Badge>
+                    <span className="text-[11px] text-muted-foreground">
+                      {(d.size_bytes / 1024).toFixed(1)} KB
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <Button size="icon" variant="ghost" onClick={() => openPreview(d.storage_path)}>
+                <Eye className="h-4 w-4" />
+              </Button>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

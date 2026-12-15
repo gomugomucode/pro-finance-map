@@ -2,6 +2,17 @@ import { WorkspaceType, MODULE_REGISTRY, SystemModule } from "./modules";
 import { PERSONA_CONFIG, getPersonaConfig, isCapabilityExcludedForPersona } from "./personas";
 
 export type CapabilityId =
+  | "business"
+  | "sales"
+  | "purchases"
+  | "expenses"
+  | "parties"
+  | "inventory"
+  | "business-accounts"
+  | "reports"
+  | "documents"
+  | "staff"
+  | "business-settings"
   | "dashboard"
   | "insights"
   | "accounts"

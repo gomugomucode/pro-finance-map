@@ -78,23 +78,23 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "theme-color", content: "#0B0F14" },
-      { title: "Ledgerly — Your money, in focus" },
+      { title: "KhataFlow — Business Management & Accounting Platform" },
       {
         name: "description",
         content:
-          "A premium personal finance operating system. Track accounts, spending, and net worth across every wallet in one calm dashboard.",
+          "Modern SME business management, invoicing, inventory tracking, customer/supplier khata ledgers, and real-time financial reports.",
       },
-      { property: "og:title", content: "Ledgerly — Your money, in focus" },
+      { property: "og:title", content: "KhataFlow — Business Management & Accounting Platform" },
       {
         property: "og:description",
-        content: "Track accounts, spending, and net worth in one premium dark dashboard.",
+        content: "Manage sales, purchases, inventory, party ledgers, and staff in one workspace.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "Ledgerly" },
+      { name: "twitter:title", content: "KhataFlow" },
       {
         name: "twitter:description",
-        content: "Your personal finance operating system.",
+        content: "Business management, billing, inventory & khata platform.",
       },
     ],
     links: [
@@ -133,12 +133,17 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
-    });
-    return () => sub.subscription.unsubscribe();
+    try {
+      const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+        if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+        router.invalidate();
+        if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+      });
+      return () => sub.subscription.unsubscribe();
+    } catch {
+      // Allow public marketing routes to render gracefully before .env is configured
+      return undefined;
+    }
   }, [router, queryClient]);
 
   return (

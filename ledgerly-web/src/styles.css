@@ -3,8 +3,8 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Premium Fintech Design Tokens (Light & Dark Themes)
- * Linear / Stripe / Notion / Apple inspired design system.
+/* KhataFlow Business SaaS Design Tokens (Light & Dark Themes)
+ * Crisp flat borders, emerald primary action, tabular financial numerals.
  */
 
 @theme inline {
@@ -66,135 +66,133 @@
 }
 
 :root {
-  --radius: 0.875rem;
+  --radius: 0.75rem;
 
-  /* Ledgerly Visual Identity — Deep Navy + Royal Blue + Violet (Light Theme) */
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #ffffff;
+  --foreground: #0a090b;
 
-  --surface: #f1f5f9;
-  --surface-muted: #f1f5f9;
+  --surface: #f9f9fb;
+  --surface-muted: #f5f5f7;
   --elevated: #ffffff;
 
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #0a090b;
 
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
+  --popover-foreground: #0a090b;
 
-  --primary: #172554; /* Deep Navy */
-  --primary-action: #2563eb; /* Royal Blue Interactive */
+  --primary: #26a579;
+  --primary-action: #3ab98d;
   --primary-foreground: #ffffff;
 
-  --secondary: #7c3aed; /* Soft/Royal Violet */
+  --secondary: #0f172a;
   --secondary-foreground: #ffffff;
 
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
+  --muted: #f5f5f7;
+  --muted-foreground: #4b4b4b;
 
-  --accent: #eff6ff; /* Very soft royal blue tint */
-  --accent-foreground: #1e3a8a;
+  --accent: #ecfdf5;
+  --accent-foreground: #065f46;
 
-  --destructive: #f43f5e; /* Rose Red */
+  --destructive: #ef4444;
   --destructive-foreground: #ffffff;
 
-  --success: #10b981; /* Emerald Green (Financial Positive Only) */
+  --success: #26a579;
   --success-foreground: #ffffff;
 
-  --warning: #f59e0b; /* Amber Warning */
+  --warning: #f59e0b;
   --warning-foreground: #1e293b;
 
-  --info: #60a5fa; /* Sky Blue Info */
+  --info: #0ea5e9;
   --info-foreground: #0f172a;
 
-  --income: #10b981;
-  --expense: #f43f5e;
+  --income: #26a579;
+  --expense: #ef4444;
   --transfer: #3b82f6;
 
-  --border: #e2e8f0;
-  --input: #e2e8f0;
-  --ring: #2563eb40;
+  --border: #e6e6e6;
+  --input: #e6e6e6;
+  --ring: #3ab98d40;
 
-  --chart-1: #2563eb; /* Royal Blue */
-  --chart-2: #7c3aed; /* Violet */
-  --chart-3: #60a5fa; /* Sky Blue */
-  --chart-4: #10b981; /* Income Green */
-  --chart-5: #f43f5e; /* Expense Rose */
+  --chart-1: #3ab98d;
+  --chart-2: #0f172a;
+  --chart-3: #3b82f6;
+  --chart-4: #10b981;
+  --chart-5: #ef4444;
 
-  --sidebar: #172554; /* Deep Navy Sidebar */
-  --sidebar-foreground: #f8fafc;
-  --sidebar-primary: #2563eb;
+  --sidebar: #f9fafb;
+  --sidebar-foreground: #0a090b;
+  --sidebar-primary: #26a579;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #1e3a8a;
-  --sidebar-accent-foreground: #f8fafc;
-  --sidebar-border: #1e293b;
-  --sidebar-ring: #2563eb40;
+  --sidebar-accent: #ecfdf5;
+  --sidebar-accent-foreground: #065f46;
+  --sidebar-border: #e6e6e6;
+  --sidebar-ring: #3ab98d40;
 }
 
 .dark {
   color-scheme: dark;
 
-  /* Ledgerly Visual Identity — Deep Navy + Royal Blue + Violet (Dark Theme) */
-  --background: #080d1a; /* Deep Navy Charcoal */
-  --foreground: #f8fafc;
+  --background: #0b0e14;
+  --foreground: #eeeef0;
 
-  --surface: #0f172a;
-  --surface-muted: #172033;
-  --elevated: #172033;
+  --surface: #12161f;
+  --surface-muted: #191f2b;
+  --elevated: #171c26;
 
-  --card: #0f172a;
-  --card-foreground: #f8fafc;
+  --card: #12161f;
+  --card-foreground: #eeeef0;
 
-  --popover: #0f172a;
-  --popover-foreground: #f8fafc;
+  --popover: #12161f;
+  --popover-foreground: #eeeef0;
 
-  --primary: #93c5fd; /* Soft Navy / Blue */
-  --primary-action: #3b82f6; /* Royal Blue */
-  --primary-foreground: #0f172a;
+  --primary: #29ad82;
+  --primary-action: #3ab98d;
+  --primary-foreground: #ffffff;
 
-  --secondary: #8b5cf6; /* Royal Violet */
-  --secondary-foreground: #ffffff;
+  --secondary: #1f2937;
+  --secondary-foreground: #f8fafc;
 
-  --muted: #172033;
-  --muted-foreground: #94a3b8;
+  --muted: #191f2b;
+  --muted-foreground: #9394a1;
 
-  --accent: #1e293b;
-  --accent-foreground: #f8fafc;
+  --accent: #132c24;
+  --accent-foreground: #6ee7b7;
 
   --destructive: #f43f5e;
   --destructive-foreground: #ffffff;
 
-  --success: #10b981;
-  --success-foreground: #080d1a;
+  --success: #29ad82;
+  --success-foreground: #ffffff;
 
   --warning: #f59e0b;
-  --warning-foreground: #080d1a;
+  --warning-foreground: #0b0e14;
 
-  --info: #60a5fa;
-  --info-foreground: #080d1a;
+  --info: #38bdf8;
+  --info-foreground: #0b0e14;
 
-  --income: #10b981;
+  --income: #29ad82;
   --expense: #f43f5e;
-  --transfer: #3b82f6;
+  --transfer: #60a5fa;
 
-  --border: #1e293b;
-  --input: #1e293b;
-  --ring: #3b82f650;
+  --border: #232a36;
+  --input: #232a36;
+  --ring: #29ad8250;
 
-  --chart-1: #3b82f6; /* Royal Blue */
-  --chart-2: #8b5cf6; /* Violet */
-  --chart-3: #60a5fa; /* Sky Blue */
-  --chart-4: #10b981; /* Income Green */
-  --chart-5: #f43f5e; /* Expense Rose */
+  --chart-1: #29ad82;
+  --chart-2: #38bdf8;
+  --chart-3: #a78bfa;
+  --chart-4: #10b981;
+  --chart-5: #f43f5e;
 
-  --sidebar: #080d1a;
-  --sidebar-foreground: #f8fafc;
-  --sidebar-primary: #3b82f6;
+  --sidebar: #0e1219;
+  --sidebar-foreground: #eeeef0;
+  --sidebar-primary: #29ad82;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #172033;
-  --sidebar-accent-foreground: #f8fafc;
-  --sidebar-border: #1e293b;
-  --sidebar-ring: #3b82f650;
+  --sidebar-accent: #132c24;
+  --sidebar-accent-foreground: #6ee7b7;
+  --sidebar-border: #232a36;
+  --sidebar-ring: #29ad8250;
 }
 
 @layer base {
@@ -217,16 +215,46 @@
   }
 }
 
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 38s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
 @utility glass {
-  background-color: var(--color-card);
+  background-color: color-mix(in srgb, var(--color-card) 88%, transparent);
   backdrop-filter: saturate(160%) blur(14px);
   -webkit-backdrop-filter: saturate(160%) blur(14px);
-  border: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
 }
 
 @utility card-elevated {
   background-color: var(--color-card);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-2xl);
-  box-shadow: 0 4px 12px -2px oklch(0 0 0 / 0.05);
+}
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
 }
