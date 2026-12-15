@@ -467,7 +467,7 @@ function SalesContent({
         toolbar={
           <>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="h-9 w-36 text-xs bg-card">
+              <SelectTrigger className="h-11 sm:h-9 w-[calc(50%-0.25rem)] sm:w-36 text-xs bg-card">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -481,7 +481,7 @@ function SalesContent({
               </SelectContent>
             </Select>
             <Select value={customerFilter} onValueChange={setCustomerFilter}>
-              <SelectTrigger className="h-9 w-40 text-xs bg-card">
+              <SelectTrigger className="h-11 sm:h-9 w-[calc(50%-0.25rem)] sm:w-40 text-xs bg-card">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -497,16 +497,95 @@ function SalesContent({
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="h-9 w-36 text-xs bg-card"
+              className="h-11 sm:h-9 w-[calc(50%-0.25rem)] sm:w-36 text-xs bg-card"
             />
             <Input
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="h-9 w-36 text-xs bg-card"
+              className="h-11 sm:h-9 w-[calc(50%-0.25rem)] sm:w-36 text-xs bg-card"
             />
           </>
         }
+        mobileCard={(s) => (
+          <div className="space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-mono text-xs font-semibold">{s.invoice_number}</div>
+                <div className="text-sm font-medium truncate">
+                  {s.parties?.name || "Walk-in Customer"}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {new Date(s.issued_at).toLocaleDateString()}
+                </div>
+              </div>
+              <StatusBadge status={s.status} />
+            </div>
+            <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/40 p-2.5 text-xs">
+              <div>
+                <div className="text-[11px] text-muted-foreground">Total</div>
+                <div className="font-mono font-semibold">
+                  {formatNepaliNumber(s.total_minor, currency)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-muted-foreground">Paid</div>
+                <div className="font-mono text-success">
+                  {formatNepaliNumber(s.paid_minor, currency)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-muted-foreground">Due</div>
+                <div
+                  className={`font-mono ${s.due_minor > 0 ? "text-destructive font-medium" : "text-muted-foreground"}`}
+                >
+                  {formatNepaliNumber(s.due_minor, currency)}
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {s.party_id &&
+                s.due_minor > 0 &&
+                s.status !== "cancelled" &&
+                s.status !== "returned" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setCollectSale(s);
+                      setCollectAmt((s.due_minor / 100).toString());
+                    }}
+                  >
+                    <HandCoins className="mr-1.5 h-3.5 w-3.5 text-success" /> Collect
+                  </Button>
+                )}
+              <Button size="sm" variant="outline" onClick={() => setPrintSale(s)}>
+                <Printer className="mr-1.5 h-3.5 w-3.5" /> Print / PDF
+              </Button>
+              {canReturn && s.status !== "returned" && s.status !== "cancelled" && (
+                <>
+                  {s.sale_type === "invoice" && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setConfirmAction({ type: "return", sale: s })}
+                    >
+                      <RotateCcw className="mr-1 h-3.5 w-3.5 text-warning" /> Return
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive"
+                    onClick={() => setConfirmAction({ type: "cancel", sale: s })}
+                  >
+                    <Ban className="mr-1 h-3.5 w-3.5" /> Cancel
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
       />
 
       {/* Slide-Over Invoice Creation Drawer */}
@@ -607,7 +686,7 @@ function SalesContent({
                       value={line.product_id}
                       onValueChange={(val) => handleSelectProduct(idx, val)}
                     >
-                      <SelectTrigger className="h-8 text-xs">
+                      <SelectTrigger className="h-11 sm:h-8 text-xs">
                         <SelectValue placeholder="Select inventory product" />
                       </SelectTrigger>
                       <SelectContent>
@@ -627,10 +706,10 @@ function SalesContent({
                         )
                       }
                       placeholder="Item name"
-                      className="h-8 text-xs"
+                      className="h-11 sm:h-8 text-xs"
                     />
                   </div>
-                  <div className="col-span-4 sm:col-span-2 space-y-1">
+                  <div className="col-span-6 sm:col-span-2 space-y-1">
                     <span className="text-[11px] text-muted-foreground">Qty</span>
                     <Input
                       type="number"
@@ -644,10 +723,10 @@ function SalesContent({
                           ),
                         )
                       }
-                      className="h-8 text-xs"
+                      className="h-11 sm:h-8 text-xs"
                     />
                   </div>
-                  <div className="col-span-4 sm:col-span-2 space-y-1">
+                  <div className="col-span-6 sm:col-span-2 space-y-1">
                     <span className="text-[11px] text-muted-foreground">Rate</span>
                     <Input
                       type="number"
@@ -661,10 +740,10 @@ function SalesContent({
                           ),
                         )
                       }
-                      className="h-8 text-xs"
+                      className="h-11 sm:h-8 text-xs"
                     />
                   </div>
-                  <div className="col-span-3 sm:col-span-2 space-y-1">
+                  <div className="col-span-6 sm:col-span-2 space-y-1">
                     <span className="text-[11px] text-muted-foreground">Tax %</span>
                     <Input
                       type="number"
@@ -676,16 +755,17 @@ function SalesContent({
                           prev.map((x, i) => (i === idx ? { ...x, tax_pct: e.target.value } : x)),
                         )
                       }
-                      className="h-8 text-xs"
+                      className="h-11 sm:h-8 text-xs"
                     />
                   </div>
-                  <div className="col-span-1 flex justify-end">
+                  <div className="col-span-6 sm:col-span-1 flex justify-end">
                     {lines.length > 1 && (
                       <Button
                         type="button"
                         size="icon"
                         variant="ghost"
-                        className="h-8 w-8"
+                        className="h-11 w-11 sm:h-8 sm:w-8"
+                        aria-label="Remove line item"
                         onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
                       >
                         <Trash2 className="h-3.5 w-3.5 text-destructive" />

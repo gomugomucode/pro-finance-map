@@ -475,7 +475,7 @@ function DashboardContent({
 
       {/* 4 Recharts Visualizations (2x2 Grid) */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="card-elevated p-5">
+        <div className="min-w-0 card-elevated p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="section-title">Income vs Expenses</h2>
@@ -518,7 +518,7 @@ function DashboardContent({
           </div>
         </div>
 
-        <div className="card-elevated p-5">
+        <div className="min-w-0 card-elevated p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="section-title">Sales & Purchase Volume</h2>
@@ -561,7 +561,7 @@ function DashboardContent({
           </div>
         </div>
 
-        <div className="card-elevated p-5">
+        <div className="min-w-0 card-elevated p-5">
           <div className="mb-4">
             <h2 className="section-title">Revenue & Net Profit Trend</h2>
             <p className="text-xs text-muted-foreground">
@@ -618,7 +618,7 @@ function DashboardContent({
           </div>
         </div>
 
-        <div className="card-elevated p-5">
+        <div className="min-w-0 card-elevated p-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="section-title">Expense Breakdown</h2>
@@ -633,31 +633,33 @@ function DashboardContent({
               No categorized expenses recorded yet.
             </div>
           ) : (
-            <div className="grid sm:grid-cols-2 items-center gap-4 h-60">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={expenseBreakdown}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={48}
-                    outerRadius={78}
-                    paddingAngle={2}
-                  >
-                    {expenseBreakdown.map((_, idx) => (
-                      <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "var(--color-card)",
-                      borderColor: "var(--color-border)",
-                      borderRadius: 8,
-                      fontSize: 12,
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
+            <div className="grid sm:grid-cols-2 items-center gap-4 sm:h-60">
+              <div className="h-48 sm:h-60 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={expenseBreakdown}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius={48}
+                      outerRadius={78}
+                      paddingAngle={2}
+                    >
+                      {expenseBreakdown.map((_, idx) => (
+                        <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "var(--color-card)",
+                        borderColor: "var(--color-border)",
+                        borderRadius: 8,
+                        fontSize: 12,
+                      }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
               <div className="space-y-2 text-xs">
                 {expenseBreakdown.map((item, idx) => (
                   <div key={item.name} className="flex items-center justify-between gap-2">
@@ -680,7 +682,7 @@ function DashboardContent({
       {/* Operational Widgets Grid */}
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Recent Transactions */}
-        <div className="card-elevated p-5 space-y-3">
+        <div className="min-w-0 card-elevated p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="section-title">Recent Transactions</h2>
             <Link to="/sales" className="text-xs font-medium text-primary hover:underline">
@@ -715,7 +717,7 @@ function DashboardContent({
         </div>
 
         {/* Outstanding Payments */}
-        <div className="card-elevated p-5 space-y-3">
+        <div className="min-w-0 card-elevated p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="section-title">Outstanding Balances</h2>
             <Link to="/parties" className="text-xs font-medium text-primary hover:underline">
@@ -751,7 +753,7 @@ function DashboardContent({
         </div>
 
         {/* Account Balances */}
-        <div className="card-elevated p-5 space-y-3">
+        <div className="min-w-0 card-elevated p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="section-title flex items-center gap-1.5">
               <Landmark className="h-4 w-4 text-muted-foreground" /> Account Balances
@@ -785,7 +787,7 @@ function DashboardContent({
         </div>
 
         {/* Low Stock Products */}
-        <div className="card-elevated p-5 space-y-3">
+        <div className="min-w-0 card-elevated p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="section-title flex items-center gap-1.5">
               <AlertTriangle className="h-4 w-4 text-warning" /> Low Stock Products
@@ -819,7 +821,7 @@ function DashboardContent({
         </div>
 
         {/* Top-Selling Products */}
-        <div className="card-elevated p-5 space-y-3">
+        <div className="min-w-0 card-elevated p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="section-title flex items-center gap-1.5">
               <Package className="h-4 w-4 text-muted-foreground" /> Top-Selling Products
@@ -851,7 +853,7 @@ function DashboardContent({
         </div>
 
         {/* Recent Business Activity */}
-        <div className="card-elevated p-5 space-y-3">
+        <div className="min-w-0 card-elevated p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="section-title">Recent Activity</h2>
             {canManageStaff && (

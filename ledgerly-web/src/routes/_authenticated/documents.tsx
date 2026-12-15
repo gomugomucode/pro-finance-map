@@ -143,7 +143,7 @@ function NeonDocumentsPage() {
             </SelectContent>
           </Select>
         </div>
-        <label className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground cursor-pointer hover:bg-primary/90">
+        <label className="inline-flex min-h-11 sm:min-h-0 w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground cursor-pointer hover:bg-primary/90">
           {uploading ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
@@ -161,7 +161,7 @@ function NeonDocumentsPage() {
       </div>
 
       <div className="relative max-w-sm">
-        <Search className="h-4 w-4 absolute left-3 top-2.5 text-muted-foreground" />
+        <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
         <Input
           className="pl-9"
           placeholder="Search files..."
@@ -202,7 +202,7 @@ function NeonDocumentsPage() {
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="h-8 w-8"
+                  className="h-11 w-11 sm:h-8 sm:w-8"
                   onClick={() => openPreview(d.id)}
                   title="Preview presigned URL"
                 >
@@ -211,7 +211,7 @@ function NeonDocumentsPage() {
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="h-8 w-8 text-destructive"
+                  className="h-11 w-11 sm:h-8 sm:w-8 text-destructive"
                   onClick={() => setConfirmDoc(d)}
                   title="Delete"
                 >
@@ -349,7 +349,7 @@ function DocumentsContent({ businessId }: { businessId: string }) {
           </Select>
         </div>
 
-        <label className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground cursor-pointer hover:opacity-95 transition">
+        <label className="inline-flex min-h-11 sm:min-h-0 w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground cursor-pointer hover:opacity-95 transition">
           {uploading ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
@@ -374,7 +374,7 @@ function DocumentsContent({ businessId }: { businessId: string }) {
             placeholder="Search file name..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="h-9 pl-8 text-sm bg-card"
+            className="pl-8 text-sm bg-card"
           />
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -384,7 +384,7 @@ function DocumentsContent({ businessId }: { businessId: string }) {
               size="sm"
               variant={filterType === f ? "default" : "outline"}
               onClick={() => setFilterType(f)}
-              className="capitalize text-xs h-8"
+              className="capitalize text-xs h-11 sm:h-8"
             >
               {f}
             </Button>
@@ -423,7 +423,7 @@ function DocumentsContent({ businessId }: { businessId: string }) {
                   <Button
                     size="icon"
                     variant="ghost"
-                    className="h-8 w-8"
+                    className="h-11 w-11 sm:h-8 sm:w-8"
                     onClick={() => openPreview(d.storage_path)}
                     title="Preview"
                   >
@@ -432,7 +432,7 @@ function DocumentsContent({ businessId }: { businessId: string }) {
                   <Button
                     size="icon"
                     variant="ghost"
-                    className="h-8 w-8"
+                    className="h-11 w-11 sm:h-8 sm:w-8"
                     onClick={() => setConfirmDoc(d)}
                     title="Delete"
                   >

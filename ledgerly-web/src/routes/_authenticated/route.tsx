@@ -412,6 +412,7 @@ function AppLayout() {
                     onClick={() => isMobile && setMobileOpen(false)}
                     className={cn(
                       "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors",
+                      isMobile && "min-h-11",
                       isCollapsed && "justify-center px-0",
                       isActive
                         ? "bg-accent text-accent-foreground font-semibold"
@@ -529,13 +530,16 @@ function AppLayout() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="md:hidden h-8 w-8"
+                    className="md:hidden h-11 w-11 shrink-0 -ml-1.5"
                     aria-label="Open menu"
                   >
-                    <Menu className="h-4 w-4" />
+                    <Menu className="h-5 w-5" />
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="left" className="p-0 w-72">
+                <SheetContent
+                  side="left"
+                  className="p-0 w-[min(18.5rem,85vw)] pb-[env(safe-area-inset-bottom)]"
+                >
                   {renderSidebarBody(true)}
                 </SheetContent>
               </Sheet>
@@ -561,7 +565,17 @@ function AppLayout() {
             </div>
 
             {/* Right: Search, Quick Create, Notifications, Business Pill, User */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setCmdOpen(true)}
+                className="sm:hidden h-11 w-11"
+                aria-label="Search pages"
+              >
+                <Search className="h-4 w-4" />
+              </Button>
               <button
                 type="button"
                 onClick={() => setCmdOpen(true)}
@@ -576,8 +590,12 @@ function AppLayout() {
 
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button size="sm" className="h-8 gap-1.5 text-xs font-medium">
-                    <Plus className="h-3.5 w-3.5" />
+                  <Button
+                    size="sm"
+                    className="h-11 sm:h-8 min-w-11 sm:min-w-0 gap-1.5 text-xs font-medium"
+                    aria-label="Quick Create"
+                  >
+                    <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                     <span className="hidden sm:inline">Quick Create</span>
                   </Button>
                 </DropdownMenuTrigger>
@@ -622,7 +640,7 @@ function AppLayout() {
                     type="button"
                     variant="outline"
                     size="icon"
-                    className="relative h-8 w-8"
+                    className="relative h-11 w-11 sm:h-8 sm:w-8"
                     aria-label="Notifications"
                   >
                     <Bell className="h-4 w-4" />
@@ -633,7 +651,7 @@ function AppLayout() {
                     )}
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent align="end" className="w-80 p-3">
+                <PopoverContent align="end" className="w-[min(20rem,calc(100vw-1rem))] p-3">
                   <div className="flex items-center justify-between border-b border-border pb-2 mb-2">
                     <span className="text-xs font-semibold">Notifications</span>
                     {unreadAlerts.length > 0 && (
@@ -684,7 +702,7 @@ function AppLayout() {
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className="rounded-full focus:outline-none focus:ring-2 focus:ring-ring"
+                    className="grid h-11 w-11 sm:h-auto sm:w-auto place-items-center rounded-full focus:outline-none focus:ring-2 focus:ring-ring"
                     aria-label="User menu"
                   >
                     <UserAvatar

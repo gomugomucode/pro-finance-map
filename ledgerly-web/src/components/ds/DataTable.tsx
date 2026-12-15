@@ -45,6 +45,7 @@ interface DataTableProps<T> {
   emptyAction?: ReactNode;
   initialPageSize?: number;
   onRowClick?: (row: T) => void;
+  mobileCard?: (row: T) => ReactNode;
 }
 
 export function DataTable<T>({
@@ -62,6 +63,7 @@ export function DataTable<T>({
   emptyAction,
   initialPageSize = 10,
   onRowClick,
+  mobileCard,
 }: DataTableProps<T>) {
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
@@ -119,7 +121,9 @@ export function DataTable<T>({
           ) : (
             <div />
           )}
-          {toolbar && <div className="flex flex-wrap items-center gap-2">{toolbar}</div>}
+          {toolbar && (
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">{toolbar}</div>
+          )}
         </div>
       )}
 
@@ -144,86 +148,105 @@ export function DataTable<T>({
           action={emptyAction}
         />
       ) : (
-        <div className="card-elevated overflow-hidden">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent border-border bg-muted/30">
-                  {columns.map((col) => {
-                    const isSorted = sortKey === col.key;
-                    return (
-                      <TableHead
-                        key={col.key}
-                        className={cn(
-                          "h-10 text-xs font-medium text-muted-foreground",
-                          col.align === "right" && "text-right",
-                          col.align === "center" && "text-center",
-                          col.className,
-                        )}
-                      >
-                        {col.sortValue ? (
-                          <button
-                            type="button"
-                            onClick={() => toggleSort(col)}
-                            className={cn(
-                              "inline-flex items-center gap-1 hover:text-foreground transition-colors",
-                              col.align === "right" && "flex-row-reverse",
-                            )}
-                          >
-                            <span>{col.header}</span>
-                            {isSorted ? (
-                              sortDir === "asc" ? (
-                                <ArrowUp className="h-3 w-3 text-primary" />
+        <div className="space-y-3">
+          {mobileCard && (
+            <div className="space-y-2.5 md:hidden">
+              {pageRows.map((row) => (
+                <div
+                  key={getRowKey(row)}
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  className={cn(
+                    "card-elevated p-4 transition-colors",
+                    onRowClick && "cursor-pointer active:bg-muted/40",
+                  )}
+                >
+                  {mobileCard(row)}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className={cn("card-elevated overflow-hidden", mobileCard && "hidden md:block")}>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent border-border bg-muted/30">
+                    {columns.map((col) => {
+                      const isSorted = sortKey === col.key;
+                      return (
+                        <TableHead
+                          key={col.key}
+                          className={cn(
+                            "h-10 text-xs font-medium text-muted-foreground whitespace-nowrap",
+                            col.align === "right" && "text-right",
+                            col.align === "center" && "text-center",
+                            col.className,
+                          )}
+                        >
+                          {col.sortValue ? (
+                            <button
+                              type="button"
+                              onClick={() => toggleSort(col)}
+                              className={cn(
+                                "inline-flex items-center gap-1 hover:text-foreground transition-colors",
+                                col.align === "right" && "flex-row-reverse",
+                              )}
+                            >
+                              <span>{col.header}</span>
+                              {isSorted ? (
+                                sortDir === "asc" ? (
+                                  <ArrowUp className="h-3 w-3 text-primary" />
+                                ) : (
+                                  <ArrowDown className="h-3 w-3 text-primary" />
+                                )
                               ) : (
-                                <ArrowDown className="h-3 w-3 text-primary" />
-                              )
-                            ) : (
-                              <ArrowUpDown className="h-3 w-3 opacity-40" />
-                            )}
-                          </button>
-                        ) : (
-                          col.header
-                        )}
-                      </TableHead>
-                    );
-                  })}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {pageRows.map((row) => (
-                  <TableRow
-                    key={getRowKey(row)}
-                    onClick={onRowClick ? () => onRowClick(row) : undefined}
-                    className={cn(
-                      "border-border/70 transition-colors hover:bg-muted/40",
-                      onRowClick && "cursor-pointer",
-                    )}
-                  >
-                    {columns.map((col) => (
-                      <TableCell
-                        key={col.key}
-                        className={cn(
-                          "py-3 text-sm",
-                          col.align === "right" && "text-right",
-                          col.align === "center" && "text-center",
-                          col.className,
-                        )}
-                      >
-                        {col.render(row)}
-                      </TableCell>
-                    ))}
+                                <ArrowUpDown className="h-3 w-3 opacity-40" />
+                              )}
+                            </button>
+                          ) : (
+                            col.header
+                          )}
+                        </TableHead>
+                      );
+                    })}
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {pageRows.map((row) => (
+                    <TableRow
+                      key={getRowKey(row)}
+                      onClick={onRowClick ? () => onRowClick(row) : undefined}
+                      className={cn(
+                        "border-border/70 transition-colors hover:bg-muted/40",
+                        onRowClick && "cursor-pointer",
+                      )}
+                    >
+                      {columns.map((col) => (
+                        <TableCell
+                          key={col.key}
+                          className={cn(
+                            "py-3 text-sm",
+                            col.align === "right" && "text-right",
+                            col.align === "center" && "text-center",
+                            col.className,
+                          )}
+                        >
+                          {col.render(row)}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </div>
 
           {/* Pagination Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5 text-xs text-muted-foreground no-print">
+          <div className="card-elevated flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs text-muted-foreground no-print">
             <div>
               Showing{" "}
               <span className="font-medium text-foreground">
-                {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, sortedData.length)}
+                {(safePage - 1) * pageSize + 1}-{Math.min(safePage * pageSize, sortedData.length)}
               </span>{" "}
               of <span className="font-medium text-foreground">{sortedData.length}</span>
             </div>
@@ -238,7 +261,7 @@ export function DataTable<T>({
                     setPage(1);
                   }}
                 >
-                  <SelectTrigger className="h-7 w-16 text-xs">
+                  <SelectTrigger className="h-10 sm:h-7 w-16 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -256,7 +279,7 @@ export function DataTable<T>({
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="h-7 w-7"
+                  className="h-10 w-10 sm:h-7 sm:w-7"
                   disabled={safePage <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   aria-label="Previous page"
@@ -270,7 +293,7 @@ export function DataTable<T>({
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="h-7 w-7"
+                  className="h-10 w-10 sm:h-7 sm:w-7"
                   disabled={safePage >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   aria-label="Next page"

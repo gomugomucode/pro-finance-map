@@ -286,6 +286,40 @@ function BusinessAccountsContent({
         emptyIcon={<Landmark className="h-5 w-5" />}
         emptyTitle="No account transactions yet"
         emptyDescription="Sales collections, purchase payouts, expenses, and transfers will be logged here."
+        mobileCard={(t) => (
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="text-sm font-medium truncate">{t.business_accounts?.name || "-"}</div>
+              <div className="text-xs text-muted-foreground truncate">{t.note || "-"}</div>
+              <div className="flex items-center gap-2">
+                <StatusBadge
+                  status={t.tx_type.includes("in") || t.tx_type === "opening" ? "paid" : "unpaid"}
+                  label={t.tx_type.replace(/_/g, " ")}
+                />
+                <span className="text-[11px] text-muted-foreground">
+                  {new Date(t.occurred_at).toLocaleDateString()}
+                </span>
+              </div>
+            </div>
+            <div className="text-right shrink-0 space-y-1">
+              <div className="font-mono text-sm font-semibold">
+                {formatNepaliNumber(t.amount_minor, currency)}
+              </div>
+              {canWrite && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={t.reconciled ? "secondary" : "outline"}
+                  onClick={() =>
+                    reconcileMutation.mutate({ txId: t.id, reconciled: !t.reconciled })
+                  }
+                >
+                  {t.reconciled ? "Reconciled" : "Reconcile"}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
       />
 
       <Dialog open={addOpen && canWrite} onOpenChange={setAddOpen}>
@@ -309,7 +343,7 @@ function BusinessAccountsContent({
                 placeholder="e.g. Nabil Current A/C"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Type</Label>
                 <Select
@@ -446,7 +480,7 @@ function BusinessAccountsContent({
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Type</Label>
                 <Select value={manType} onValueChange={(v: "inflow" | "outflow") => setManType(v)}>

@@ -410,7 +410,7 @@ function InventoryContent({
             toolbar={
               <>
                 <Select value={catFilter} onValueChange={setCatFilter}>
-                  <SelectTrigger className="h-9 w-40 text-xs bg-card">
+                  <SelectTrigger className="h-11 sm:h-9 w-full sm:w-40 text-xs bg-card">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -422,27 +422,28 @@ function InventoryContent({
                     ))}
                   </SelectContent>
                 </Select>
-                <label className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 h-9 text-xs font-medium cursor-pointer">
+                <label className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 h-11 sm:h-9 text-xs font-medium cursor-pointer">
                   <input
                     type="checkbox"
                     checked={lowStockOnly}
                     onChange={(e) => setLowStockOnly(e.target.checked)}
+                    className="h-5 w-5 sm:h-4 sm:w-4"
                   />
                   Low stock only
                 </label>
                 {canWrite && (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex w-full sm:w-auto items-center gap-1.5">
                     <Input
                       placeholder="New category..."
                       value={newCatName}
                       onChange={(e) => setNewCatName(e.target.value)}
-                      className="w-36 h-9 text-xs bg-card"
+                      className="flex-1 sm:w-36 h-11 sm:h-9 text-xs bg-card"
                     />
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="h-9 text-xs"
+                      className="h-11 sm:h-9 text-xs shrink-0"
                       disabled={!newCatName.trim() || catMutation.isPending}
                       onClick={() => catMutation.mutate()}
                     >
@@ -452,6 +453,63 @@ function InventoryContent({
                 )}
               </>
             }
+            mobileCard={(p) => {
+              const qty = Number(p.current_stock);
+              const status =
+                qty <= 0
+                  ? "out_of_stock"
+                  : qty <= Number(p.min_stock_threshold)
+                    ? "low_stock"
+                    : "in_stock";
+              return (
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium break-words">{p.name}</div>
+                      <div className="font-mono text-xs text-muted-foreground break-all">
+                        {p.sku || "-"} {p.barcode ? `· ${p.barcode}` : ""}
+                      </div>
+                    </div>
+                    <StatusBadge status={status} label={`${qty} ${p.unit}`} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/40 p-2.5 text-xs">
+                    <div>
+                      <div className="text-[11px] text-muted-foreground">Cost Price</div>
+                      <div className="font-mono">
+                        {formatNepaliNumber(p.purchase_price_minor, currency)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-muted-foreground">Selling Price</div>
+                      <div className="font-mono font-semibold">
+                        {formatNepaliNumber(p.selling_price_minor, currency)}
+                      </div>
+                    </div>
+                  </div>
+                  {canWrite && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setEditProd({
+                            ...p,
+                            category_id: p.category_id ?? "none",
+                            purchaseMajor: (p.purchase_price_minor / 100).toString(),
+                            sellingMajor: (p.selling_price_minor / 100).toString(),
+                          })
+                        }
+                      >
+                        <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => setAdjustProd(p)}>
+                        <ArrowUpDown className="mr-1.5 h-3.5 w-3.5" /> Adjust Stock
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            }}
           />
         </TabsContent>
 
@@ -463,6 +521,26 @@ function InventoryContent({
             loading={isLoading}
             emptyTitle="No stock movements yet"
             emptyDescription="Sales, purchases, and manual adjustments will appear here automatically."
+            mobileCard={(m) => (
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="text-sm font-medium truncate">{m.products?.name || "-"}</div>
+                  <div className="text-xs text-muted-foreground truncate">{m.note || "-"}</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {new Date(m.created_at).toLocaleString()}
+                  </div>
+                </div>
+                <div className="text-right shrink-0 space-y-1">
+                  <StatusBadge
+                    status={m.movement_type.includes("in") ? "in_stock" : "returned"}
+                    label={m.movement_type}
+                  />
+                  <div className="font-mono text-xs font-semibold">
+                    {m.quantity} {m.products?.unit || ""}
+                  </div>
+                </div>
+              </div>
+            )}
           />
         </TabsContent>
       </Tabs>
@@ -489,7 +567,7 @@ function InventoryContent({
                 placeholder="e.g. Basmati Rice 25kg"
               />
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div className="space-y-1.5">
                 <Label>SKU</Label>
                 <Input value={sku} onChange={(e) => setSku(e.target.value)} placeholder="RICE-25" />
@@ -507,7 +585,7 @@ function InventoryContent({
                 <Input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="pcs" />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Purchase Price</Label>
                 <Input
@@ -529,7 +607,7 @@ function InventoryContent({
                 />
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div className="space-y-1.5">
                 <Label>Opening Stock</Label>
                 <Input
@@ -596,7 +674,7 @@ function InventoryContent({
                   onChange={(e) => setEditProd({ ...editProd, name: e.target.value })}
                 />
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div className="space-y-1.5">
                   <Label>SKU</Label>
                   <Input
@@ -619,7 +697,7 @@ function InventoryContent({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>Purchase Price</Label>
                   <Input
@@ -639,7 +717,7 @@ function InventoryContent({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>Min Threshold</Label>
                   <Input
@@ -691,7 +769,7 @@ function InventoryContent({
               adjustMutation.mutate();
             }}
           >
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Direction</Label>
                 <Select value={adjDir} onValueChange={(v: "in" | "out") => setAdjDir(v)}>

@@ -370,21 +370,21 @@ function PartiesContent({
         }
         toolbar={
           <>
-            <Tabs value={tab} onValueChange={setTab}>
-              <TabsList className="h-9">
-                <TabsTrigger value="all" className="text-xs">
+            <Tabs value={tab} onValueChange={setTab} className="w-full sm:w-auto">
+              <TabsList className="w-full sm:w-auto">
+                <TabsTrigger value="all" className="text-xs flex-1 sm:flex-none">
                   All
                 </TabsTrigger>
-                <TabsTrigger value="customer" className="text-xs">
+                <TabsTrigger value="customer" className="text-xs flex-1 sm:flex-none">
                   Customers
                 </TabsTrigger>
-                <TabsTrigger value="supplier" className="text-xs">
+                <TabsTrigger value="supplier" className="text-xs flex-1 sm:flex-none">
                   Suppliers
                 </TabsTrigger>
               </TabsList>
             </Tabs>
             <Select value={balanceFilter} onValueChange={setBalanceFilter}>
-              <SelectTrigger className="h-9 w-36 text-xs bg-card">
+              <SelectTrigger className="h-11 sm:h-9 w-full sm:w-36 text-xs bg-card">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -396,6 +396,59 @@ function PartiesContent({
             </Select>
           </>
         }
+        mobileCard={(p) => {
+          const isRec = p.current_balance_minor > 0;
+          const isPay = p.current_balance_minor < 0;
+          return (
+            <div className="space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold truncate">{p.name}</div>
+                  <div className="font-mono text-xs text-muted-foreground capitalize">
+                    {p.phone || p.type}
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div
+                    className={`font-mono text-sm font-semibold ${isRec ? "text-success" : isPay ? "text-destructive" : "text-muted-foreground"}`}
+                  >
+                    {formatNepaliNumber(Math.abs(p.current_balance_minor), currency)}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {isRec ? "To collect" : isPay ? "To pay" : "Settled"}
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button size="sm" variant="outline" onClick={() => setSelectedPartyId(p.id)}>
+                  <BookOpen className="mr-1.5 h-3.5 w-3.5" /> Ledger
+                </Button>
+                {canWrite && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setPaymentParty(p);
+                        setPayDir(p.current_balance_minor < 0 ? "out" : "in");
+                      }}
+                    >
+                      <HandCoins className="mr-1.5 h-3.5 w-3.5" /> Pay
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditParty({ ...p })}>
+                      <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
+                    </Button>
+                    {p.current_balance_minor > 0 && (
+                      <Button size="sm" variant="ghost" onClick={() => reminderMutation.mutate(p)}>
+                        <Bell className="mr-1 h-3.5 w-3.5 text-warning" /> Remind
+                      </Button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        }}
       />
 
       {/* Party Ledger Timeline Drawer */}
@@ -490,7 +543,7 @@ function PartiesContent({
               createMutation.mutate();
             }}
           >
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Type</Label>
                 <Select
@@ -520,7 +573,7 @@ function PartiesContent({
               <Label>Name *</Label>
               <Input required value={pName} onChange={(e) => setPName(e.target.value)} />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Email</Label>
                 <Input type="email" value={pEmail} onChange={(e) => setPEmail(e.target.value)} />
@@ -530,7 +583,7 @@ function PartiesContent({
                 <Input value={pAddress} onChange={(e) => setPAddress(e.target.value)} />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Opening Balance</Label>
                 <Input
@@ -579,7 +632,7 @@ function PartiesContent({
                 editMutation.mutate();
               }}
             >
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label>Type</Label>
                   <Select
@@ -612,7 +665,7 @@ function PartiesContent({
                   onChange={(e) => setEditParty({ ...editParty, name: e.target.value })}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label>Email</Label>
                   <Input
@@ -650,7 +703,7 @@ function PartiesContent({
               paymentMutation.mutate();
             }}
           >
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Direction</Label>
                 <Select value={payDir} onValueChange={(v: "in" | "out") => setPayDir(v)}>
@@ -675,7 +728,7 @@ function PartiesContent({
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Account</Label>
                 <Select value={payAccId || accounts[0]?.id || ""} onValueChange={setPayAccId}>

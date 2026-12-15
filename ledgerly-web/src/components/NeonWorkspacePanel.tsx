@@ -354,14 +354,14 @@ export function NeonWorkspacePanel() {
 
       {/* Main 2-column grid: Postgres Ledger + Realtime */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-7 space-y-6">
+        <div className="min-w-0 lg:col-span-7 space-y-6">
           {/* Quick Ledger Entry Form */}
-          <div className="card-elevated p-5 space-y-4">
-            <div className="flex items-center justify-between">
+          <div className="card-elevated p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Record Transaction (Lakebase Postgres)</h3>
               <span className="text-xs text-muted-foreground">Persists & emits Realtime txid</span>
             </div>
-            <div className="grid gap-3 sm:grid-cols-4">
+            <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
               <div className="space-y-1">
                 <Label htmlFor="neon-entry-type">Type</Label>
                 <Select
@@ -482,7 +482,7 @@ export function NeonWorkspacePanel() {
         </div>
 
         {/* Right Column: Realtime + Object Storage + Functions + AI Gateway */}
-        <div className="lg:col-span-5 space-y-6">
+        <div className="min-w-0 lg:col-span-5 space-y-6">
           {realtimeClient ? (
             <RealtimeProvider client={realtimeClient}>
               <LiveActivityFeed
@@ -499,13 +499,13 @@ export function NeonWorkspacePanel() {
           )}
 
           {/* Object Storage Panel */}
-          <div className="card-elevated p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <FileText className="h-4 w-4 text-primary" />
-                <h3 className="text-sm font-semibold">Object Storage (uploads)</h3>
+          <div className="card-elevated p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileText className="h-4 w-4 text-primary shrink-0" />
+                <h3 className="text-sm font-semibold truncate">Object Storage (uploads)</h3>
               </div>
-              <label className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium cursor-pointer hover:bg-muted">
+              <label className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium cursor-pointer hover:bg-muted shrink-0">
                 {uploading ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
@@ -540,21 +540,21 @@ export function NeonWorkspacePanel() {
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="h-11 w-11 sm:h-7 sm:w-7"
                         onClick={() => handlePreviewDoc(doc.id)}
                         title="Open presigned URL"
                       >
-                        <Eye className="h-3.5 w-3.5" />
+                        <Eye className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                       </Button>
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7 text-destructive"
+                        className="h-11 w-11 sm:h-7 sm:w-7 text-destructive"
                         onClick={() => deleteDocMutation.mutate(doc.id)}
                         title="Delete object"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                       </Button>
                     </div>
                   </li>
@@ -564,13 +564,13 @@ export function NeonWorkspacePanel() {
           </div>
 
           {/* Neon Functions Panel */}
-          <div className="card-elevated p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Zap className="h-4 w-4 text-primary" />
+          <div className="card-elevated p-4 sm:p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <Zap className="h-4 w-4 text-primary shrink-0" />
                 <h3 className="text-sm font-semibold">Neon Functions</h3>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
                   size="sm"
@@ -599,10 +599,10 @@ export function NeonWorkspacePanel() {
           </div>
 
           {/* Neon AI Gateway Copilot */}
-          <div className="card-elevated p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-primary" />
+          <div className="card-elevated p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles className="h-4 w-4 text-primary shrink-0" />
                 <h3 className="text-sm font-semibold">Neon AI Gateway Copilot</h3>
               </div>
               {aiStatusQuery.data && (
@@ -637,10 +637,12 @@ export function NeonWorkspacePanel() {
                 onChange={(e) => setAiPrompt(e.target.value)}
                 placeholder="Ask about your cashflow..."
                 aria-label="AI Copilot Prompt"
+                className="min-w-0 flex-1"
               />
               <Button
                 type="button"
                 size="icon"
+                className="shrink-0"
                 onClick={() => aiAskMutation.mutate()}
                 disabled={aiAskMutation.isPending}
                 aria-label="Send to AI Gateway"

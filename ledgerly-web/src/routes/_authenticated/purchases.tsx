@@ -358,7 +358,7 @@ function PurchasesContent({
         }
         toolbar={
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-9 w-36 text-xs bg-card">
+            <SelectTrigger className="h-11 sm:h-9 w-full sm:w-36 text-xs bg-card">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -370,6 +370,65 @@ function PurchasesContent({
             </SelectContent>
           </Select>
         }
+        mobileCard={(p) => (
+          <div className="space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-mono text-xs font-semibold">{p.bill_number || "Bill"}</div>
+                <div className="text-sm font-medium truncate">{p.parties?.name || "Supplier"}</div>
+              </div>
+              <StatusBadge status={p.status} />
+            </div>
+            <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/40 p-2.5 text-xs">
+              <div>
+                <div className="text-[11px] text-muted-foreground">Total</div>
+                <div className="font-mono font-semibold">
+                  {formatNepaliNumber(p.total_minor, currency)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-muted-foreground">Paid</div>
+                <div className="font-mono text-success">
+                  {formatNepaliNumber(p.paid_minor, currency)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-muted-foreground">Payable</div>
+                <div
+                  className={`font-mono ${p.due_minor > 0 ? "text-destructive font-medium" : "text-muted-foreground"}`}
+                >
+                  {formatNepaliNumber(p.due_minor, currency)}
+                </div>
+              </div>
+            </div>
+            {canWrite && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {p.party_id && p.due_minor > 0 && p.status !== "returned" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setPayPurchase(p);
+                      setPayAmt((p.due_minor / 100).toString());
+                    }}
+                  >
+                    <HandCoins className="mr-1.5 h-3.5 w-3.5 text-primary" /> Pay Supplier
+                  </Button>
+                )}
+                {p.status !== "returned" && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive"
+                    onClick={() => setConfirmReturn(p)}
+                  >
+                    <RotateCcw className="mr-1 h-3.5 w-3.5" /> Return
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       />
 
       <Sheet open={open && canWrite} onOpenChange={setOpen}>
@@ -459,7 +518,7 @@ function PurchasesContent({
                         );
                       }}
                     >
-                      <SelectTrigger className="h-8 text-xs">
+                      <SelectTrigger className="h-11 sm:h-8 text-xs">
                         <SelectValue placeholder="Pick inventory item" />
                       </SelectTrigger>
                       <SelectContent>
@@ -479,10 +538,10 @@ function PurchasesContent({
                         )
                       }
                       placeholder="Item name"
-                      className="h-8 text-xs"
+                      className="h-11 sm:h-8 text-xs"
                     />
                   </div>
-                  <div className="col-span-4 sm:col-span-2 space-y-1">
+                  <div className="col-span-6 sm:col-span-2 space-y-1">
                     <span className="text-[11px] text-muted-foreground">Qty</span>
                     <Input
                       type="number"
@@ -496,10 +555,10 @@ function PurchasesContent({
                           ),
                         )
                       }
-                      className="h-8 text-xs"
+                      className="h-11 sm:h-8 text-xs"
                     />
                   </div>
-                  <div className="col-span-4 sm:col-span-2 space-y-1">
+                  <div className="col-span-6 sm:col-span-2 space-y-1">
                     <span className="text-[11px] text-muted-foreground">Cost</span>
                     <Input
                       type="number"
@@ -511,10 +570,10 @@ function PurchasesContent({
                           prev.map((x, i) => (i === idx ? { ...x, unit_cost: e.target.value } : x)),
                         )
                       }
-                      className="h-8 text-xs"
+                      className="h-11 sm:h-8 text-xs"
                     />
                   </div>
-                  <div className="col-span-3 sm:col-span-2 space-y-1">
+                  <div className="col-span-6 sm:col-span-2 space-y-1">
                     <span className="text-[11px] text-muted-foreground">Tax %</span>
                     <Input
                       type="number"
@@ -526,16 +585,17 @@ function PurchasesContent({
                           prev.map((x, i) => (i === idx ? { ...x, tax_pct: e.target.value } : x)),
                         )
                       }
-                      className="h-8 text-xs"
+                      className="h-11 sm:h-8 text-xs"
                     />
                   </div>
-                  <div className="col-span-1 flex justify-end">
+                  <div className="col-span-6 sm:col-span-1 flex justify-end">
                     {lines.length > 1 && (
                       <Button
                         type="button"
                         size="icon"
                         variant="ghost"
-                        className="h-8 w-8"
+                        className="h-11 w-11 sm:h-8 sm:w-8"
+                        aria-label="Remove line item"
                         onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
                       >
                         <Trash2 className="h-3.5 w-3.5 text-destructive" />

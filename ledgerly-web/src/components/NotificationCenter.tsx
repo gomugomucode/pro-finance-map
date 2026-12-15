@@ -78,7 +78,7 @@ export function NotificationCenter() {
             <Button
               variant="ghost"
               size="sm"
-              className="text-xs h-7"
+              className="text-xs h-11 sm:h-7"
               onClick={() => markMutation.mutate({ all: true })}
             >
               <Check className="mr-1 h-3 w-3" /> Mark all read
@@ -121,7 +121,8 @@ export function NotificationCenter() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6 text-muted-foreground hover:text-primary"
+                      className="h-11 w-11 sm:h-6 sm:w-6 text-muted-foreground hover:text-primary"
+                      aria-label="Mark notification read"
                       onClick={() => markMutation.mutate({ id: n.id })}
                     >
                       <Check className="h-3 w-3" />
@@ -130,7 +131,8 @@ export function NotificationCenter() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                    className="h-11 w-11 sm:h-6 sm:w-6 text-muted-foreground hover:text-destructive"
+                    aria-label="Delete notification"
                     onClick={() => deleteMutation.mutate(n.id)}
                   >
                     <Trash2 className="h-3 w-3" />

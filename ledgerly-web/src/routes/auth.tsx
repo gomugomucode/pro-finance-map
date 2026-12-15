@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Store, Loader2, ShieldCheck, CheckCircle2, Moon, Sun } from "lucide-react";
+import { Store, Loader2, ShieldCheck, CheckCircle2, Moon, Sun, Eye, EyeOff } from "lucide-react";
 
 const searchSchema = z.object({
   mode: z.enum(["signin", "signup", "forgot", "reset"]).optional(),
@@ -33,6 +33,7 @@ function AuthPage() {
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -71,10 +72,11 @@ function AuthPage() {
     e.preventDefault();
     setLoading(true);
     try {
+      const cleanEmail = email.trim();
       if (!supabaseConfigured && neonConfigured) {
         if (mode === "forgot") {
           const { error } = await neonAuthClient.requestPasswordReset({
-            email,
+            email: cleanEmail,
             redirectTo: `${window.location.origin}/auth?mode=reset`,
           });
           if (error) throw new Error(error.message || "Failed to send reset link");
@@ -96,9 +98,9 @@ function AuthPage() {
         }
 
         if (mode === "signup") {
-          const displayName = name.trim() || email.split("@")[0] || "KhataFlow User";
+          const displayName = name.trim() || cleanEmail.split("@")[0] || "KhataFlow User";
           const { error } = await neonAuthClient.signUp.email({
-            email,
+            email: cleanEmail,
             password,
             name: displayName,
           });
@@ -108,7 +110,7 @@ function AuthPage() {
           return;
         }
 
-        const { error } = await neonAuthClient.signIn.email({ email, password });
+        const { error } = await neonAuthClient.signIn.email({ email: cleanEmail, password });
         if (error) throw new Error(error.message || "Invalid email or password");
         toast.success("Signed in with Neon Auth.");
         navigate({ to: search.redirect || "/business", replace: true });
@@ -116,7 +118,7 @@ function AuthPage() {
       }
 
       if (mode === "forgot") {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
           redirectTo: `${window.location.origin}/auth?mode=reset`,
         });
         if (error) throw error;
@@ -154,7 +156,7 @@ function AuthPage() {
 
       if (mode === "signup") {
         const { error } = await supabase.auth.signUp({
-          email,
+          email: cleanEmail,
           password,
           options: {
             emailRedirectTo: `${window.location.origin}/auth`,
@@ -164,7 +166,7 @@ function AuthPage() {
         if (error) throw error;
         toast.success("Account created. Check your email if verification is required.");
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
         if (error) throw error;
       }
     } catch (err) {
@@ -204,7 +206,7 @@ function AuthPage() {
     <div className="min-h-screen grid lg:grid-cols-2 bg-background text-foreground">
       <div className="flex flex-col justify-between px-6 py-8 sm:px-12">
         <div className="flex items-center justify-between">
-          <Link to="/" className="inline-flex items-center gap-2.5">
+          <Link to="/" className="inline-flex min-h-11 sm:min-h-0 items-center gap-2.5">
             <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground">
               <Store className="h-4 w-4" />
             </div>
@@ -214,7 +216,7 @@ function AuthPage() {
             type="button"
             variant="ghost"
             size="icon"
-            className="h-8 w-8"
+            className="h-11 w-11 sm:h-8 sm:w-8"
             aria-label="Toggle theme"
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
           >
@@ -267,7 +269,7 @@ function AuthPage() {
                       setChannel("email");
                       setOtpSent(false);
                     }}
-                    className={`flex-1 rounded-md py-1.5 transition ${
+                    className={`flex-1 min-h-11 sm:min-h-0 rounded-md py-1.5 transition ${
                       channel === "email"
                         ? "bg-card shadow-2xs text-foreground"
                         : "text-muted-foreground"
@@ -278,7 +280,7 @@ function AuthPage() {
                   <button
                     type="button"
                     onClick={() => setChannel("phone")}
-                    className={`flex-1 rounded-md py-1.5 transition ${
+                    className={`flex-1 min-h-11 sm:min-h-0 rounded-md py-1.5 transition ${
                       channel === "phone"
                         ? "bg-card shadow-2xs text-foreground"
                         : "text-muted-foreground"
@@ -357,21 +359,36 @@ function AuthPage() {
                           <button
                             type="button"
                             onClick={() => setMode("forgot")}
-                            className="text-xs text-primary hover:underline"
+                            className="inline-flex min-h-11 sm:min-h-0 items-center text-xs text-primary hover:underline"
                           >
                             Forgot password?
                           </button>
                         )}
                       </div>
-                      <Input
-                        id="password"
-                        type="password"
-                        required
-                        minLength={8}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Minimum 8 characters"
-                      />
+                      <div className="relative">
+                        <Input
+                          id="password"
+                          type={showPassword ? "text" : "password"}
+                          required
+                          minLength={8}
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Minimum 8 characters"
+                          className="pr-11"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          className="absolute right-0 top-0 grid h-11 w-11 sm:h-9 sm:w-9 place-items-center text-muted-foreground hover:text-foreground"
+                        >
+                          {showPassword ? (
+                            <EyeOff className="h-4 w-4" />
+                          ) : (
+                            <Eye className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
                     </div>
                   )}
                 </>
@@ -398,7 +415,7 @@ function AuthPage() {
                 <button
                   type="button"
                   onClick={() => setMode("signin")}
-                  className="font-medium text-primary hover:underline"
+                  className="inline-flex min-h-11 sm:min-h-0 items-center px-1 font-medium text-primary hover:underline"
                 >
                   Back to sign in
                 </button>
@@ -408,7 +425,7 @@ function AuthPage() {
                   <button
                     type="button"
                     onClick={() => setMode(mode === "signup" ? "signin" : "signup")}
-                    className="font-medium text-primary hover:underline"
+                    className="inline-flex min-h-11 sm:min-h-0 items-center px-1 font-medium text-primary hover:underline"
                   >
                     {mode === "signup" ? "Sign in" : "Create account"}
                   </button>

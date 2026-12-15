@@ -190,7 +190,7 @@ function StaffContent({
           value={m.role_id}
           onValueChange={(rid) => updateMutation.mutate({ member_id: m.id, role_id: rid })}
         >
-          <SelectTrigger className="h-8 w-36 text-xs">
+          <SelectTrigger className="h-11 sm:h-8 w-full sm:w-36 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -219,7 +219,7 @@ function StaffContent({
             <Button
               size="sm"
               variant="outline"
-              className="h-7 text-xs"
+              className="h-10 sm:h-7 text-xs"
               onClick={() =>
                 updateMutation.mutate({
                   member_id: m.id,
@@ -232,7 +232,7 @@ function StaffContent({
             <Button
               size="icon"
               variant="ghost"
-              className="h-7 w-7"
+              className="h-10 w-10 sm:h-7 sm:w-7"
               title="Remove Staff"
               onClick={() => setConfirmRemove(m)}
             >
@@ -281,7 +281,7 @@ function StaffContent({
   return (
     <div className="space-y-6">
       <Tabs defaultValue="members">
-        <TabsList>
+        <TabsList className="w-full sm:w-fit">
           <TabsTrigger value="members">Team Members</TabsTrigger>
           <TabsTrigger value="matrix">Permission Matrix</TabsTrigger>
           <TabsTrigger value="activity">Staff Activity</TabsTrigger>
@@ -299,11 +299,102 @@ function StaffContent({
             emptyIcon={<UserCog className="h-5 w-5" />}
             emptyTitle="No team members yet"
             emptyDescription="Invite managers, cashiers, or accountants with least-privilege permissions."
+            mobileCard={(m) => (
+              <div className="card-elevated p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-sm truncate">{m.display_name || "Member"}</div>
+                    <div className="text-xs text-muted-foreground truncate">{m.invited_email}</div>
+                  </div>
+                  <StatusBadge status={m.status} />
+                </div>
+                <div className="space-y-2 border-t border-border pt-2">
+                  <Select
+                    value={m.role_id}
+                    onValueChange={(rid) =>
+                      updateMutation.mutate({ member_id: m.id, role_id: rid })
+                    }
+                  >
+                    <SelectTrigger className="h-11 w-full text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {roles.map((r: any) => (
+                        <SelectItem key={r.id} value={r.id}>
+                          {r.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {m.roles?.key !== "owner" && (
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-11 flex-1 text-xs"
+                        onClick={() =>
+                          updateMutation.mutate({
+                            member_id: m.id,
+                            status: m.status === "disabled" ? "active" : "disabled",
+                          })
+                        }
+                      >
+                        {m.status === "disabled" ? "Enable" : "Disable"}
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-11 w-11 shrink-0"
+                        title="Remove Staff"
+                        aria-label="Remove Staff"
+                        onClick={() => setConfirmRemove(m)}
+                      >
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           />
         </TabsContent>
 
         <TabsContent value="matrix" className="mt-4">
-          <div className="card-elevated overflow-x-auto">
+          <div className="md:hidden space-y-3">
+            {roles.map((r: any) => {
+              const granted = BUSINESS_PERMISSIONS.filter((perm) =>
+                (r.role_permissions ?? []).some((rp: any) => rp.permission_code === perm),
+              );
+              return (
+                <div key={r.id} className="card-elevated p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+                      <span className="font-semibold text-sm truncate">{r.name}</span>
+                    </div>
+                    <span className="text-xs font-mono text-muted-foreground shrink-0">
+                      {granted.length}/{BUSINESS_PERMISSIONS.length} perms
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {granted.map((perm) => (
+                      <span
+                        key={perm}
+                        className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1 font-mono text-[11px]"
+                      >
+                        <Check className="h-3 w-3 text-success shrink-0" />
+                        {perm}
+                      </span>
+                    ))}
+                    {granted.length === 0 && (
+                      <span className="text-xs text-muted-foreground">No permissions granted.</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="hidden md:block card-elevated overflow-x-auto">
             <div className="p-4 border-b border-border flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-primary" />
               <span className="section-title">Role Permission Matrix</span>
@@ -352,6 +443,20 @@ function StaffContent({
             loading={isLoading}
             emptyTitle="No activity logged yet"
             emptyDescription="Sensitive operations (invoices, payments, role updates, settings) appear here."
+            mobileCard={(l) => (
+              <div className="card-elevated p-4 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold">{l.action}</span>
+                  <span className="text-xs text-muted-foreground shrink-0">{l.entity_type}</span>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {new Date(l.created_at).toLocaleString()}
+                </div>
+                <div className="font-mono text-[11px] text-muted-foreground break-all rounded-md bg-muted/40 p-2">
+                  {JSON.stringify(l.metadata)}
+                </div>
+              </div>
+            )}
           />
         </TabsContent>
       </Tabs>
@@ -439,11 +544,15 @@ function StaffContent({
             </div>
             <div className="space-y-1.5">
               <Label>Permissions ({selectedPerms.length} selected)</Label>
-              <div className="grid grid-cols-2 gap-2 rounded-xl border border-border p-3 max-h-56 overflow-y-auto text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2 rounded-xl border border-border p-3 max-h-56 overflow-y-auto text-xs">
                 {BUSINESS_PERMISSIONS.map((perm) => (
-                  <label key={perm} className="flex items-center gap-2 cursor-pointer">
+                  <label
+                    key={perm}
+                    className="flex items-center gap-2.5 min-h-11 sm:min-h-0 px-2 py-1 rounded-lg hover:bg-muted/40 cursor-pointer"
+                  >
                     <input
                       type="checkbox"
+                      className="h-5 w-5 sm:h-4 sm:w-4 shrink-0"
                       checked={selectedPerms.includes(perm)}
                       onChange={(e) =>
                         setSelectedPerms((prev) =>

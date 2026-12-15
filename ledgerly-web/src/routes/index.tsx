@@ -126,7 +126,7 @@ function MarketingLanding() {
       {/* Header */}
       <header className="sticky top-0 z-40 h-16 glass">
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" className="flex items-center gap-2.5">
+          <Link to="/" className="flex min-h-11 sm:min-h-0 items-center gap-2.5">
             <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground">
               <Store className="h-4 w-4" />
             </div>
@@ -175,32 +175,32 @@ function MarketingLanding() {
             type="button"
             aria-label="Toggle menu"
             onClick={() => setMobileMenuOpen((v) => !v)}
-            className="md:hidden rounded-lg border border-border p-1.5"
+            className="md:hidden grid h-11 w-11 place-items-center rounded-lg border border-border"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
 
         {mobileMenuOpen && (
-          <div className="md:hidden border-b border-border bg-card px-4 py-4 space-y-3">
+          <div className="md:hidden border-b border-border bg-card px-4 py-4 space-y-1.5 shadow-lg">
             <a
               href="#features"
               onClick={() => setMobileMenuOpen(false)}
-              className="block text-sm font-medium"
+              className="flex min-h-11 items-center text-sm font-medium"
             >
               Features
             </a>
             <a
               href="#pricing"
               onClick={() => setMobileMenuOpen(false)}
-              className="block text-sm font-medium"
+              className="flex min-h-11 items-center text-sm font-medium"
             >
               Pricing
             </a>
             <a
               href="#faqs"
               onClick={() => setMobileMenuOpen(false)}
-              className="block text-sm font-medium"
+              className="flex min-h-11 items-center text-sm font-medium"
             >
               FAQs
             </a>
@@ -283,9 +283,11 @@ function MarketingLanding() {
                     </div>
                   </div>
                 </div>
-                <div className="rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 flex items-center justify-between text-xs">
+                <div className="rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
                   <span className="font-medium">INV-1048 · Aarav Kirana (Partial)</span>
-                  <span className="font-mono font-semibold text-destructive">Due रू 4,500</span>
+                  <span className="font-mono font-semibold text-destructive shrink-0">
+                    Due रू 4,500
+                  </span>
                 </div>
               </div>
             </div>
@@ -445,7 +447,7 @@ function MarketingLanding() {
                   <button
                     type="button"
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="flex w-full items-center justify-between gap-3 text-left text-sm font-medium"
+                    className="flex min-h-11 sm:min-h-0 w-full items-center justify-between gap-3 text-left text-sm font-medium"
                   >
                     <span>{faq.q}</span>
                     <Plus
@@ -466,10 +468,17 @@ function MarketingLanding() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
           <span>© {new Date().getFullYear()} KhataFlow Business Platform</span>
           <div className="flex items-center gap-4">
-            <Link to="/auth" className="hover:text-foreground">
+            <Link
+              to="/auth"
+              className="inline-flex min-h-11 sm:min-h-0 items-center hover:text-foreground"
+            >
               Sign in
             </Link>
-            <Link to="/auth" search={{ mode: "signup" }} className="hover:text-foreground">
+            <Link
+              to="/auth"
+              search={{ mode: "signup" }}
+              className="inline-flex min-h-11 sm:min-h-0 items-center hover:text-foreground"
+            >
               Create account
             </Link>
           </div>

@@ -137,7 +137,7 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
 
   return (
     <Tabs defaultValue="profile" className="space-y-6">
-      <TabsList className="flex-wrap h-auto gap-1">
+      <TabsList className="w-full sm:w-fit justify-start overflow-x-auto sm:flex-wrap sm:h-auto gap-1">
         <TabsTrigger value="profile" className="text-xs gap-1.5">
           <Building2 className="h-3.5 w-3.5" /> Business Profile
         </TabsTrigger>
@@ -159,7 +159,7 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
         }}
       >
         <TabsContent value="profile" className="mt-0">
-          <div className="card-elevated p-6 max-w-2xl space-y-4">
+          <div className="card-elevated p-4 sm:p-6 max-w-2xl space-y-4">
             <h2 className="section-title">Business Profile & Identity</h2>
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
@@ -201,9 +201,9 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
         </TabsContent>
 
         <TabsContent value="financial" className="mt-0">
-          <div className="card-elevated p-6 max-w-2xl space-y-4">
+          <div className="card-elevated p-4 sm:p-6 max-w-2xl space-y-4">
             <h2 className="section-title">Currency, Tax, Fiscal Year & Invoices</h2>
-            <div className="grid sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="space-y-1.5">
                 <Label>Currency</Label>
                 <Select value={currency} onValueChange={setCurrency}>
@@ -279,16 +279,20 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
         </TabsContent>
 
         <TabsContent value="preferences" className="mt-0">
-          <div className="card-elevated p-6 max-w-2xl space-y-5">
+          <div className="card-elevated p-4 sm:p-6 max-w-2xl space-y-5">
             <h2 className="section-title">Inventory Rules & Sample Data</h2>
-            <div className="flex items-center justify-between rounded-lg border border-border p-3.5">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3.5">
               <div>
                 <div className="text-sm font-medium">Allow Negative Stock</div>
                 <p className="text-xs text-muted-foreground">
                   Allow creating sales invoices even if item quantity drops below zero.
                 </p>
               </div>
-              <Switch checked={allowNegStock} onCheckedChange={setAllowNegStock} />
+              <Switch
+                className="shrink-0"
+                checked={allowNegStock}
+                onCheckedChange={setAllowNegStock}
+              />
             </div>
             <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={saveMutation.isPending}>
@@ -308,36 +312,36 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
       </form>
 
       <TabsContent value="notifications" className="mt-0 grid gap-6 lg:grid-cols-2">
-        <div className="card-elevated p-6 space-y-3">
+        <div className="card-elevated p-4 sm:p-6 space-y-3 min-w-0">
           <h2 className="section-title">Provider Integration Status</h2>
           <p className="text-xs text-muted-foreground">
             External SMS/Email/WhatsApp dispatches require provider keys on the server; unconfigured
             channels never fake delivery.
           </p>
           <div className="space-y-2 text-xs">
-            <div className="flex justify-between items-center border border-border rounded-lg p-3">
+            <div className="flex flex-wrap justify-between items-center gap-2 border border-border rounded-lg p-3">
               <span>In-App Alerts (Low Stock & Due Reminders)</span>
               <StatusBadge status="active" label="Active" />
             </div>
-            <div className="flex justify-between items-center border border-border rounded-lg p-3">
+            <div className="flex flex-wrap justify-between items-center gap-2 border border-border rounded-lg p-3">
               <span>Email SMTP Gateway</span>
               <StatusBadge status="not_configured" label="Set SMTP_HOST" />
             </div>
-            <div className="flex justify-between items-center border border-border rounded-lg p-3">
+            <div className="flex flex-wrap justify-between items-center gap-2 border border-border rounded-lg p-3">
               <span>SMS / WhatsApp API</span>
               <StatusBadge status="not_configured" label="Set API Tokens" />
             </div>
           </div>
         </div>
 
-        <div className="card-elevated p-6 space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="card-elevated p-4 sm:p-6 space-y-3 min-w-0">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="section-title">Notification Log</h2>
             {notifications.length > 0 && (
               <button
                 type="button"
                 onClick={() => markAllReadMutation.mutate()}
-                className="text-xs font-medium text-primary hover:underline"
+                className="min-h-11 sm:min-h-0 px-2 text-xs font-medium text-primary hover:underline"
               >
                 Mark all read
               </button>

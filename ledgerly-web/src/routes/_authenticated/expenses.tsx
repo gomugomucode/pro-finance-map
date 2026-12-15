@@ -300,7 +300,7 @@ function ExpensesContent({
         toolbar={
           <>
             <Select value={catFilter} onValueChange={setCatFilter}>
-              <SelectTrigger className="h-9 w-40 text-xs bg-card">
+              <SelectTrigger className="h-11 sm:h-9 w-full sm:w-40 text-xs bg-card">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -316,27 +316,27 @@ function ExpensesContent({
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="h-9 w-36 text-xs bg-card"
+              className="h-11 sm:h-9 w-[calc(50%-0.25rem)] sm:w-36 text-xs bg-card"
             />
             <Input
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="h-9 w-36 text-xs bg-card"
+              className="h-11 sm:h-9 w-[calc(50%-0.25rem)] sm:w-36 text-xs bg-card"
             />
             {canWrite && (
-              <div className="flex items-center gap-1.5">
+              <div className="flex w-full sm:w-auto items-center gap-1.5">
                 <Input
                   placeholder="New category..."
                   value={newCatName}
                   onChange={(e) => setNewCatName(e.target.value)}
-                  className="w-36 h-9 text-xs bg-card"
+                  className="flex-1 sm:w-36 h-11 sm:h-9 text-xs bg-card"
                 />
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-9 text-xs"
+                  className="h-11 sm:h-9 text-xs shrink-0"
                   disabled={!newCatName.trim() || catMutation.isPending}
                   onClick={() => catMutation.mutate()}
                 >
@@ -346,6 +346,40 @@ function ExpensesContent({
             )}
           </>
         }
+        mobileCard={(e) => (
+          <div className="space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-sm font-medium truncate">{e.title}</div>
+                {e.vendor_name && (
+                  <div className="text-xs text-muted-foreground truncate">{e.vendor_name}</div>
+                )}
+                <div className="text-[11px] text-muted-foreground mt-0.5">
+                  {new Date(e.occurred_at).toLocaleDateString()} ·{" "}
+                  <span className="capitalize">{e.payment_method}</span>
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <div className="font-mono text-sm font-semibold text-destructive">
+                  {formatNepaliNumber(e.amount_minor, currency)}
+                </div>
+                <div className="mt-1">
+                  <StatusBadge status="draft" label={e.expense_categories?.name || "General"} />
+                </div>
+              </div>
+            </div>
+            {expenseDocs.some((d: any) => d.entity_id === e.id) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => previewReceipt(e.id)}
+              >
+                <Eye className="mr-1.5 h-3.5 w-3.5 text-primary" /> Preview Receipt
+              </Button>
+            )}
+          </div>
+        )}
       />
 
       <Sheet open={open && canWrite} onOpenChange={setOpen}>
@@ -369,7 +403,7 @@ function ExpensesContent({
                 placeholder="e.g. Shop Rent"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Category</Label>
                 <Select value={categoryId} onValueChange={setCategoryId}>
@@ -398,7 +432,7 @@ function ExpensesContent({
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Paid From</Label>
                 <Select value={accountId || accounts[0]?.id || ""} onValueChange={setAccountId}>

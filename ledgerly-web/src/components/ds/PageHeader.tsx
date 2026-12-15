@@ -9,7 +9,7 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, subtitle, badge, actions }: PageHeaderProps) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-5 no-print">
+    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-b border-border pb-5 no-print">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="page-title text-foreground">{title}</h1>

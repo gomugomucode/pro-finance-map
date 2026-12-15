@@ -4,12 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { getBusinessReports } from "@/lib/finance.functions";
 import { formatNepaliNumber } from "@/lib/business-accounting";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
-import { DataColumn, DataTable, KpiCard, StatusBadge } from "@/components/ds";
+import { DataColumn, DataTable, EmptyState, KpiCard, StatusBadge } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Download, FileSpreadsheet, Printer } from "lucide-react";
+import { AlertTriangle, Download, FileSpreadsheet, Printer } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 export const Route = createFileRoute("/_authenticated/reports")({
@@ -85,7 +85,7 @@ function ReportsContent({
     }
   };
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["business_reports", businessId, from, to],
     queryFn: () =>
       getBusinessReports({
@@ -107,16 +107,31 @@ function ReportsContent({
     ];
   }, [data]);
 
-  if (isLoading || !data) {
+  if (isLoading) {
     return (
       <div className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
             <KpiCard key={i} label="" value="" loading />
           ))}
         </div>
         <Skeleton className="h-72 rounded-xl" />
       </div>
+    );
+  }
+
+  if (isError || !data) {
+    return (
+      <EmptyState
+        icon={<AlertTriangle className="h-5 w-5 text-warning" />}
+        title="Unable to load business reports"
+        description="Connect a Supabase database or check your backend environment configuration, then retry."
+        action={
+          <Button type="button" size="sm" variant="outline" onClick={() => refetch()}>
+            Retry Reports
+          </Button>
+        }
+      />
     );
   }
 
@@ -230,7 +245,7 @@ function ReportsContent({
   return (
     <div className="space-y-6">
       {/* Date & Export Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 no-print">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 no-print">
         <div className="flex flex-wrap items-center gap-2">
           {(["today", "week", "month", "year", "all"] as const).map((p) => (
             <Button
@@ -238,7 +253,7 @@ function ReportsContent({
               size="sm"
               variant="outline"
               onClick={() => applyPreset(p)}
-              className="capitalize text-xs h-8"
+              className="capitalize text-xs h-11 sm:h-8"
             >
               {p}
             </Button>
@@ -247,22 +262,31 @@ function ReportsContent({
             type="date"
             value={from}
             onChange={(e) => setFrom(e.target.value)}
-            className="w-36 h-8 text-xs bg-card"
+            className="w-[calc(50%-0.25rem)] sm:w-36 h-11 sm:h-8 text-xs bg-card"
           />
           <Input
             type="date"
             value={to}
             onChange={(e) => setTo(e.target.value)}
-            className="w-36 h-8 text-xs bg-card"
+            className="w-[calc(50%-0.25rem)] sm:w-36 h-11 sm:h-8 text-xs bg-card"
           />
         </div>
         <div className="flex gap-2">
           {canExport && (
-            <Button size="sm" variant="outline" onClick={exportCurrentTab} className="h-8 text-xs">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={exportCurrentTab}
+              className="h-11 sm:h-8 text-xs flex-1 sm:flex-none"
+            >
               <Download className="mr-1.5 h-3.5 w-3.5" /> Export CSV
             </Button>
           )}
-          <Button size="sm" onClick={() => window.print()} className="h-8 text-xs">
+          <Button
+            size="sm"
+            onClick={() => window.print()}
+            className="h-11 sm:h-8 text-xs flex-1 sm:flex-none"
+          >
             <Printer className="mr-1.5 h-3.5 w-3.5" /> Print / PDF
           </Button>
         </div>
@@ -304,7 +328,7 @@ function ReportsContent({
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="flex-wrap h-auto gap-1 no-print">
+        <TabsList className="w-full sm:w-fit justify-start overflow-x-auto sm:flex-wrap sm:h-auto gap-1 no-print">
           <TabsTrigger value="pnl" className="text-xs">
             Profit & Loss
           </TabsTrigger>
@@ -335,7 +359,7 @@ function ReportsContent({
         </TabsList>
 
         <TabsContent value="pnl" className="mt-4 grid gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-5 card-elevated p-6 space-y-3 text-sm">
+          <div className="min-w-0 lg:col-span-5 card-elevated p-4 sm:p-6 space-y-3 text-sm">
             <h2 className="section-title">Profit & Loss Statement</h2>
             <div className="flex justify-between py-2 border-b border-border">
               <span>Total Sales Revenue</span>
@@ -374,7 +398,7 @@ function ReportsContent({
               </span>
             </div>
           </div>
-          <div className="lg:col-span-7 card-elevated p-5">
+          <div className="min-w-0 lg:col-span-7 card-elevated p-4 sm:p-5">
             <h2 className="section-title mb-3">Period Summary Chart</h2>
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -422,6 +446,27 @@ function ReportsContent({
             searchValue={search}
             onSearchChange={setSearch}
             searchPlaceholder="Filter sales..."
+            mobileCard={(s: any) => (
+              <div className="card-elevated p-4 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-mono text-sm font-semibold">{s.invoice_number}</div>
+                    <div className="text-xs text-muted-foreground truncate">
+                      {s.parties?.name || "Walk-in"}
+                    </div>
+                  </div>
+                  <StatusBadge status={s.status} />
+                </div>
+                <div className="flex items-center justify-between border-t border-border pt-2 text-xs">
+                  <span className="text-muted-foreground">
+                    {new Date(s.issued_at).toLocaleDateString()}
+                  </span>
+                  <span className="font-mono font-semibold">
+                    {formatNepaliNumber(s.total_minor, currency)}
+                  </span>
+                </div>
+              </div>
+            )}
             columns={
               [
                 {
@@ -478,6 +523,27 @@ function ReportsContent({
             searchValue={search}
             onSearchChange={setSearch}
             searchPlaceholder="Filter purchases..."
+            mobileCard={(p: any) => (
+              <div className="card-elevated p-4 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-mono text-sm font-semibold">{p.bill_number}</div>
+                    <div className="text-xs text-muted-foreground truncate">
+                      {p.parties?.name || "Cash"}
+                    </div>
+                  </div>
+                  <StatusBadge status={p.status} />
+                </div>
+                <div className="flex items-center justify-between border-t border-border pt-2 text-xs">
+                  <span className="text-muted-foreground">
+                    {new Date(p.billed_at).toLocaleDateString()}
+                  </span>
+                  <span className="font-mono font-semibold">
+                    {formatNepaliNumber(p.total_minor, currency)}
+                  </span>
+                </div>
+              </div>
+            )}
             columns={[
               {
                 key: "bill",
@@ -527,6 +593,24 @@ function ReportsContent({
             searchValue={search}
             onSearchChange={setSearch}
             searchPlaceholder="Filter expenses..."
+            mobileCard={(e: any) => (
+              <div className="card-elevated p-4 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-sm truncate">{e.title}</div>
+                    <div className="text-xs text-muted-foreground capitalize">
+                      {e.expense_categories?.name || "General"} · {e.payment_method}
+                    </div>
+                  </div>
+                  <span className="font-mono font-semibold text-sm text-destructive shrink-0">
+                    {formatNepaliNumber(e.amount_minor, currency)}
+                  </span>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {new Date(e.occurred_at).toLocaleDateString()}
+                </div>
+              </div>
+            )}
             columns={[
               {
                 key: "date",
@@ -588,6 +672,39 @@ function ReportsContent({
             searchValue={search}
             onSearchChange={setSearch}
             searchPlaceholder="Filter products..."
+            mobileCard={(p) => (
+              <div className="card-elevated p-4 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-medium text-sm">{p.name}</span>
+                  <span className="font-mono text-xs font-semibold shrink-0">
+                    {p.current_stock} {p.unit}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 border-t border-border pt-2 text-xs">
+                  <div>
+                    <div className="text-muted-foreground">Cost</div>
+                    <div className="font-mono">
+                      {formatNepaliNumber(p.purchase_price_minor, currency)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-muted-foreground">Sell</div>
+                    <div className="font-mono">
+                      {formatNepaliNumber(p.selling_price_minor, currency)}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-muted-foreground">Valuation</div>
+                    <div className="font-mono font-semibold">
+                      {formatNepaliNumber(
+                        Math.round(Number(p.current_stock) * p.purchase_price_minor),
+                        currency,
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
             columns={[
               {
                 key: "name",
@@ -650,6 +767,28 @@ function ReportsContent({
           <DataTable
             data={data.movements}
             getRowKey={(m: any) => m.id}
+            mobileCard={(m: any) => (
+              <div className="card-elevated p-4 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-sm truncate">{m.products?.name || "N/A"}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {new Date(m.created_at).toLocaleString()}
+                    </div>
+                  </div>
+                  <StatusBadge
+                    status={m.movement_type.includes("in") ? "in_stock" : "returned"}
+                    label={m.movement_type}
+                  />
+                </div>
+                <div className="flex items-center justify-between border-t border-border pt-2 text-xs">
+                  <span className="text-muted-foreground truncate">{m.note || "No note"}</span>
+                  <span className="font-mono font-semibold shrink-0">
+                    {m.quantity} {m.products?.unit || ""}
+                  </span>
+                </div>
+              </div>
+            )}
             columns={[
               {
                 key: "date",
@@ -697,6 +836,19 @@ function ReportsContent({
             searchValue={search}
             onSearchChange={setSearch}
             searchPlaceholder="Filter customers..."
+            mobileCard={(c) => (
+              <div className="card-elevated p-4 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-medium text-sm truncate">{c.name}</div>
+                  <div className="font-mono text-xs text-muted-foreground">
+                    {c.phone || "No phone"}
+                  </div>
+                </div>
+                <span className="font-mono font-semibold text-sm shrink-0">
+                  {formatNepaliNumber(c.current_balance_minor, currency)}
+                </span>
+              </div>
+            )}
             columns={[
               {
                 key: "name",
@@ -731,6 +883,19 @@ function ReportsContent({
             searchValue={search}
             onSearchChange={setSearch}
             searchPlaceholder="Filter suppliers..."
+            mobileCard={(s) => (
+              <div className="card-elevated p-4 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-medium text-sm truncate">{s.name}</div>
+                  <div className="font-mono text-xs text-muted-foreground">
+                    {s.phone || "No phone"}
+                  </div>
+                </div>
+                <span className="font-mono font-semibold text-sm shrink-0">
+                  {formatNepaliNumber(Math.abs(s.current_balance_minor), currency)}
+                </span>
+              </div>
+            )}
             columns={[
               {
                 key: "name",
@@ -762,6 +927,30 @@ function ReportsContent({
           <DataTable
             data={data.cashFlow}
             getRowKey={(t: any) => t.id}
+            mobileCard={(t: any) => (
+              <div className="card-elevated p-4 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium text-sm truncate">
+                      {t.business_accounts?.name || "Account"}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {new Date(t.occurred_at).toLocaleDateString()}
+                    </div>
+                  </div>
+                  <StatusBadge
+                    status={t.tx_type.includes("in") ? "paid" : "unpaid"}
+                    label={t.tx_type}
+                  />
+                </div>
+                <div className="flex items-center justify-between border-t border-border pt-2 text-xs">
+                  <span className="text-muted-foreground truncate">{t.note || "No note"}</span>
+                  <span className="font-mono font-semibold shrink-0">
+                    {formatNepaliNumber(t.amount_minor, currency)}
+                  </span>
+                </div>
+              </div>
+            )}
             columns={[
               {
                 key: "date",
