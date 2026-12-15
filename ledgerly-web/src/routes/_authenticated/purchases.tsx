@@ -19,7 +19,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { HandCoins, Loader2, Plus, RotateCcw, ShoppingBag, Trash2 } from "lucide-react";
 
@@ -93,7 +99,9 @@ function PurchasesContent({
   });
 
   const purchases = purchasesQuery.data ?? [];
-  const suppliers = (partiesQuery.data ?? []).filter((p) => p.type === "supplier" || p.type === "both");
+  const suppliers = (partiesQuery.data ?? []).filter(
+    (p) => p.type === "supplier" || p.type === "both",
+  );
   const products = productsQuery.data?.products ?? [];
   const accounts = accountsQuery.data?.accounts ?? [];
 
@@ -221,27 +229,38 @@ function PurchasesContent({
       key: "supplier",
       header: "Supplier",
       sortValue: (p) => p.parties?.name || "Cash Supplier",
-      render: (p) => p.parties?.name || <span className="text-muted-foreground">Cash Supplier</span>,
+      render: (p) =>
+        p.parties?.name || <span className="text-muted-foreground">Cash Supplier</span>,
     },
     {
       key: "date",
       header: "Date",
       sortValue: (p) => p.billed_at,
-      render: (p) => <span className="text-xs text-muted-foreground">{new Date(p.billed_at).toLocaleDateString()}</span>,
+      render: (p) => (
+        <span className="text-xs text-muted-foreground">
+          {new Date(p.billed_at).toLocaleDateString()}
+        </span>
+      ),
     },
     {
       key: "total",
       header: "Total",
       align: "right",
       sortValue: (p) => Number(p.total_minor),
-      render: (p) => <span className="font-mono font-semibold">{formatNepaliNumber(p.total_minor, currency)}</span>,
+      render: (p) => (
+        <span className="font-mono font-semibold">
+          {formatNepaliNumber(p.total_minor, currency)}
+        </span>
+      ),
     },
     {
       key: "paid",
       header: "Paid",
       align: "right",
       sortValue: (p) => Number(p.paid_minor),
-      render: (p) => <span className="font-mono text-success">{formatNepaliNumber(p.paid_minor, currency)}</span>,
+      render: (p) => (
+        <span className="font-mono text-success">{formatNepaliNumber(p.paid_minor, currency)}</span>
+      ),
     },
     {
       key: "due",
@@ -249,7 +268,9 @@ function PurchasesContent({
       align: "right",
       sortValue: (p) => Number(p.due_minor),
       render: (p) => (
-        <span className={`font-mono ${p.due_minor > 0 ? "text-destructive font-medium" : "text-muted-foreground"}`}>
+        <span
+          className={`font-mono ${p.due_minor > 0 ? "text-destructive font-medium" : "text-muted-foreground"}`}
+        >
           {formatNepaliNumber(p.due_minor, currency)}
         </span>
       ),
@@ -299,9 +320,21 @@ function PurchasesContent({
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard label="Total Purchases" value={formatNepaliNumber(totalPur, currency)} icon={<ShoppingBag className="h-4 w-4" />} />
-        <KpiCard label="Paid to Suppliers" value={formatNepaliNumber(totalPaid, currency)} trendTone="positive" />
-        <KpiCard label="Payable Due" value={formatNepaliNumber(totalDue, currency)} trendTone="negative" />
+        <KpiCard
+          label="Total Purchases"
+          value={formatNepaliNumber(totalPur, currency)}
+          icon={<ShoppingBag className="h-4 w-4" />}
+        />
+        <KpiCard
+          label="Paid to Suppliers"
+          value={formatNepaliNumber(totalPaid, currency)}
+          trendTone="positive"
+        />
+        <KpiCard
+          label="Payable Due"
+          value={formatNepaliNumber(totalDue, currency)}
+          trendTone="negative"
+        />
         <KpiCard label="Bills Count" value={String(filtered.length)} />
       </div>
 
@@ -325,7 +358,9 @@ function PurchasesContent({
         }
         toolbar={
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-9 w-36 text-xs bg-card"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="h-9 w-36 text-xs bg-card">
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Statuses</SelectItem>
               <SelectItem value="paid">Paid</SelectItem>
@@ -353,19 +388,31 @@ function PurchasesContent({
               <div className="space-y-1.5">
                 <Label>Supplier</Label>
                 <Select value={partyId} onValueChange={setPartyId}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="cash_supplier">Direct / Cash Supplier</SelectItem>
-                    {suppliers.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                    {suppliers.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Paid From Account</Label>
                 <Select value={accountId || accounts[0]?.id || ""} onValueChange={setAccountId}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
-                    {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
+                    {accounts.map((a) => (
+                      <SelectItem key={a.id} value={a.id}>
+                        {a.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -389,7 +436,10 @@ function PurchasesContent({
                 </Button>
               </div>
               {lines.map((line, idx) => (
-                <div key={idx} className="grid grid-cols-12 gap-2 items-end rounded-xl border border-border bg-muted/20 p-3">
+                <div
+                  key={idx}
+                  className="grid grid-cols-12 gap-2 items-end rounded-xl border border-border bg-muted/20 p-3"
+                >
                   <div className="col-span-12 sm:col-span-5 space-y-1.5">
                     <Select
                       value={line.product_id}
@@ -398,22 +448,35 @@ function PurchasesContent({
                         setLines((prev) =>
                           prev.map((x, i) =>
                             i === idx && prod
-                              ? { ...x, product_id: prod.id, item_name: prod.name, unit_cost: (prod.purchase_price_minor / 100).toString() }
+                              ? {
+                                  ...x,
+                                  product_id: prod.id,
+                                  item_name: prod.name,
+                                  unit_cost: (prod.purchase_price_minor / 100).toString(),
+                                }
                               : x,
                           ),
                         );
                       }}
                     >
-                      <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Pick inventory item" /></SelectTrigger>
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue placeholder="Pick inventory item" />
+                      </SelectTrigger>
                       <SelectContent>
-                        {products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                        {products.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.name}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <Input
                       required
                       value={line.item_name}
                       onChange={(e) =>
-                        setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, item_name: e.target.value } : x)))
+                        setLines((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, item_name: e.target.value } : x)),
+                        )
                       }
                       placeholder="Item name"
                       className="h-8 text-xs"
@@ -427,7 +490,11 @@ function PurchasesContent({
                       step="0.001"
                       value={line.quantity}
                       onChange={(e) =>
-                        setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, quantity: Number(e.target.value) } : x)))
+                        setLines((prev) =>
+                          prev.map((x, i) =>
+                            i === idx ? { ...x, quantity: Number(e.target.value) } : x,
+                          ),
+                        )
                       }
                       className="h-8 text-xs"
                     />
@@ -440,7 +507,9 @@ function PurchasesContent({
                       step="0.01"
                       value={line.unit_cost}
                       onChange={(e) =>
-                        setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, unit_cost: e.target.value } : x)))
+                        setLines((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, unit_cost: e.target.value } : x)),
+                        )
                       }
                       className="h-8 text-xs"
                     />
@@ -453,7 +522,9 @@ function PurchasesContent({
                       step="0.1"
                       value={line.tax_pct}
                       onChange={(e) =>
-                        setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, tax_pct: e.target.value } : x)))
+                        setLines((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, tax_pct: e.target.value } : x)),
+                        )
                       }
                       className="h-8 text-xs"
                     />
@@ -478,16 +549,30 @@ function PurchasesContent({
             <div className="grid sm:grid-cols-3 gap-3">
               <div className="space-y-1.5">
                 <Label>Discount</Label>
-                <Input type="number" step="0.01" min="0" value={discountMajor} onChange={(e) => setDiscountMajor(e.target.value)} />
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={discountMajor}
+                  onChange={(e) => setDiscountMajor(e.target.value)}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Paid Now</Label>
-                <Input type="number" step="0.01" min="0" value={paidMajor} onChange={(e) => setPaidMajor(e.target.value)} />
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={paidMajor}
+                  onChange={(e) => setPaidMajor(e.target.value)}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Payment Method</Label>
                 <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="cash">Cash</SelectItem>
                     <SelectItem value="bank">Bank Transfer</SelectItem>
@@ -499,8 +584,18 @@ function PurchasesContent({
 
             {preview && (
               <div className="rounded-xl border border-border bg-muted/30 p-3 text-xs flex justify-between">
-                <span>Total Bill: <strong className="font-mono">{formatNepaliNumber(preview.totalMinor, currency)}</strong></span>
-                <span>Payable Due: <strong className="font-mono text-destructive">{formatNepaliNumber(preview.dueMinor, currency)}</strong></span>
+                <span>
+                  Total Bill:{" "}
+                  <strong className="font-mono">
+                    {formatNepaliNumber(preview.totalMinor, currency)}
+                  </strong>
+                </span>
+                <span>
+                  Payable Due:{" "}
+                  <strong className="font-mono text-destructive">
+                    {formatNepaliNumber(preview.dueMinor, currency)}
+                  </strong>
+                </span>
               </div>
             )}
 
@@ -526,18 +621,33 @@ function PurchasesContent({
           >
             <div className="space-y-1">
               <Label>Amount Paid *</Label>
-              <Input type="number" step="0.01" min="0.01" required value={payAmt} onChange={(e) => setPayAmt(e.target.value)} />
+              <Input
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                value={payAmt}
+                onChange={(e) => setPayAmt(e.target.value)}
+              />
             </div>
             <div className="space-y-1">
               <Label>Paid From</Label>
               <Select value={payAcc || accounts[0]?.id || ""} onValueChange={setPayAcc}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
-                  {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
+                  {accounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
-            <Button type="submit" disabled={payMutation.isPending} className="w-full">Record Payment</Button>
+            <Button type="submit" disabled={payMutation.isPending} className="w-full">
+              Record Payment
+            </Button>
           </form>
         </DialogContent>
       </Dialog>

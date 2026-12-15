@@ -1,11 +1,23 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createBusiness, seedBusinessSampleData } from "@/lib/finance.functions";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { Building2, Loader2, Sparkles } from "lucide-react";
 
@@ -15,7 +27,11 @@ interface BusinessOnboardingModalProps {
   onCreated?: (businessId: string) => void;
 }
 
-export function BusinessOnboardingModal({ open, onOpenChange, onCreated }: BusinessOnboardingModalProps) {
+export function BusinessOnboardingModal({
+  open,
+  onOpenChange,
+  onCreated,
+}: BusinessOnboardingModalProps) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [businessType, setBusinessType] = useState("retail");
@@ -92,7 +108,9 @@ export function BusinessOnboardingModal({ open, onOpenChange, onCreated }: Busin
             <div className="space-y-1.5">
               <Label>Business Type</Label>
               <Select value={businessType} onValueChange={setBusinessType}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="retail">Retail / Kirana</SelectItem>
                   <SelectItem value="wholesale">Wholesale / Distributor</SelectItem>
@@ -105,7 +123,9 @@ export function BusinessOnboardingModal({ open, onOpenChange, onCreated }: Busin
             <div className="space-y-1.5">
               <Label>Currency</Label>
               <Select value={currency} onValueChange={setCurrency}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="NPR">NPR (रू)</SelectItem>
                   <SelectItem value="INR">INR (₹)</SelectItem>
@@ -154,7 +174,9 @@ export function BusinessOnboardingModal({ open, onOpenChange, onCreated }: Busin
               className="rounded border-border"
             />
             <Sparkles className="h-4 w-4 text-primary shrink-0" />
-            <span>Populate sample customer, supplier, products, invoice & expense for quick testing</span>
+            <span>
+              Populate sample customer, supplier, products, invoice & expense for quick testing
+            </span>
           </label>
 
           <Button type="submit" disabled={createMutation.isPending} className="w-full">

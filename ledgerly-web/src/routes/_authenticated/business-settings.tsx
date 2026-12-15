@@ -15,7 +15,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { Bell, Building2, FileText, Loader2, Save, ShieldCheck, Sparkles } from "lucide-react";
 
@@ -132,10 +138,18 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
   return (
     <Tabs defaultValue="profile" className="space-y-6">
       <TabsList className="flex-wrap h-auto gap-1">
-        <TabsTrigger value="profile" className="text-xs gap-1.5"><Building2 className="h-3.5 w-3.5" /> Business Profile</TabsTrigger>
-        <TabsTrigger value="financial" className="text-xs gap-1.5"><FileText className="h-3.5 w-3.5" /> Financial & Invoices</TabsTrigger>
-        <TabsTrigger value="notifications" className="text-xs gap-1.5"><Bell className="h-3.5 w-3.5" /> Notifications</TabsTrigger>
-        <TabsTrigger value="preferences" className="text-xs gap-1.5"><ShieldCheck className="h-3.5 w-3.5" /> Preferences & Data</TabsTrigger>
+        <TabsTrigger value="profile" className="text-xs gap-1.5">
+          <Building2 className="h-3.5 w-3.5" /> Business Profile
+        </TabsTrigger>
+        <TabsTrigger value="financial" className="text-xs gap-1.5">
+          <FileText className="h-3.5 w-3.5" /> Financial & Invoices
+        </TabsTrigger>
+        <TabsTrigger value="notifications" className="text-xs gap-1.5">
+          <Bell className="h-3.5 w-3.5" /> Notifications
+        </TabsTrigger>
+        <TabsTrigger value="preferences" className="text-xs gap-1.5">
+          <ShieldCheck className="h-3.5 w-3.5" /> Preferences & Data
+        </TabsTrigger>
       </TabsList>
 
       <form
@@ -148,16 +162,39 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
           <div className="card-elevated p-6 max-w-2xl space-y-4">
             <h2 className="section-title">Business Profile & Identity</h2>
             <div className="grid sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5"><Label>Business Name</Label><Input required value={name} onChange={(e) => setName(e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>Phone</Label><Input value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
+              <div className="space-y-1.5">
+                <Label>Business Name</Label>
+                <Input required value={name} onChange={(e) => setName(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Phone</Label>
+                <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
+              </div>
             </div>
             <div className="grid sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5"><Label>Address</Label><Input value={address} onChange={(e) => setAddress(e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>PAN / VAT Registration</Label><Input value={taxId} onChange={(e) => setTaxId(e.target.value)} /></div>
+              <div className="space-y-1.5">
+                <Label>Address</Label>
+                <Input value={address} onChange={(e) => setAddress(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>PAN / VAT Registration</Label>
+                <Input value={taxId} onChange={(e) => setTaxId(e.target.value)} />
+              </div>
             </div>
-            <div className="space-y-1.5"><Label>Business Logo URL</Label><Input value={logoUrl} onChange={(e) => setLogoUrl(e.target.value)} placeholder="https://..." /></div>
+            <div className="space-y-1.5">
+              <Label>Business Logo URL</Label>
+              <Input
+                value={logoUrl}
+                onChange={(e) => setLogoUrl(e.target.value)}
+                placeholder="https://..."
+              />
+            </div>
             <Button type="submit" disabled={saveMutation.isPending}>
-              {saveMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              {saveMutation.isPending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="mr-2 h-4 w-4" />
+              )}
               Save Profile
             </Button>
           </div>
@@ -170,7 +207,9 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
               <div className="space-y-1.5">
                 <Label>Currency</Label>
                 <Select value={currency} onValueChange={setCurrency}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="NPR">NPR (रू)</SelectItem>
                     <SelectItem value="INR">INR (₹)</SelectItem>
@@ -178,15 +217,31 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1.5"><Label>Tax Label</Label><Input value={taxLabel} onChange={(e) => setTaxLabel(e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>Default Tax %</Label><Input type="number" step="0.1" value={taxPct} onChange={(e) => setTaxPct(e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>Invoice Prefix</Label><Input value={invPrefix} onChange={(e) => setInvPrefix(e.target.value)} /></div>
+              <div className="space-y-1.5">
+                <Label>Tax Label</Label>
+                <Input value={taxLabel} onChange={(e) => setTaxLabel(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Default Tax %</Label>
+                <Input
+                  type="number"
+                  step="0.1"
+                  value={taxPct}
+                  onChange={(e) => setTaxPct(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Invoice Prefix</Label>
+                <Input value={invPrefix} onChange={(e) => setInvPrefix(e.target.value)} />
+              </div>
             </div>
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label>Financial Year Start Month</Label>
                 <Select value={fiscalMonth} onValueChange={setFiscalMonth}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="1">January (1)</SelectItem>
                     <SelectItem value="4">April (4)</SelectItem>
@@ -197,7 +252,9 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
               <div className="space-y-1.5">
                 <Label>Date Format</Label>
                 <Select value={dateFormat} onValueChange={setDateFormat}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="YYYY-MM-DD">YYYY-MM-DD</SelectItem>
                     <SelectItem value="DD/MM/YYYY">DD/MM/YYYY</SelectItem>
@@ -206,9 +263,16 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
                 </Select>
               </div>
             </div>
-            <div className="space-y-1.5"><Label>Invoice Footer Note</Label><Input value={footerNote} onChange={(e) => setFooterNote(e.target.value)} /></div>
+            <div className="space-y-1.5">
+              <Label>Invoice Footer Note</Label>
+              <Input value={footerNote} onChange={(e) => setFooterNote(e.target.value)} />
+            </div>
             <Button type="submit" disabled={saveMutation.isPending}>
-              {saveMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              {saveMutation.isPending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="mr-2 h-4 w-4" />
+              )}
               Save Financial Settings
             </Button>
           </div>
@@ -220,13 +284,22 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
             <div className="flex items-center justify-between rounded-lg border border-border p-3.5">
               <div>
                 <div className="text-sm font-medium">Allow Negative Stock</div>
-                <p className="text-xs text-muted-foreground">Allow creating sales invoices even if item quantity drops below zero.</p>
+                <p className="text-xs text-muted-foreground">
+                  Allow creating sales invoices even if item quantity drops below zero.
+                </p>
               </div>
               <Switch checked={allowNegStock} onCheckedChange={setAllowNegStock} />
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={saveMutation.isPending}>Save Preferences</Button>
-              <Button type="button" variant="outline" disabled={seedMutation.isPending} onClick={() => seedMutation.mutate()}>
+              <Button type="submit" disabled={saveMutation.isPending}>
+                Save Preferences
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={seedMutation.isPending}
+                onClick={() => seedMutation.mutate()}
+              >
                 <Sparkles className="mr-2 h-4 w-4 text-primary" /> Populate Sample Store Data
               </Button>
             </div>
@@ -238,7 +311,8 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
         <div className="card-elevated p-6 space-y-3">
           <h2 className="section-title">Provider Integration Status</h2>
           <p className="text-xs text-muted-foreground">
-            External SMS/Email/WhatsApp dispatches require provider keys on the server; unconfigured channels never fake delivery.
+            External SMS/Email/WhatsApp dispatches require provider keys on the server; unconfigured
+            channels never fake delivery.
           </p>
           <div className="space-y-2 text-xs">
             <div className="flex justify-between items-center border border-border rounded-lg p-3">
@@ -260,7 +334,11 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
           <div className="flex items-center justify-between">
             <h2 className="section-title">Notification Log</h2>
             {notifications.length > 0 && (
-              <button type="button" onClick={() => markAllReadMutation.mutate()} className="text-xs font-medium text-primary hover:underline">
+              <button
+                type="button"
+                onClick={() => markAllReadMutation.mutate()}
+                className="text-xs font-medium text-primary hover:underline"
+              >
                 Mark all read
               </button>
             )}

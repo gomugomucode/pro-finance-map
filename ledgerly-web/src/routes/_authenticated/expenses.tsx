@@ -18,7 +18,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { Eye, Loader2, Plus, Wallet } from "lucide-react";
 
@@ -98,7 +104,9 @@ function ExpensesContent({
   const expenses = expQuery.data?.expenses ?? [];
   const categories = expQuery.data?.categories ?? [];
   const accounts = accQuery.data?.accounts ?? [];
-  const expenseDocs = (docsQuery.data ?? []).filter((d: any) => d.entity_type === "expense" && d.entity_id);
+  const expenseDocs = (docsQuery.data ?? []).filter(
+    (d: any) => d.entity_type === "expense" && d.entity_id,
+  );
 
   const filtered = expenses.filter((e) => {
     const matchCat = catFilter === "all" || e.category_id === catFilter;
@@ -166,7 +174,8 @@ function ExpensesContent({
   });
 
   const catMutation = useMutation({
-    mutationFn: () => createExpenseCategory({ data: { business_id: businessId, name: newCatName } }),
+    mutationFn: () =>
+      createExpenseCategory({ data: { business_id: businessId, name: newCatName } }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["business_expenses", businessId] });
       toast.success("Expense category added.");
@@ -178,7 +187,9 @@ function ExpensesContent({
   const previewReceipt = async (expenseId: string) => {
     const doc = expenseDocs.find((d: any) => d.entity_id === expenseId);
     if (!doc) return;
-    const { data, error } = await supabase.storage.from("receipts").createSignedUrl(doc.storage_path, 120);
+    const { data, error } = await supabase.storage
+      .from("receipts")
+      .createSignedUrl(doc.storage_path, 120);
     if (error || !data?.signedUrl) {
       toast.error(error?.message || "Unable to open receipt");
       return;
@@ -191,7 +202,11 @@ function ExpensesContent({
       key: "date",
       header: "Date",
       sortValue: (e) => e.occurred_at,
-      render: (e) => <span className="text-xs text-muted-foreground">{new Date(e.occurred_at).toLocaleDateString()}</span>,
+      render: (e) => (
+        <span className="text-xs text-muted-foreground">
+          {new Date(e.occurred_at).toLocaleDateString()}
+        </span>
+      ),
     },
     {
       key: "title",
@@ -200,7 +215,9 @@ function ExpensesContent({
       render: (e) => (
         <div>
           <div className="font-medium">{e.title}</div>
-          {e.vendor_name && <div className="text-[11px] text-muted-foreground">{e.vendor_name}</div>}
+          {e.vendor_name && (
+            <div className="text-[11px] text-muted-foreground">{e.vendor_name}</div>
+          )}
         </div>
       ),
     },
@@ -213,14 +230,20 @@ function ExpensesContent({
     {
       key: "method",
       header: "Method",
-      render: (e) => <span className="text-xs capitalize text-muted-foreground">{e.payment_method}</span>,
+      render: (e) => (
+        <span className="text-xs capitalize text-muted-foreground">{e.payment_method}</span>
+      ),
     },
     {
       key: "amount",
       header: "Amount",
       align: "right",
       sortValue: (e) => e.amount_minor,
-      render: (e) => <span className="font-mono font-semibold text-destructive">{formatNepaliNumber(e.amount_minor, currency)}</span>,
+      render: (e) => (
+        <span className="font-mono font-semibold text-destructive">
+          {formatNepaliNumber(e.amount_minor, currency)}
+        </span>
+      ),
     },
     {
       key: "receipt",
@@ -228,7 +251,13 @@ function ExpensesContent({
       align: "right",
       render: (e) =>
         expenseDocs.some((d: any) => d.entity_id === e.id) ? (
-          <Button size="icon" variant="ghost" className="h-7 w-7" title="Preview Receipt" onClick={() => previewReceipt(e.id)}>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7"
+            title="Preview Receipt"
+            onClick={() => previewReceipt(e.id)}
+          >
             <Eye className="h-3.5 w-3.5 text-primary" />
           </Button>
         ) : (
@@ -240,7 +269,12 @@ function ExpensesContent({
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-3">
-        <KpiCard label="Filtered Expenses" value={formatNepaliNumber(totalMinor, currency)} trendTone="negative" icon={<Wallet className="h-4 w-4" />} />
+        <KpiCard
+          label="Filtered Expenses"
+          value={formatNepaliNumber(totalMinor, currency)}
+          trendTone="negative"
+          icon={<Wallet className="h-4 w-4" />}
+        />
         <KpiCard label="Expense Entries" value={String(filtered.length)} />
         <KpiCard label="Categories" value={String(categories.length)} />
       </div>
@@ -266,18 +300,46 @@ function ExpensesContent({
         toolbar={
           <>
             <Select value={catFilter} onValueChange={setCatFilter}>
-              <SelectTrigger className="h-9 w-40 text-xs bg-card"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 w-40 text-xs bg-card">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Categories</SelectItem>
-                {categories.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                {categories.map((c: any) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
-            <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-9 w-36 text-xs bg-card" />
-            <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-9 w-36 text-xs bg-card" />
+            <Input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="h-9 w-36 text-xs bg-card"
+            />
+            <Input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="h-9 w-36 text-xs bg-card"
+            />
             {canWrite && (
               <div className="flex items-center gap-1.5">
-                <Input placeholder="New category..." value={newCatName} onChange={(e) => setNewCatName(e.target.value)} className="w-36 h-9 text-xs bg-card" />
-                <Button type="button" size="sm" variant="outline" className="h-9 text-xs" disabled={!newCatName.trim() || catMutation.isPending} onClick={() => catMutation.mutate()}>
+                <Input
+                  placeholder="New category..."
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  className="w-36 h-9 text-xs bg-card"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-9 text-xs"
+                  disabled={!newCatName.trim() || catMutation.isPending}
+                  onClick={() => catMutation.mutate()}
+                >
                   + Category
                 </Button>
               </div>
@@ -298,34 +360,66 @@ function ExpensesContent({
               createMutation.mutate();
             }}
           >
-            <div className="space-y-1.5"><Label>Expense Title *</Label><Input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Shop Rent" /></div>
+            <div className="space-y-1.5">
+              <Label>Expense Title *</Label>
+              <Input
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Shop Rent"
+              />
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Category</Label>
                 <Select value={categoryId} onValueChange={setCategoryId}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">General</SelectItem>
-                    {categories.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                    {categories.map((c: any) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1.5"><Label>Amount *</Label><Input type="number" step="0.01" min="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
+              <div className="space-y-1.5">
+                <Label>Amount *</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                />
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Paid From</Label>
                 <Select value={accountId || accounts[0]?.id || ""} onValueChange={setAccountId}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
-                    {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
+                    {accounts.map((a) => (
+                      <SelectItem key={a.id} value={a.id}>
+                        {a.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Method</Label>
                 <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="cash">Cash</SelectItem>
                     <SelectItem value="bank">Bank Transfer</SelectItem>
@@ -334,11 +428,25 @@ function ExpensesContent({
                 </Select>
               </div>
             </div>
-            <div className="space-y-1.5"><Label>Vendor / Payee</Label><Input value={vendorName} onChange={(e) => setVendorName(e.target.value)} placeholder="Optional" /></div>
-            <div className="space-y-1.5"><Label>Notes</Label><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+            <div className="space-y-1.5">
+              <Label>Vendor / Payee</Label>
+              <Input
+                value={vendorName}
+                onChange={(e) => setVendorName(e.target.value)}
+                placeholder="Optional"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Notes</Label>
+              <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </div>
             <div className="space-y-1.5">
               <Label>Receipt Attachment (Image / PDF)</Label>
-              <Input type="file" accept="image/*,application/pdf" onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)} />
+              <Input
+                type="file"
+                accept="image/*,application/pdf"
+                onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
+              />
             </div>
             <Button type="submit" disabled={createMutation.isPending} className="w-full">
               {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

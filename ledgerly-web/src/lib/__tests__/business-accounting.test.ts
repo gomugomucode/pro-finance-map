@@ -87,9 +87,30 @@ describe("Business Accounting Engine", () => {
 
   it("computes inventory valuation and low-stock counts", () => {
     const val = computeInventoryValuation([
-      { id: "1", name: "A", currentStock: 10, purchasePriceMinor: 10000, sellingPriceMinor: 15000, minStockThreshold: 5 },
-      { id: "2", name: "B", currentStock: 3, purchasePriceMinor: 20000, sellingPriceMinor: 25000, minStockThreshold: 5 },
-      { id: "3", name: "C", currentStock: 0, purchasePriceMinor: 5000, sellingPriceMinor: 8000, minStockThreshold: 2 },
+      {
+        id: "1",
+        name: "A",
+        currentStock: 10,
+        purchasePriceMinor: 10000,
+        sellingPriceMinor: 15000,
+        minStockThreshold: 5,
+      },
+      {
+        id: "2",
+        name: "B",
+        currentStock: 3,
+        purchasePriceMinor: 20000,
+        sellingPriceMinor: 25000,
+        minStockThreshold: 5,
+      },
+      {
+        id: "3",
+        name: "C",
+        currentStock: 0,
+        purchasePriceMinor: 5000,
+        sellingPriceMinor: 8000,
+        minStockThreshold: 2,
+      },
     ]);
     expect(val.totalCostValueMinor).toBe(160000);
     expect(val.totalRetailValueMinor).toBe(225000);

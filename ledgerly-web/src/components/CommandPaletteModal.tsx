@@ -92,7 +92,9 @@ export function CommandPaletteModal({ open, onOpenChange, onOpenQuickAdd }: Comm
           </div>
 
           {filtered.length === 0 ? (
-            <p className="px-3 py-6 text-center text-xs text-muted-foreground">No matching pages.</p>
+            <p className="px-3 py-6 text-center text-xs text-muted-foreground">
+              No matching pages.
+            </p>
           ) : (
             filtered.map((item) => {
               const Icon = item.icon;

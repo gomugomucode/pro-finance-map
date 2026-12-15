@@ -18,7 +18,13 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { ArrowUpDown, Loader2, Package, Pencil, Plus } from "lucide-react";
 
@@ -181,7 +187,8 @@ function InventoryContent({
   });
 
   const catMutation = useMutation({
-    mutationFn: () => createProductCategory({ data: { business_id: businessId, name: newCatName } }),
+    mutationFn: () =>
+      createProductCategory({ data: { business_id: businessId, name: newCatName } }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["business_products", businessId] });
       toast.success("Category created.");
@@ -235,14 +242,20 @@ function InventoryContent({
       header: "Cost Price",
       align: "right",
       sortValue: (p) => p.purchase_price_minor,
-      render: (p) => <span className="font-mono">{formatNepaliNumber(p.purchase_price_minor, currency)}</span>,
+      render: (p) => (
+        <span className="font-mono">{formatNepaliNumber(p.purchase_price_minor, currency)}</span>
+      ),
     },
     {
       key: "selling",
       header: "Selling Price",
       align: "right",
       sortValue: (p) => p.selling_price_minor,
-      render: (p) => <span className="font-mono font-semibold">{formatNepaliNumber(p.selling_price_minor, currency)}</span>,
+      render: (p) => (
+        <span className="font-mono font-semibold">
+          {formatNepaliNumber(p.selling_price_minor, currency)}
+        </span>
+      ),
     },
     {
       key: "stock",
@@ -251,7 +264,12 @@ function InventoryContent({
       sortValue: (p) => Number(p.current_stock),
       render: (p) => {
         const qty = Number(p.current_stock);
-        const status = qty <= 0 ? "out_of_stock" : qty <= Number(p.min_stock_threshold) ? "low_stock" : "in_stock";
+        const status =
+          qty <= 0
+            ? "out_of_stock"
+            : qty <= Number(p.min_stock_threshold)
+              ? "low_stock"
+              : "in_stock";
         return <StatusBadge status={status} label={`${qty} ${p.unit}`} />;
       },
     },
@@ -278,7 +296,12 @@ function InventoryContent({
             >
               <Pencil className="h-3.5 w-3.5" />
             </Button>
-            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setAdjustProd(p)}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs"
+              onClick={() => setAdjustProd(p)}
+            >
               <ArrowUpDown className="mr-1 h-3 w-3" /> Adjust
             </Button>
           </div>
@@ -291,7 +314,11 @@ function InventoryContent({
       key: "date",
       header: "Date",
       sortValue: (m) => m.created_at,
-      render: (m) => <span className="text-xs text-muted-foreground">{new Date(m.created_at).toLocaleString()}</span>,
+      render: (m) => (
+        <span className="text-xs text-muted-foreground">
+          {new Date(m.created_at).toLocaleString()}
+        </span>
+      ),
     },
     {
       key: "product",
@@ -303,14 +330,23 @@ function InventoryContent({
       key: "type",
       header: "Type",
       sortValue: (m) => m.movement_type,
-      render: (m) => <StatusBadge status={m.movement_type.includes("in") ? "in_stock" : "returned"} label={m.movement_type} />,
+      render: (m) => (
+        <StatusBadge
+          status={m.movement_type.includes("in") ? "in_stock" : "returned"}
+          label={m.movement_type}
+        />
+      ),
     },
     {
       key: "qty",
       header: "Quantity",
       align: "right",
       sortValue: (m) => Number(m.quantity),
-      render: (m) => <span className="font-mono font-semibold">{m.quantity} {m.products?.unit || ""}</span>,
+      render: (m) => (
+        <span className="font-mono font-semibold">
+          {m.quantity} {m.products?.unit || ""}
+        </span>
+      ),
     },
     {
       key: "note",
@@ -322,14 +358,27 @@ function InventoryContent({
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard label="Total Products" value={String(valuation.totalProducts)} icon={<Package className="h-4 w-4" />} />
-        <KpiCard label="Cost Valuation" value={formatNepaliNumber(valuation.totalCostValueMinor, currency)} />
-        <KpiCard label="Retail Valuation" value={formatNepaliNumber(valuation.totalRetailValueMinor, currency)} trendTone="positive" />
+        <KpiCard
+          label="Total Products"
+          value={String(valuation.totalProducts)}
+          icon={<Package className="h-4 w-4" />}
+        />
+        <KpiCard
+          label="Cost Valuation"
+          value={formatNepaliNumber(valuation.totalCostValueMinor, currency)}
+        />
+        <KpiCard
+          label="Retail Valuation"
+          value={formatNepaliNumber(valuation.totalRetailValueMinor, currency)}
+          trendTone="positive"
+        />
         <KpiCard
           label="Low / Out of Stock"
           value={String(valuation.lowStockCount + valuation.outOfStockCount)}
           comparison={`${valuation.outOfStockCount} out of stock`}
-          trendTone={valuation.lowStockCount + valuation.outOfStockCount > 0 ? "negative" : "neutral"}
+          trendTone={
+            valuation.lowStockCount + valuation.outOfStockCount > 0 ? "negative" : "neutral"
+          }
         />
       </div>
 
@@ -361,16 +410,24 @@ function InventoryContent({
             toolbar={
               <>
                 <Select value={catFilter} onValueChange={setCatFilter}>
-                  <SelectTrigger className="h-9 w-40 text-xs bg-card"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="h-9 w-40 text-xs bg-card">
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Categories</SelectItem>
                     {categories.map((c: any) => (
-                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 <label className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 h-9 text-xs font-medium cursor-pointer">
-                  <input type="checkbox" checked={lowStockOnly} onChange={(e) => setLowStockOnly(e.target.checked)} />
+                  <input
+                    type="checkbox"
+                    checked={lowStockOnly}
+                    onChange={(e) => setLowStockOnly(e.target.checked)}
+                  />
                   Low stock only
                 </label>
                 {canWrite && (
@@ -425,27 +482,87 @@ function InventoryContent({
           >
             <div className="space-y-1.5">
               <Label>Product Name *</Label>
-              <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Basmati Rice 25kg" />
+              <Input
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Basmati Rice 25kg"
+              />
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <div className="space-y-1.5"><Label>SKU</Label><Input value={sku} onChange={(e) => setSku(e.target.value)} placeholder="RICE-25" /></div>
-              <div className="space-y-1.5"><Label>Barcode</Label><Input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="890..." /></div>
-              <div className="space-y-1.5"><Label>Unit</Label><Input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="pcs" /></div>
+              <div className="space-y-1.5">
+                <Label>SKU</Label>
+                <Input value={sku} onChange={(e) => setSku(e.target.value)} placeholder="RICE-25" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Barcode</Label>
+                <Input
+                  value={barcode}
+                  onChange={(e) => setBarcode(e.target.value)}
+                  placeholder="890..."
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Unit</Label>
+                <Input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="pcs" />
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5"><Label>Purchase Price</Label><Input type="number" step="0.01" min="0" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>Selling Price</Label><Input type="number" step="0.01" min="0" value={sellingPrice} onChange={(e) => setSellingPrice(e.target.value)} /></div>
+              <div className="space-y-1.5">
+                <Label>Purchase Price</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={purchasePrice}
+                  onChange={(e) => setPurchasePrice(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Selling Price</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={sellingPrice}
+                  onChange={(e) => setSellingPrice(e.target.value)}
+                />
+              </div>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <div className="space-y-1.5"><Label>Opening Stock</Label><Input type="number" step="0.001" min="0" value={stock} onChange={(e) => setStock(e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>Min Threshold</Label><Input type="number" step="0.001" min="0" value={minThreshold} onChange={(e) => setMinThreshold(e.target.value)} /></div>
+              <div className="space-y-1.5">
+                <Label>Opening Stock</Label>
+                <Input
+                  type="number"
+                  step="0.001"
+                  min="0"
+                  value={stock}
+                  onChange={(e) => setStock(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Min Threshold</Label>
+                <Input
+                  type="number"
+                  step="0.001"
+                  min="0"
+                  value={minThreshold}
+                  onChange={(e) => setMinThreshold(e.target.value)}
+                />
+              </div>
               <div className="space-y-1.5">
                 <Label>Category</Label>
                 <Select value={categoryId} onValueChange={setCategoryId}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Uncategorized</SelectItem>
-                    {categories.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                    {categories.map((c: any) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -471,30 +588,92 @@ function InventoryContent({
                 updateMutation.mutate();
               }}
             >
-              <div className="space-y-1.5"><Label>Product Name *</Label><Input required value={editProd.name} onChange={(e) => setEditProd({ ...editProd, name: e.target.value })} /></div>
+              <div className="space-y-1.5">
+                <Label>Product Name *</Label>
+                <Input
+                  required
+                  value={editProd.name}
+                  onChange={(e) => setEditProd({ ...editProd, name: e.target.value })}
+                />
+              </div>
               <div className="grid grid-cols-3 gap-2">
-                <div className="space-y-1.5"><Label>SKU</Label><Input value={editProd.sku ?? ""} onChange={(e) => setEditProd({ ...editProd, sku: e.target.value })} /></div>
-                <div className="space-y-1.5"><Label>Barcode</Label><Input value={editProd.barcode ?? ""} onChange={(e) => setEditProd({ ...editProd, barcode: e.target.value })} /></div>
-                <div className="space-y-1.5"><Label>Unit</Label><Input value={editProd.unit} onChange={(e) => setEditProd({ ...editProd, unit: e.target.value })} /></div>
+                <div className="space-y-1.5">
+                  <Label>SKU</Label>
+                  <Input
+                    value={editProd.sku ?? ""}
+                    onChange={(e) => setEditProd({ ...editProd, sku: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Barcode</Label>
+                  <Input
+                    value={editProd.barcode ?? ""}
+                    onChange={(e) => setEditProd({ ...editProd, barcode: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Unit</Label>
+                  <Input
+                    value={editProd.unit}
+                    onChange={(e) => setEditProd({ ...editProd, unit: e.target.value })}
+                  />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5"><Label>Purchase Price</Label><Input type="number" step="0.01" value={editProd.purchaseMajor} onChange={(e) => setEditProd({ ...editProd, purchaseMajor: e.target.value })} /></div>
-                <div className="space-y-1.5"><Label>Selling Price</Label><Input type="number" step="0.01" value={editProd.sellingMajor} onChange={(e) => setEditProd({ ...editProd, sellingMajor: e.target.value })} /></div>
+                <div className="space-y-1.5">
+                  <Label>Purchase Price</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={editProd.purchaseMajor}
+                    onChange={(e) => setEditProd({ ...editProd, purchaseMajor: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Selling Price</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={editProd.sellingMajor}
+                    onChange={(e) => setEditProd({ ...editProd, sellingMajor: e.target.value })}
+                  />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5"><Label>Min Threshold</Label><Input type="number" step="0.001" value={editProd.min_stock_threshold} onChange={(e) => setEditProd({ ...editProd, min_stock_threshold: e.target.value })} /></div>
+                <div className="space-y-1.5">
+                  <Label>Min Threshold</Label>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    value={editProd.min_stock_threshold}
+                    onChange={(e) =>
+                      setEditProd({ ...editProd, min_stock_threshold: e.target.value })
+                    }
+                  />
+                </div>
                 <div className="space-y-1.5">
                   <Label>Category</Label>
-                  <Select value={editProd.category_id} onValueChange={(v) => setEditProd({ ...editProd, category_id: v })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                  <Select
+                    value={editProd.category_id}
+                    onValueChange={(v) => setEditProd({ ...editProd, category_id: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">Uncategorized</SelectItem>
-                      {categories.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                      {categories.map((c: any) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
-              <Button type="submit" disabled={updateMutation.isPending} className="w-full">Save Changes</Button>
+              <Button type="submit" disabled={updateMutation.isPending} className="w-full">
+                Save Changes
+              </Button>
             </form>
           )}
         </SheetContent>
@@ -502,7 +681,9 @@ function InventoryContent({
 
       <Dialog open={Boolean(adjustProd)} onOpenChange={(o) => !o && setAdjustProd(null)}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Adjust Stock — {adjustProd?.name}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Adjust Stock — {adjustProd?.name}</DialogTitle>
+          </DialogHeader>
           <form
             className="space-y-3 mt-2"
             onSubmit={(e) => {
@@ -514,17 +695,37 @@ function InventoryContent({
               <div className="space-y-1">
                 <Label>Direction</Label>
                 <Select value={adjDir} onValueChange={(v: "in" | "out") => setAdjDir(v)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="in">Add Stock (+)</SelectItem>
                     <SelectItem value="out">Reduce Stock (-)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1"><Label>Quantity</Label><Input type="number" step="0.001" min="0.001" value={adjQty} onChange={(e) => setAdjQty(e.target.value)} /></div>
+              <div className="space-y-1">
+                <Label>Quantity</Label>
+                <Input
+                  type="number"
+                  step="0.001"
+                  min="0.001"
+                  value={adjQty}
+                  onChange={(e) => setAdjQty(e.target.value)}
+                />
+              </div>
             </div>
-            <div className="space-y-1"><Label>Reason / Note</Label><Input value={adjNote} onChange={(e) => setAdjNote(e.target.value)} placeholder="Damaged, recount, etc." /></div>
-            <Button type="submit" disabled={adjustMutation.isPending} className="w-full">Apply Adjustment</Button>
+            <div className="space-y-1">
+              <Label>Reason / Note</Label>
+              <Input
+                value={adjNote}
+                onChange={(e) => setAdjNote(e.target.value)}
+                placeholder="Damaged, recount, etc."
+              />
+            </div>
+            <Button type="submit" disabled={adjustMutation.isPending} className="w-full">
+              Apply Adjustment
+            </Button>
           </form>
         </DialogContent>
       </Dialog>

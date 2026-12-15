@@ -134,10 +134,18 @@ function MarketingLanding() {
           </Link>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-muted-foreground">
-            <a href="#features" className="hover:text-foreground transition-colors">Features</a>
-            <a href="#workflow" className="hover:text-foreground transition-colors">Architecture</a>
-            <a href="#pricing" className="hover:text-foreground transition-colors">Pricing</a>
-            <a href="#faqs" className="hover:text-foreground transition-colors">FAQs</a>
+            <a href="#features" className="hover:text-foreground transition-colors">
+              Features
+            </a>
+            <a href="#workflow" className="hover:text-foreground transition-colors">
+              Architecture
+            </a>
+            <a href="#pricing" className="hover:text-foreground transition-colors">
+              Pricing
+            </a>
+            <a href="#faqs" className="hover:text-foreground transition-colors">
+              FAQs
+            </a>
           </nav>
 
           <div className="hidden md:flex items-center gap-2">
@@ -152,7 +160,9 @@ function MarketingLanding() {
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </Button>
             <Link to="/auth">
-              <Button variant="outline" size="sm" className="h-8 text-xs">Sign in</Button>
+              <Button variant="outline" size="sm" className="h-8 text-xs">
+                Sign in
+              </Button>
             </Link>
             <Link to="/auth" search={{ mode: "signup" }}>
               <Button size="sm" className="h-8 text-xs">
@@ -173,12 +183,38 @@ function MarketingLanding() {
 
         {mobileMenuOpen && (
           <div className="md:hidden border-b border-border bg-card px-4 py-4 space-y-3">
-            <a href="#features" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-medium">Features</a>
-            <a href="#pricing" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-medium">Pricing</a>
-            <a href="#faqs" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-medium">FAQs</a>
+            <a
+              href="#features"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block text-sm font-medium"
+            >
+              Features
+            </a>
+            <a
+              href="#pricing"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block text-sm font-medium"
+            >
+              Pricing
+            </a>
+            <a
+              href="#faqs"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block text-sm font-medium"
+            >
+              FAQs
+            </a>
             <div className="flex gap-2 pt-2">
-              <Link to="/auth" className="flex-1"><Button variant="outline" className="w-full" size="sm">Sign in</Button></Link>
-              <Link to="/auth" search={{ mode: "signup" }} className="flex-1"><Button className="w-full" size="sm">Get Started</Button></Link>
+              <Link to="/auth" className="flex-1">
+                <Button variant="outline" className="w-full" size="sm">
+                  Sign in
+                </Button>
+              </Link>
+              <Link to="/auth" search={{ mode: "signup" }} className="flex-1">
+                <Button className="w-full" size="sm">
+                  Get Started
+                </Button>
+              </Link>
             </div>
           </div>
         )}
@@ -190,14 +226,15 @@ function MarketingLanding() {
           <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
             <div className="lg:col-span-6 space-y-5">
               <div className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground">
-                <ShieldCheck className="h-3.5 w-3.5 text-primary" /> Multi-tenant SME accounting & inventory
+                <ShieldCheck className="h-3.5 w-3.5 text-primary" /> Multi-tenant SME accounting &
+                inventory
               </div>
               <h1 className="text-3xl sm:text-4xl lg:text-[42px] lg:leading-[1.15] font-semibold tracking-tight">
                 Financial clarity for modern shops and growing teams.
               </h1>
               <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-xl">
-                Unify GST/VAT invoicing, real-time stock control, customer & supplier ledgers, cash & bank
-                reconciliation, and role-based permissions in one fast workspace.
+                Unify GST/VAT invoicing, real-time stock control, customer & supplier ledgers, cash
+                & bank reconciliation, and role-based permissions in one fast workspace.
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Link to="/auth" search={{ mode: "signup" }}>
@@ -206,7 +243,9 @@ function MarketingLanding() {
                   </Button>
                 </Link>
                 <a href="#features">
-                  <Button variant="outline" size="default">Explore Capabilities</Button>
+                  <Button variant="outline" size="default">
+                    Explore Capabilities
+                  </Button>
                 </a>
               </div>
             </div>
@@ -229,7 +268,9 @@ function MarketingLanding() {
                   </div>
                   <div className="rounded-lg border border-border p-3.5">
                     <div className="text-xs text-muted-foreground">Net Profit</div>
-                    <div className="mt-1 text-xl font-semibold tabular-nums text-success">रू 1,14,200</div>
+                    <div className="mt-1 text-xl font-semibold tabular-nums text-success">
+                      रू 1,14,200
+                    </div>
                   </div>
                   <div className="rounded-lg border border-border p-3.5">
                     <div className="text-xs text-muted-foreground">Receivables</div>
@@ -237,7 +278,9 @@ function MarketingLanding() {
                   </div>
                   <div className="rounded-lg border border-border p-3.5">
                     <div className="text-xs text-muted-foreground">Inventory Alert</div>
-                    <div className="mt-1 text-base font-semibold tabular-nums text-warning">4 Low Stock</div>
+                    <div className="mt-1 text-base font-semibold tabular-nums text-warning">
+                      4 Low Stock
+                    </div>
                   </div>
                 </div>
                 <div className="rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 flex items-center justify-between text-xs">
@@ -264,10 +307,22 @@ function MarketingLanding() {
             <div className="card-elevated p-6 space-y-3 border-primary/30">
               <h2 className="section-title text-primary">KhataFlow Operational Guarantees</h2>
               <ul className="space-y-2 text-sm text-foreground">
-                <li className="flex items-center gap-2"><Check className="h-4 w-4 text-success" /> Integer minor-unit accounting (zero float drift)</li>
-                <li className="flex items-center gap-2"><Check className="h-4 w-4 text-success" /> Atomic Postgres RPCs for sales, returns & stock</li>
-                <li className="flex items-center gap-2"><Check className="h-4 w-4 text-success" /> Role-based permissions & activity audit logs</li>
-                <li className="flex items-center gap-2"><Check className="h-4 w-4 text-success" /> Multi-tenant Row-Level Security per business</li>
+                <li className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-success" /> Integer minor-unit accounting (zero
+                  float drift)
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-success" /> Atomic Postgres RPCs for sales, returns
+                  & stock
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-success" /> Role-based permissions & activity audit
+                  logs
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-success" /> Multi-tenant Row-Level Security per
+                  business
+                </li>
               </ul>
             </div>
           </div>
@@ -309,25 +364,43 @@ function MarketingLanding() {
                   name: "Starter",
                   price: "Free",
                   desc: "Solo shopkeepers digitizing daily records.",
-                  items: ["1 Business", "Sales, Purchases & Expenses", "Party Khata", "Basic Inventory"],
+                  items: [
+                    "1 Business",
+                    "Sales, Purchases & Expenses",
+                    "Party Khata",
+                    "Basic Inventory",
+                  ],
                   featured: false,
                 },
                 {
                   name: "Growth",
                   price: "रू 2,300 / yr",
                   desc: "Growing shops with staff & document storage.",
-                  items: ["Everything in Starter", "Staff RBAC Roles", "Receipt Vault", "Custom Invoice Branding"],
+                  items: [
+                    "Everything in Starter",
+                    "Staff RBAC Roles",
+                    "Receipt Vault",
+                    "Custom Invoice Branding",
+                  ],
                   featured: false,
                 },
                 {
                   name: "Business Pro",
                   price: "रू 5,999 / yr",
                   desc: "Multi-business operations & full analytics.",
-                  items: ["Multi-Business Switching", "Custom Role Builder", "Full P&L & Valuation", "CSV & PDF Exports"],
+                  items: [
+                    "Multi-Business Switching",
+                    "Custom Role Builder",
+                    "Full P&L & Valuation",
+                    "CSV & PDF Exports",
+                  ],
                   featured: true,
                 },
               ].map((plan) => (
-                <div key={plan.name} className={`card-elevated p-6 flex flex-col ${plan.featured ? "border-primary ring-1 ring-primary/20" : ""}`}>
+                <div
+                  key={plan.name}
+                  className={`card-elevated p-6 flex flex-col ${plan.featured ? "border-primary ring-1 ring-primary/20" : ""}`}
+                >
                   <div className="flex items-center justify-between">
                     <h3 className="text-base font-semibold">{plan.name}</h3>
                     {plan.featured && (
@@ -347,7 +420,11 @@ function MarketingLanding() {
                     ))}
                   </ul>
                   <Link to="/auth" search={{ mode: "signup" }} className="mt-6">
-                    <Button variant={plan.featured ? "default" : "outline"} className="w-full" size="sm">
+                    <Button
+                      variant={plan.featured ? "default" : "outline"}
+                      className="w-full"
+                      size="sm"
+                    >
                       Get Started
                     </Button>
                   </Link>
@@ -371,9 +448,13 @@ function MarketingLanding() {
                     className="flex w-full items-center justify-between gap-3 text-left text-sm font-medium"
                   >
                     <span>{faq.q}</span>
-                    <Plus className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "rotate-45 text-primary" : ""}`} />
+                    <Plus
+                      className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "rotate-45 text-primary" : ""}`}
+                    />
                   </button>
-                  {isOpen && <p className="mt-2.5 text-xs text-muted-foreground leading-relaxed">{faq.a}</p>}
+                  {isOpen && (
+                    <p className="mt-2.5 text-xs text-muted-foreground leading-relaxed">{faq.a}</p>
+                  )}
                 </div>
               );
             })}
@@ -385,8 +466,12 @@ function MarketingLanding() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
           <span>© {new Date().getFullYear()} KhataFlow Business Platform</span>
           <div className="flex items-center gap-4">
-            <Link to="/auth" className="hover:text-foreground">Sign in</Link>
-            <Link to="/auth" search={{ mode: "signup" }} className="hover:text-foreground">Create account</Link>
+            <Link to="/auth" className="hover:text-foreground">
+              Sign in
+            </Link>
+            <Link to="/auth" search={{ mode: "signup" }} className="hover:text-foreground">
+              Create account
+            </Link>
           </div>
         </div>
       </footer>

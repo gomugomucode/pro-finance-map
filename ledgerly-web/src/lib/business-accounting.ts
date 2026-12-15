@@ -37,7 +37,9 @@ export function computeLineTotals(line: InvoiceLineInput): ComputedInvoiceLine {
     throw new Error(`Invalid quantity for "${line.itemName}": must be > 0`);
   }
   if (!Number.isInteger(line.unitPriceMinor) || line.unitPriceMinor < 0) {
-    throw new Error(`Invalid unit price for "${line.itemName}": must be non-negative integer minor units`);
+    throw new Error(
+      `Invalid unit price for "${line.itemName}": must be non-negative integer minor units`,
+    );
   }
   const discount = Math.max(0, Math.round(line.discountMinor ?? 0));
   const taxBps = Math.max(0, Math.min(10_000, Math.round(line.taxRateBps ?? 0)));
@@ -172,15 +174,20 @@ export interface ProfitAndLossInput {
 }
 
 export function computeProfitAndLoss(input: ProfitAndLossInput) {
-  const validSales = input.sales.filter((s) => s.status !== "cancelled" && s.status !== "returned" && s.status !== "draft");
-  const validPurchases = input.purchases.filter((p) => p.status !== "cancelled" && p.status !== "returned");
+  const validSales = input.sales.filter(
+    (s) => s.status !== "cancelled" && s.status !== "returned" && s.status !== "draft",
+  );
+  const validPurchases = input.purchases.filter(
+    (p) => p.status !== "cancelled" && p.status !== "returned",
+  );
 
   const totalSalesMinor = validSales.reduce((s, x) => s + x.totalMinor, 0);
   const totalPurchasesMinor = validPurchases.reduce((s, x) => s + x.totalMinor, 0);
   const totalCogsMinor = validSales.reduce((s, x) => s + (x.cogsMinor ?? 0), 0);
   const totalExpensesMinor = input.expenses.reduce((s, x) => s + x.amountMinor, 0);
 
-  const grossProfitMinor = totalSalesMinor - (totalCogsMinor > 0 ? totalCogsMinor : totalPurchasesMinor);
+  const grossProfitMinor =
+    totalSalesMinor - (totalCogsMinor > 0 ? totalCogsMinor : totalPurchasesMinor);
   const netProfitMinor = grossProfitMinor - totalExpensesMinor;
 
   return {

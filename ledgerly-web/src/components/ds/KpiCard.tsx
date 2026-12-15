@@ -44,15 +44,11 @@ export function KpiCard({
         ? "text-destructive"
         : "text-muted-foreground";
 
-  const TrendIcon =
-    trend === "up" ? ArrowUpRight : trend === "down" ? ArrowDownRight : Minus;
+  const TrendIcon = trend === "up" ? ArrowUpRight : trend === "down" ? ArrowDownRight : Minus;
 
   return (
     <div
-      className={cn(
-        "card-elevated p-5 transition-colors hover:border-foreground/15",
-        className,
-      )}
+      className={cn("card-elevated p-5 transition-colors hover:border-foreground/15", className)}
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-muted-foreground truncate">{label}</span>

@@ -23,6 +23,7 @@ dist-ssr/
 .tanstack/
 .nitro/
 .wrangler/
+.vercel/
 .expo/
 android/
 ios/

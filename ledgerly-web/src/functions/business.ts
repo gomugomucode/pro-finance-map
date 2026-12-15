@@ -14,10 +14,7 @@ import {
   productInput,
   stockAdjustmentInput,
 } from "@/lib/business-schemas";
-import {
-  computeInventoryValuation,
-  computeProfitAndLoss,
-} from "@/lib/business-accounting";
+import { computeInventoryValuation, computeProfitAndLoss } from "@/lib/business-accounting";
 import { BUSINESS_PERMISSIONS, BusinessPermission } from "@/lib/business-permissions";
 import type {
   BusinessAccountRecord,
@@ -236,14 +233,49 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
       { data: notifications },
       { data: manualInflows },
     ] = await Promise.all([
-      client.from("sales").select("*, parties(name, phone)").eq("business_id", data.business_id).order("issued_at", { ascending: false }),
-      client.from("purchases").select("*, parties(name, phone)").eq("business_id", data.business_id).order("billed_at", { ascending: false }),
-      client.from("business_expenses").select("*, expense_categories(name, color)").eq("business_id", data.business_id).order("occurred_at", { ascending: false }),
-      client.from("parties").select("*").eq("business_id", data.business_id).eq("is_archived", false),
-      client.from("business_accounts").select("*").eq("business_id", data.business_id).eq("is_archived", false),
-      client.from("products").select("*").eq("business_id", data.business_id).eq("is_archived", false),
-      client.from("business_notifications").select("*").eq("business_id", data.business_id).eq("is_read", false).order("created_at", { ascending: false }).limit(10),
-      client.from("account_transactions").select("amount_minor").eq("business_id", data.business_id).eq("tx_type", "inflow").eq("reference_type", "manual"),
+      client
+        .from("sales")
+        .select("*, parties(name, phone)")
+        .eq("business_id", data.business_id)
+        .order("issued_at", { ascending: false }),
+      client
+        .from("purchases")
+        .select("*, parties(name, phone)")
+        .eq("business_id", data.business_id)
+        .order("billed_at", { ascending: false }),
+      client
+        .from("business_expenses")
+        .select("*, expense_categories(name, color)")
+        .eq("business_id", data.business_id)
+        .order("occurred_at", { ascending: false }),
+      client
+        .from("parties")
+        .select("*")
+        .eq("business_id", data.business_id)
+        .eq("is_archived", false),
+      client
+        .from("business_accounts")
+        .select("*")
+        .eq("business_id", data.business_id)
+        .eq("is_archived", false),
+      client
+        .from("products")
+        .select("*")
+        .eq("business_id", data.business_id)
+        .eq("is_archived", false),
+      client
+        .from("business_notifications")
+        .select("*")
+        .eq("business_id", data.business_id)
+        .eq("is_read", false)
+        .order("created_at", { ascending: false })
+        .limit(10),
+      client
+        .from("account_transactions")
+        .select("amount_minor")
+        .eq("business_id", data.business_id)
+        .eq("tx_type", "inflow")
+        .eq("reference_type", "manual"),
     ]);
 
     const salesRows = (sales ?? []) as SaleRecord[];
@@ -285,8 +317,14 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
     );
 
     // Monthly series (last 6 months) & Yearly series (last 12 months)
-    const monthBuckets = new Map<string, { month: string; sales: number; expenses: number; purchases: number }>();
-    const yearBuckets = new Map<string, { month: string; sales: number; expenses: number; purchases: number }>();
+    const monthBuckets = new Map<
+      string,
+      { month: string; sales: number; expenses: number; purchases: number }
+    >();
+    const yearBuckets = new Map<
+      string,
+      { month: string; sales: number; expenses: number; purchases: number }
+    >();
     const now = new Date();
     for (let i = 11; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
@@ -341,7 +379,9 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
       },
       inventorySummary,
       lowStockProducts: productRows
-        .filter((p) => p.track_inventory && Number(p.current_stock) <= Number(p.min_stock_threshold))
+        .filter(
+          (p) => p.track_inventory && Number(p.current_stock) <= Number(p.min_stock_threshold),
+        )
         .slice(0, 6),
       recentSales: salesRows.slice(0, 5),
       recentExpenses: expenseRows.slice(0, 5),
@@ -408,17 +448,19 @@ export const createParty = createServerFn({ method: "POST" })
 export const updateParty = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) =>
-    z.object({
-      business_id: z.string().uuid(),
-      party_id: z.string().uuid(),
-      type: z.enum(["customer", "supplier", "both"]).optional(),
-      name: z.string().trim().min(1).max(100).optional(),
-      phone: z.string().max(30).nullable().optional(),
-      email: z.string().email().nullable().optional().or(z.literal("")),
-      address: z.string().max(200).nullable().optional(),
-      tax_number: z.string().max(50).nullable().optional(),
-      notes: z.string().max(500).nullable().optional(),
-    }).parse(v),
+    z
+      .object({
+        business_id: z.string().uuid(),
+        party_id: z.string().uuid(),
+        type: z.enum(["customer", "supplier", "both"]).optional(),
+        name: z.string().trim().min(1).max(100).optional(),
+        phone: z.string().max(30).nullable().optional(),
+        email: z.string().email().nullable().optional().or(z.literal("")),
+        address: z.string().max(200).nullable().optional(),
+        tax_number: z.string().max(50).nullable().optional(),
+        notes: z.string().max(500).nullable().optional(),
+      })
+      .parse(v),
   )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "parties:write");
@@ -441,12 +483,19 @@ export const updateParty = createServerFn({ method: "POST" })
 
 export const getPartyLedger = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .validator((v: unknown) => z.object({ business_id: z.string().uuid(), party_id: z.string().uuid() }).parse(v))
+  .validator((v: unknown) =>
+    z.object({ business_id: z.string().uuid(), party_id: z.string().uuid() }).parse(v),
+  )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "parties:read");
     const client = db(context.supabase);
     const [{ data: party }, { data: entries }] = await Promise.all([
-      client.from("parties").select("*").eq("id", data.party_id).eq("business_id", data.business_id).single(),
+      client
+        .from("parties")
+        .select("*")
+        .eq("id", data.party_id)
+        .eq("business_id", data.business_id)
+        .single(),
       client
         .from("ledger_entries")
         .select("*")
@@ -488,14 +537,31 @@ export const listProducts = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "inventory:read");
     const client = db(context.supabase);
-    const [{ data: products, error }, { data: categories }, { data: movements }] = await Promise.all([
-      client.from("products").select("*, product_categories(name)").eq("business_id", data.business_id).eq("is_archived", false).order("name", { ascending: true }),
-      client.from("product_categories").select("*").eq("business_id", data.business_id).order("name", { ascending: true }),
-      client.from("stock_movements").select("*, products(name, unit)").eq("business_id", data.business_id).order("created_at", { ascending: false }).limit(60),
-    ]);
+    const [{ data: products, error }, { data: categories }, { data: movements }] =
+      await Promise.all([
+        client
+          .from("products")
+          .select("*, product_categories(name)")
+          .eq("business_id", data.business_id)
+          .eq("is_archived", false)
+          .order("name", { ascending: true }),
+        client
+          .from("product_categories")
+          .select("*")
+          .eq("business_id", data.business_id)
+          .order("name", { ascending: true }),
+        client
+          .from("stock_movements")
+          .select("*, products(name, unit)")
+          .eq("business_id", data.business_id)
+          .order("created_at", { ascending: false })
+          .limit(60),
+      ]);
     if (error) throw new Error(error.message);
     return {
-      products: (products ?? []) as (ProductRecord & { product_categories?: { name: string } | null })[],
+      products: (products ?? []) as (ProductRecord & {
+        product_categories?: { name: string } | null;
+      })[],
       categories: categories ?? [],
       movements: movements ?? [],
     };
@@ -536,11 +602,17 @@ export const createProduct = createServerFn({ method: "POST" })
 
 export const createProductCategory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((v: unknown) => z.object({ business_id: z.string().uuid(), name: z.string().trim().min(1).max(60) }).parse(v))
+  .validator((v: unknown) =>
+    z.object({ business_id: z.string().uuid(), name: z.string().trim().min(1).max(60) }).parse(v),
+  )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "inventory:write");
     const client = db(context.supabase);
-    const { data: row, error } = await client.from("product_categories").insert(data).select().single();
+    const { data: row, error } = await client
+      .from("product_categories")
+      .insert(data)
+      .select()
+      .single();
     if (error) throw new Error(error.message);
     return row;
   });
@@ -548,21 +620,23 @@ export const createProductCategory = createServerFn({ method: "POST" })
 export const updateProduct = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) =>
-    z.object({
-      business_id: z.string().uuid(),
-      product_id: z.string().uuid(),
-      category_id: z.string().uuid().nullable().optional(),
-      name: z.string().trim().min(1).max(120).optional(),
-      sku: z.string().max(50).nullable().optional(),
-      barcode: z.string().max(60).nullable().optional(),
-      unit: z.string().trim().min(1).max(20).optional(),
-      purchase_price_minor: z.number().int().min(0).optional(),
-      selling_price_minor: z.number().int().min(0).optional(),
-      wholesale_price_minor: z.number().int().min(0).nullable().optional(),
-      mrp_minor: z.number().int().min(0).nullable().optional(),
-      tax_rate_bps: z.number().int().min(0).max(10000).optional(),
-      min_stock_threshold: z.number().min(0).optional(),
-    }).parse(v),
+    z
+      .object({
+        business_id: z.string().uuid(),
+        product_id: z.string().uuid(),
+        category_id: z.string().uuid().nullable().optional(),
+        name: z.string().trim().min(1).max(120).optional(),
+        sku: z.string().max(50).nullable().optional(),
+        barcode: z.string().max(60).nullable().optional(),
+        unit: z.string().trim().min(1).max(20).optional(),
+        purchase_price_minor: z.number().int().min(0).optional(),
+        selling_price_minor: z.number().int().min(0).optional(),
+        wholesale_price_minor: z.number().int().min(0).nullable().optional(),
+        mrp_minor: z.number().int().min(0).nullable().optional(),
+        tax_rate_bps: z.number().int().min(0).max(10000).optional(),
+        min_stock_threshold: z.number().min(0).optional(),
+      })
+      .parse(v),
   )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "inventory:write");
@@ -677,7 +751,13 @@ export const createSale = createServerFn({ method: "POST" })
 export const returnSale = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) =>
-    z.object({ business_id: z.string().uuid(), sale_id: z.string().uuid(), note: z.string().optional() }).parse(v),
+    z
+      .object({
+        business_id: z.string().uuid(),
+        sale_id: z.string().uuid(),
+        note: z.string().optional(),
+      })
+      .parse(v),
   )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "sales:return");
@@ -694,7 +774,13 @@ export const returnSale = createServerFn({ method: "POST" })
 export const cancelSale = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) =>
-    z.object({ business_id: z.string().uuid(), sale_id: z.string().uuid(), reason: z.string().optional() }).parse(v),
+    z
+      .object({
+        business_id: z.string().uuid(),
+        sale_id: z.string().uuid(),
+        reason: z.string().optional(),
+      })
+      .parse(v),
   )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "sales:return");
@@ -772,7 +858,9 @@ export const createPurchase = createServerFn({ method: "POST" })
 
 export const returnPurchase = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((v: unknown) => z.object({ business_id: z.string().uuid(), purchase_id: z.string().uuid() }).parse(v))
+  .validator((v: unknown) =>
+    z.object({ business_id: z.string().uuid(), purchase_id: z.string().uuid() }).parse(v),
+  )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "purchases:write");
     const client = db(context.supabase);
@@ -787,14 +875,24 @@ export const returnPurchase = createServerFn({ method: "POST" })
       throw new Error("Purchase already returned.");
     }
 
-    await client.from("purchases").update({ status: "returned", updated_at: new Date().toISOString() }).eq("id", orig.id);
+    await client
+      .from("purchases")
+      .update({ status: "returned", updated_at: new Date().toISOString() })
+      .eq("id", orig.id);
 
     for (const item of orig.purchase_items ?? []) {
       if (item.product_id) {
-        const { data: prod } = await client.from("products").select("current_stock").eq("id", item.product_id).single();
+        const { data: prod } = await client
+          .from("products")
+          .select("current_stock")
+          .eq("id", item.product_id)
+          .single();
         if (prod) {
           const nextStock = Math.max(0, Number(prod.current_stock) - Number(item.quantity));
-          await client.from("products").update({ current_stock: nextStock }).eq("id", item.product_id);
+          await client
+            .from("products")
+            .update({ current_stock: nextStock })
+            .eq("id", item.product_id);
           await client.from("stock_movements").insert({
             business_id: data.business_id,
             product_id: item.product_id,
@@ -811,10 +909,18 @@ export const returnPurchase = createServerFn({ method: "POST" })
     }
 
     if (orig.party_id) {
-      const { data: party } = await client.from("parties").select("current_balance_minor").eq("id", orig.party_id).single();
+      const { data: party } = await client
+        .from("parties")
+        .select("current_balance_minor")
+        .eq("id", orig.party_id)
+        .single();
       if (party) {
-        const nextBal = Number(party.current_balance_minor) + Number(orig.total_minor) - Number(orig.paid_minor);
-        await client.from("parties").update({ current_balance_minor: nextBal }).eq("id", orig.party_id);
+        const nextBal =
+          Number(party.current_balance_minor) + Number(orig.total_minor) - Number(orig.paid_minor);
+        await client
+          .from("parties")
+          .update({ current_balance_minor: nextBal })
+          .eq("id", orig.party_id);
         await client.from("ledger_entries").insert({
           business_id: data.business_id,
           party_id: orig.party_id,
@@ -831,9 +937,18 @@ export const returnPurchase = createServerFn({ method: "POST" })
     }
 
     if (orig.paid_minor > 0 && orig.account_id) {
-      const { data: acc } = await client.from("business_accounts").select("current_balance_minor").eq("id", orig.account_id).single();
+      const { data: acc } = await client
+        .from("business_accounts")
+        .select("current_balance_minor")
+        .eq("id", orig.account_id)
+        .single();
       if (acc) {
-        await client.from("business_accounts").update({ current_balance_minor: Number(acc.current_balance_minor) + Number(orig.paid_minor) }).eq("id", orig.account_id);
+        await client
+          .from("business_accounts")
+          .update({
+            current_balance_minor: Number(acc.current_balance_minor) + Number(orig.paid_minor),
+          })
+          .eq("id", orig.account_id);
         await client.from("account_transactions").insert({
           business_id: data.business_id,
           account_id: orig.account_id,
@@ -858,8 +973,16 @@ export const listBusinessExpenses = createServerFn({ method: "GET" })
     await assertPermission(context.supabase, data.business_id, context.userId, "expenses:read");
     const client = db(context.supabase);
     const [{ data: expenses, error }, { data: categories }] = await Promise.all([
-      client.from("business_expenses").select("*, expense_categories(name, color)").eq("business_id", data.business_id).order("occurred_at", { ascending: false }),
-      client.from("expense_categories").select("*").eq("business_id", data.business_id).order("name", { ascending: true }),
+      client
+        .from("business_expenses")
+        .select("*, expense_categories(name, color)")
+        .eq("business_id", data.business_id)
+        .order("occurred_at", { ascending: false }),
+      client
+        .from("expense_categories")
+        .select("*")
+        .eq("business_id", data.business_id)
+        .order("name", { ascending: true }),
     ]);
     if (error) throw new Error(error.message);
     return { expenses: (expenses ?? []) as BusinessExpenseRecord[], categories: categories ?? [] };
@@ -868,11 +991,13 @@ export const listBusinessExpenses = createServerFn({ method: "GET" })
 export const createExpenseCategory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) =>
-    z.object({
-      business_id: z.string().uuid(),
-      name: z.string().trim().min(1).max(60),
-      color: z.string().max(20).optional(),
-    }).parse(v),
+    z
+      .object({
+        business_id: z.string().uuid(),
+        name: z.string().trim().min(1).max(60),
+        color: z.string().max(20).optional(),
+      })
+      .parse(v),
   )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "expenses:write");
@@ -906,9 +1031,16 @@ export const createBusinessExpense = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
 
     if (data.account_id) {
-      const { data: acc } = await client.from("business_accounts").select("current_balance_minor").eq("id", data.account_id).single();
+      const { data: acc } = await client
+        .from("business_accounts")
+        .select("current_balance_minor")
+        .eq("id", data.account_id)
+        .single();
       if (acc) {
-        await client.from("business_accounts").update({ current_balance_minor: Number(acc.current_balance_minor) - data.amount_minor }).eq("id", data.account_id);
+        await client
+          .from("business_accounts")
+          .update({ current_balance_minor: Number(acc.current_balance_minor) - data.amount_minor })
+          .eq("id", data.account_id);
         await client.from("account_transactions").insert({
           business_id: data.business_id,
           account_id: data.account_id,
@@ -942,8 +1074,18 @@ export const listBusinessAccounts = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const client = db(context.supabase);
     const [{ data: accounts, error }, { data: transactions }] = await Promise.all([
-      client.from("business_accounts").select("*").eq("business_id", data.business_id).eq("is_archived", false).order("created_at", { ascending: true }),
-      client.from("account_transactions").select("*, business_accounts!account_transactions_account_id_fkey(name)").eq("business_id", data.business_id).order("occurred_at", { ascending: false }).limit(80),
+      client
+        .from("business_accounts")
+        .select("*")
+        .eq("business_id", data.business_id)
+        .eq("is_archived", false)
+        .order("created_at", { ascending: true }),
+      client
+        .from("account_transactions")
+        .select("*, business_accounts!account_transactions_account_id_fkey(name)")
+        .eq("business_id", data.business_id)
+        .order("occurred_at", { ascending: false })
+        .limit(80),
     ]);
     if (error) throw new Error(error.message);
     return {
@@ -997,7 +1139,11 @@ export const transferBusinessFunds = createServerFn({ method: "POST" })
 
 export const toggleReconcileAccountTx = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((v: unknown) => z.object({ business_id: z.string().uuid(), tx_id: z.string().uuid(), reconciled: z.boolean() }).parse(v))
+  .validator((v: unknown) =>
+    z
+      .object({ business_id: z.string().uuid(), tx_id: z.string().uuid(), reconciled: z.boolean() })
+      .parse(v),
+  )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "accounts:write");
     const client = db(context.supabase);
@@ -1013,13 +1159,15 @@ export const toggleReconcileAccountTx = createServerFn({ method: "POST" })
 export const recordAccountManualTx = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) =>
-    z.object({
-      business_id: z.string().uuid(),
-      account_id: z.string().uuid(),
-      tx_type: z.enum(["inflow", "outflow"]),
-      amount_minor: z.number().int().positive(),
-      note: z.string().max(250).optional().nullable(),
-    }).parse(v),
+    z
+      .object({
+        business_id: z.string().uuid(),
+        account_id: z.string().uuid(),
+        tx_type: z.enum(["inflow", "outflow"]),
+        amount_minor: z.number().int().positive(),
+        note: z.string().max(250).optional().nullable(),
+      })
+      .parse(v),
   )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "accounts:write");
@@ -1035,7 +1183,10 @@ export const recordAccountManualTx = createServerFn({ method: "POST" })
     const delta = data.tx_type === "inflow" ? data.amount_minor : -data.amount_minor;
     const { error: updErr } = await client
       .from("business_accounts")
-      .update({ current_balance_minor: Number(acc.current_balance_minor) + delta, updated_at: new Date().toISOString() })
+      .update({
+        current_balance_minor: Number(acc.current_balance_minor) + delta,
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", data.account_id);
     if (updErr) throw new Error(updErr.message);
 
@@ -1060,9 +1211,21 @@ export const listBusinessStaff = createServerFn({ method: "GET" })
     await assertPermission(context.supabase, data.business_id, context.userId, "staff:manage");
     const client = db(context.supabase);
     const [{ data: members }, { data: roles }, { data: logs }] = await Promise.all([
-      client.from("business_members").select("*, roles(id, key, name, description)").eq("business_id", data.business_id).order("created_at", { ascending: true }),
-      client.from("roles").select("*, role_permissions(permission_code)").or(`business_id.is.null,business_id.eq.${data.business_id}`),
-      client.from("activity_logs").select("*").eq("business_id", data.business_id).order("created_at", { ascending: false }).limit(50),
+      client
+        .from("business_members")
+        .select("*, roles(id, key, name, description)")
+        .eq("business_id", data.business_id)
+        .order("created_at", { ascending: true }),
+      client
+        .from("roles")
+        .select("*, role_permissions(permission_code)")
+        .or(`business_id.is.null,business_id.eq.${data.business_id}`),
+      client
+        .from("activity_logs")
+        .select("*")
+        .eq("business_id", data.business_id)
+        .order("created_at", { ascending: false })
+        .limit(50),
     ]);
     return { members: members ?? [], roles: roles ?? [], logs: logs ?? [] };
   });
@@ -1100,12 +1263,14 @@ export const inviteBusinessMember = createServerFn({ method: "POST" })
 export const updateBusinessMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) =>
-    z.object({
-      business_id: z.string().uuid(),
-      member_id: z.string().uuid(),
-      role_id: z.string().uuid().optional(),
-      status: z.enum(["active", "invited", "disabled"]).optional(),
-    }).parse(v),
+    z
+      .object({
+        business_id: z.string().uuid(),
+        member_id: z.string().uuid(),
+        role_id: z.string().uuid().optional(),
+        status: z.enum(["active", "invited", "disabled"]).optional(),
+      })
+      .parse(v),
   )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "staff:manage");
@@ -1124,7 +1289,9 @@ export const updateBusinessMember = createServerFn({ method: "POST" })
 
 export const removeBusinessMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((v: unknown) => z.object({ business_id: z.string().uuid(), member_id: z.string().uuid() }).parse(v))
+  .validator((v: unknown) =>
+    z.object({ business_id: z.string().uuid(), member_id: z.string().uuid() }).parse(v),
+  )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "staff:manage");
     const client = db(context.supabase);
@@ -1147,17 +1314,20 @@ export const removeBusinessMember = createServerFn({ method: "POST" })
 export const createCustomRole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) =>
-    z.object({
-      business_id: z.string().uuid(),
-      name: z.string().trim().min(2).max(50),
-      description: z.string().max(160).optional(),
-      permissions: z.array(z.string()).min(1),
-    }).parse(v),
+    z
+      .object({
+        business_id: z.string().uuid(),
+        name: z.string().trim().min(2).max(50),
+        description: z.string().max(160).optional(),
+        permissions: z.array(z.string()).min(1),
+      })
+      .parse(v),
   )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "staff:manage");
     const client = db(context.supabase);
-    const key = data.name.toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_" + Date.now().toString().slice(-4);
+    const key =
+      data.name.toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_" + Date.now().toString().slice(-4);
     const { data: role, error } = await client
       .from("roles")
       .insert({
@@ -1170,7 +1340,9 @@ export const createCustomRole = createServerFn({ method: "POST" })
       .select()
       .single();
     if (error) throw new Error(error.message);
-    const validCodes = data.permissions.filter((p) => (BUSINESS_PERMISSIONS as readonly string[]).includes(p));
+    const validCodes = data.permissions.filter((p) =>
+      (BUSINESS_PERMISSIONS as readonly string[]).includes(p),
+    );
     if (validCodes.length > 0) {
       await client
         .from("role_permissions")
@@ -1197,15 +1369,19 @@ export const listBusinessDocuments = createServerFn({ method: "GET" })
 export const createBusinessDocument = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) =>
-    z.object({
-      business_id: z.string().uuid(),
-      entity_type: z.enum(["sale", "purchase", "expense", "payment", "general"]).default("general"),
-      entity_id: z.string().uuid().optional().nullable(),
-      file_name: z.string().min(1).max(180),
-      storage_path: z.string().min(1).max(400),
-      mime_type: z.string().min(1).max(120),
-      size_bytes: z.number().int().positive(),
-    }).parse(v),
+    z
+      .object({
+        business_id: z.string().uuid(),
+        entity_type: z
+          .enum(["sale", "purchase", "expense", "payment", "general"])
+          .default("general"),
+        entity_id: z.string().uuid().optional().nullable(),
+        file_name: z.string().min(1).max(180),
+        storage_path: z.string().min(1).max(400),
+        mime_type: z.string().min(1).max(120),
+        size_bytes: z.number().int().positive(),
+      })
+      .parse(v),
   )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "documents:manage");
@@ -1221,7 +1397,9 @@ export const createBusinessDocument = createServerFn({ method: "POST" })
 
 export const deleteBusinessDocument = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((v: unknown) => z.object({ business_id: z.string().uuid(), document_id: z.string().uuid() }).parse(v))
+  .validator((v: unknown) =>
+    z.object({ business_id: z.string().uuid(), document_id: z.string().uuid() }).parse(v),
+  )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "documents:manage");
     const client = db(context.supabase);
@@ -1245,10 +1423,17 @@ export const deleteBusinessDocument = createServerFn({ method: "POST" })
 
 export const markBusinessNotificationRead = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((v: unknown) => z.object({ business_id: z.string().uuid(), notification_id: z.string().uuid().optional() }).parse(v))
+  .validator((v: unknown) =>
+    z
+      .object({ business_id: z.string().uuid(), notification_id: z.string().uuid().optional() })
+      .parse(v),
+  )
   .handler(async ({ data, context }) => {
     const client = db(context.supabase);
-    let q = client.from("business_notifications").update({ is_read: true }).eq("business_id", data.business_id);
+    let q = client
+      .from("business_notifications")
+      .update({ is_read: true })
+      .eq("business_id", data.business_id);
     if (data.notification_id) {
       q = q.eq("id", data.notification_id);
     }
@@ -1275,12 +1460,14 @@ export const listBusinessNotifications = createServerFn({ method: "GET" })
 export const dispatchPaymentReminder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) =>
-    z.object({
-      business_id: z.string().uuid(),
-      party_id: z.string().uuid(),
-      channel: z.enum(["in_app", "email", "sms", "whatsapp"]),
-      message: z.string().min(1).max(500),
-    }).parse(v),
+    z
+      .object({
+        business_id: z.string().uuid(),
+        party_id: z.string().uuid(),
+        channel: z.enum(["in_app", "email", "sms", "whatsapp"]),
+        message: z.string().min(1).max(500),
+      })
+      .parse(v),
   )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "parties:write");
@@ -1317,7 +1504,13 @@ export const dispatchPaymentReminder = createServerFn({ method: "POST" })
 export const getBusinessReports = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) =>
-    z.object({ business_id: z.string().uuid(), from: z.string().optional(), to: z.string().optional() }).parse(v),
+    z
+      .object({
+        business_id: z.string().uuid(),
+        from: z.string().optional(),
+        to: z.string().optional(),
+      })
+      .parse(v),
   )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "reports:view");
@@ -1325,9 +1518,21 @@ export const getBusinessReports = createServerFn({ method: "GET" })
     const canViewProfits = access.permissions.includes("profits:view");
     const client = db(context.supabase);
 
-    let salesQ = client.from("sales").select("*, parties(name)").eq("business_id", data.business_id).order("issued_at", { ascending: false });
-    let purQ = client.from("purchases").select("*, parties(name)").eq("business_id", data.business_id).order("billed_at", { ascending: false });
-    let expQ = client.from("business_expenses").select("*, expense_categories(name)").eq("business_id", data.business_id).order("occurred_at", { ascending: false });
+    let salesQ = client
+      .from("sales")
+      .select("*, parties(name)")
+      .eq("business_id", data.business_id)
+      .order("issued_at", { ascending: false });
+    let purQ = client
+      .from("purchases")
+      .select("*, parties(name)")
+      .eq("business_id", data.business_id)
+      .order("billed_at", { ascending: false });
+    let expQ = client
+      .from("business_expenses")
+      .select("*, expense_categories(name)")
+      .eq("business_id", data.business_id)
+      .order("occurred_at", { ascending: false });
 
     if (data.from) {
       salesQ = salesQ.gte("issued_at", data.from);
@@ -1340,16 +1545,41 @@ export const getBusinessReports = createServerFn({ method: "GET" })
       expQ = expQ.lte("occurred_at", data.to);
     }
 
-    const [{ data: sales }, { data: purchases }, { data: expenses }, { data: products }, { data: parties }, { data: movements }, { data: accTx }] =
-      await Promise.all([
-        salesQ,
-        purQ,
-        expQ,
-        client.from("products").select("*").eq("business_id", data.business_id).eq("is_archived", false),
-        client.from("parties").select("*").eq("business_id", data.business_id).eq("is_archived", false),
-        client.from("stock_movements").select("*, products(name, unit)").eq("business_id", data.business_id).order("created_at", { ascending: false }).limit(100),
-        client.from("account_transactions").select("*, business_accounts!account_transactions_account_id_fkey(name)").eq("business_id", data.business_id).order("occurred_at", { ascending: false }).limit(100),
-      ]);
+    const [
+      { data: sales },
+      { data: purchases },
+      { data: expenses },
+      { data: products },
+      { data: parties },
+      { data: movements },
+      { data: accTx },
+    ] = await Promise.all([
+      salesQ,
+      purQ,
+      expQ,
+      client
+        .from("products")
+        .select("*")
+        .eq("business_id", data.business_id)
+        .eq("is_archived", false),
+      client
+        .from("parties")
+        .select("*")
+        .eq("business_id", data.business_id)
+        .eq("is_archived", false),
+      client
+        .from("stock_movements")
+        .select("*, products(name, unit)")
+        .eq("business_id", data.business_id)
+        .order("created_at", { ascending: false })
+        .limit(100),
+      client
+        .from("account_transactions")
+        .select("*, business_accounts!account_transactions_account_id_fkey(name)")
+        .eq("business_id", data.business_id)
+        .order("occurred_at", { ascending: false })
+        .limit(100),
+    ]);
 
     const salesRows = (sales ?? []) as SaleRecord[];
     const purRows = (purchases ?? []) as PurchaseRecord[];
@@ -1375,7 +1605,9 @@ export const getBusinessReports = createServerFn({ method: "GET" })
 
     return {
       canViewProfits,
-      pnl: canViewProfits ? pnl : { ...pnl, totalPurchasesMinor: null, grossProfitMinor: null, netProfitMinor: null },
+      pnl: canViewProfits
+        ? pnl
+        : { ...pnl, totalPurchasesMinor: null, grossProfitMinor: null, netProfitMinor: null },
       valuation,
       sales: salesRows,
       purchases: purRows,
@@ -1396,8 +1628,13 @@ export const seedBusinessSampleData = createServerFn({ method: "POST" })
     await assertPermission(context.supabase, data.business_id, context.userId, "settings:manage");
     const client = db(context.supabase);
 
-    const { data: accounts } = await client.from("business_accounts").select("*").eq("business_id", data.business_id);
-    const cashAcc = (accounts ?? []).find((a: BusinessAccountRecord) => a.account_type === "cash") ?? accounts?.[0];
+    const { data: accounts } = await client
+      .from("business_accounts")
+      .select("*")
+      .eq("business_id", data.business_id);
+    const cashAcc =
+      (accounts ?? []).find((a: BusinessAccountRecord) => a.account_type === "cash") ??
+      accounts?.[0];
 
     const { data: cust } = await client
       .from("parties")
@@ -1461,7 +1698,16 @@ export const seedBusinessSampleData = createServerFn({ method: "POST" })
       await client.rpc("record_business_purchase", {
         _business_id: data.business_id,
         _party_id: sup.id,
-        _items: [{ product_id: prod1.id, item_name: prod1.name, quantity: 10, unit_cost_minor: 240000, discount_minor: 0, tax_rate_bps: 0 }],
+        _items: [
+          {
+            product_id: prod1.id,
+            item_name: prod1.name,
+            quantity: 10,
+            unit_cost_minor: 240000,
+            discount_minor: 0,
+            tax_rate_bps: 0,
+          },
+        ],
         _discount_minor: 0,
         _paid_minor: 1400000,
         _payment_method: "bank",
@@ -1474,8 +1720,22 @@ export const seedBusinessSampleData = createServerFn({ method: "POST" })
         _business_id: data.business_id,
         _party_id: cust.id,
         _items: [
-          { product_id: prod1.id, item_name: prod1.name, quantity: 3, unit_price_minor: 285000, discount_minor: 0, tax_rate_bps: 1300 },
-          { product_id: prod2.id, item_name: prod2.name, quantity: 2, unit_price_minor: 34000, discount_minor: 0, tax_rate_bps: 1300 },
+          {
+            product_id: prod1.id,
+            item_name: prod1.name,
+            quantity: 3,
+            unit_price_minor: 285000,
+            discount_minor: 0,
+            tax_rate_bps: 1300,
+          },
+          {
+            product_id: prod2.id,
+            item_name: prod2.name,
+            quantity: 2,
+            unit_price_minor: 34000,
+            discount_minor: 0,
+            tax_rate_bps: 1300,
+          },
         ],
         _discount_minor: 0,
         _paid_minor: 500000,

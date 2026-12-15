@@ -36,7 +36,9 @@ function ReportsRoute() {
 
 function downloadCsv(filename: string, headers: string[], rows: (string | number)[][]) {
   const escape = (v: string | number) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const csv = [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join("\n");
+  const csv = [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join(
+    "\n",
+  );
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -109,7 +111,9 @@ function ReportsContent({
     return (
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-4">
-          {[1, 2, 3, 4].map((i) => <KpiCard key={i} label="" value="" loading />)}
+          {[1, 2, 3, 4].map((i) => (
+            <KpiCard key={i} label="" value="" loading />
+          ))}
         </div>
         <Skeleton className="h-72 rounded-xl" />
       </div>
@@ -121,38 +125,92 @@ function ReportsContent({
       downloadCsv(
         "sales-report.csv",
         ["Invoice", "Customer", "Date", "Status", "Total", "Paid", "Due"],
-        data.sales.map((s: any) => [s.invoice_number, s.parties?.name || "Walk-in", s.issued_at, s.status, s.total_minor / 100, s.paid_minor / 100, s.due_minor / 100]),
+        data.sales.map((s: any) => [
+          s.invoice_number,
+          s.parties?.name || "Walk-in",
+          s.issued_at,
+          s.status,
+          s.total_minor / 100,
+          s.paid_minor / 100,
+          s.due_minor / 100,
+        ]),
       );
     } else if (activeTab === "purchases") {
       downloadCsv(
         "purchases-report.csv",
         ["Bill", "Supplier", "Date", "Status", "Total", "Paid", "Due"],
-        data.purchases.map((p: any) => [p.bill_number, p.parties?.name || "Cash", p.billed_at, p.status, p.total_minor / 100, p.paid_minor / 100, p.due_minor / 100]),
+        data.purchases.map((p: any) => [
+          p.bill_number,
+          p.parties?.name || "Cash",
+          p.billed_at,
+          p.status,
+          p.total_minor / 100,
+          p.paid_minor / 100,
+          p.due_minor / 100,
+        ]),
       );
     } else if (activeTab === "expenses") {
       downloadCsv(
         "expenses-report.csv",
         ["Date", "Title", "Category", "Method", "Amount"],
-        data.expenses.map((e: any) => [e.occurred_at, e.title, e.expense_categories?.name || "General", e.payment_method, e.amount_minor / 100]),
+        data.expenses.map((e: any) => [
+          e.occurred_at,
+          e.title,
+          e.expense_categories?.name || "General",
+          e.payment_method,
+          e.amount_minor / 100,
+        ]),
       );
     } else if (activeTab === "valuation") {
       downloadCsv(
         "inventory-valuation.csv",
         ["Product", "SKU", "Stock", "Unit", "Cost Price", "Selling Price", "Cost Value"],
-        data.products.map((p) => [p.name, p.sku || "", p.current_stock, p.unit, p.purchase_price_minor / 100, p.selling_price_minor / 100, (Number(p.current_stock) * p.purchase_price_minor) / 100]),
+        data.products.map((p) => [
+          p.name,
+          p.sku || "",
+          p.current_stock,
+          p.unit,
+          p.purchase_price_minor / 100,
+          p.selling_price_minor / 100,
+          (Number(p.current_stock) * p.purchase_price_minor) / 100,
+        ]),
       );
     } else if (activeTab === "movements") {
       downloadCsv(
         "stock-movements.csv",
         ["Date", "Product", "Movement", "Quantity", "Note"],
-        data.movements.map((m: any) => [m.created_at, m.products?.name || "", m.movement_type, m.quantity, m.note || ""]),
+        data.movements.map((m: any) => [
+          m.created_at,
+          m.products?.name || "",
+          m.movement_type,
+          m.quantity,
+          m.note || "",
+        ]),
       );
     } else if (activeTab === "customers") {
-      downloadCsv("customer-balances.csv", ["Customer", "Phone", "Balance"], data.customers.map((c) => [c.name, c.phone || "", c.current_balance_minor / 100]));
+      downloadCsv(
+        "customer-balances.csv",
+        ["Customer", "Phone", "Balance"],
+        data.customers.map((c) => [c.name, c.phone || "", c.current_balance_minor / 100]),
+      );
     } else if (activeTab === "suppliers") {
-      downloadCsv("supplier-balances.csv", ["Supplier", "Phone", "Payable"], data.suppliers.map((s) => [s.name, s.phone || "", Math.abs(s.current_balance_minor) / 100]));
+      downloadCsv(
+        "supplier-balances.csv",
+        ["Supplier", "Phone", "Payable"],
+        data.suppliers.map((s) => [s.name, s.phone || "", Math.abs(s.current_balance_minor) / 100]),
+      );
     } else if (activeTab === "cashflow") {
-      downloadCsv("cash-flow.csv", ["Date", "Account", "Type", "Note", "Amount"], data.cashFlow.map((t: any) => [t.occurred_at, t.business_accounts?.name || "", t.tx_type, t.note || "", t.amount_minor / 100]));
+      downloadCsv(
+        "cash-flow.csv",
+        ["Date", "Account", "Type", "Note", "Amount"],
+        data.cashFlow.map((t: any) => [
+          t.occurred_at,
+          t.business_accounts?.name || "",
+          t.tx_type,
+          t.note || "",
+          t.amount_minor / 100,
+        ]),
+      );
     } else {
       downloadCsv(
         "profit-and-loss.csv",
@@ -175,12 +233,28 @@ function ReportsContent({
       <div className="flex flex-wrap items-center justify-between gap-3 no-print">
         <div className="flex flex-wrap items-center gap-2">
           {(["today", "week", "month", "year", "all"] as const).map((p) => (
-            <Button key={p} size="sm" variant="outline" onClick={() => applyPreset(p)} className="capitalize text-xs h-8">
+            <Button
+              key={p}
+              size="sm"
+              variant="outline"
+              onClick={() => applyPreset(p)}
+              className="capitalize text-xs h-8"
+            >
               {p}
             </Button>
           ))}
-          <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-36 h-8 text-xs bg-card" />
-          <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-36 h-8 text-xs bg-card" />
+          <Input
+            type="date"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+            className="w-36 h-8 text-xs bg-card"
+          />
+          <Input
+            type="date"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            className="w-36 h-8 text-xs bg-card"
+          />
         </div>
         <div className="flex gap-2">
           {canExport && (
@@ -196,47 +270,139 @@ function ReportsContent({
 
       {/* Financial Summary KPIs */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard label="Total Sales" value={formatNepaliNumber(data.pnl.totalSalesMinor, currency)} icon={<FileSpreadsheet className="h-4 w-4" />} />
-        <KpiCard label="Total Purchases" value={data.pnl.totalPurchasesMinor !== null ? formatNepaliNumber(data.pnl.totalPurchasesMinor, currency) : "Restricted"} />
-        <KpiCard label="Total Expenses" value={formatNepaliNumber(data.pnl.totalExpensesMinor, currency)} trendTone="negative" />
+        <KpiCard
+          label="Total Sales"
+          value={formatNepaliNumber(data.pnl.totalSalesMinor, currency)}
+          icon={<FileSpreadsheet className="h-4 w-4" />}
+        />
+        <KpiCard
+          label="Total Purchases"
+          value={
+            data.pnl.totalPurchasesMinor !== null
+              ? formatNepaliNumber(data.pnl.totalPurchasesMinor, currency)
+              : "Restricted"
+          }
+        />
+        <KpiCard
+          label="Total Expenses"
+          value={formatNepaliNumber(data.pnl.totalExpensesMinor, currency)}
+          trendTone="negative"
+        />
         <KpiCard
           label="Net Profit"
-          value={data.pnl.netProfitMinor !== null ? formatNepaliNumber(data.pnl.netProfitMinor, currency) : "Restricted"}
-          trendTone={data.pnl.netProfitMinor !== null && data.pnl.netProfitMinor >= 0 ? "positive" : "negative"}
+          value={
+            data.pnl.netProfitMinor !== null
+              ? formatNepaliNumber(data.pnl.netProfitMinor, currency)
+              : "Restricted"
+          }
+          trendTone={
+            data.pnl.netProfitMinor !== null && data.pnl.netProfitMinor >= 0
+              ? "positive"
+              : "negative"
+          }
         />
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="flex-wrap h-auto gap-1 no-print">
-          <TabsTrigger value="pnl" className="text-xs">Profit & Loss</TabsTrigger>
-          <TabsTrigger value="sales" className="text-xs">Sales</TabsTrigger>
-          <TabsTrigger value="purchases" className="text-xs">Purchases</TabsTrigger>
-          <TabsTrigger value="expenses" className="text-xs">Expenses</TabsTrigger>
-          <TabsTrigger value="valuation" className="text-xs">Inventory Valuation</TabsTrigger>
-          <TabsTrigger value="movements" className="text-xs">Stock Movements</TabsTrigger>
-          <TabsTrigger value="customers" className="text-xs">Customer Balances</TabsTrigger>
-          <TabsTrigger value="suppliers" className="text-xs">Supplier Balances</TabsTrigger>
-          <TabsTrigger value="cashflow" className="text-xs">Cash Flow</TabsTrigger>
+          <TabsTrigger value="pnl" className="text-xs">
+            Profit & Loss
+          </TabsTrigger>
+          <TabsTrigger value="sales" className="text-xs">
+            Sales
+          </TabsTrigger>
+          <TabsTrigger value="purchases" className="text-xs">
+            Purchases
+          </TabsTrigger>
+          <TabsTrigger value="expenses" className="text-xs">
+            Expenses
+          </TabsTrigger>
+          <TabsTrigger value="valuation" className="text-xs">
+            Inventory Valuation
+          </TabsTrigger>
+          <TabsTrigger value="movements" className="text-xs">
+            Stock Movements
+          </TabsTrigger>
+          <TabsTrigger value="customers" className="text-xs">
+            Customer Balances
+          </TabsTrigger>
+          <TabsTrigger value="suppliers" className="text-xs">
+            Supplier Balances
+          </TabsTrigger>
+          <TabsTrigger value="cashflow" className="text-xs">
+            Cash Flow
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="pnl" className="mt-4 grid gap-6 lg:grid-cols-12">
           <div className="lg:col-span-5 card-elevated p-6 space-y-3 text-sm">
             <h2 className="section-title">Profit & Loss Statement</h2>
-            <div className="flex justify-between py-2 border-b border-border"><span>Total Sales Revenue</span><span className="font-mono font-semibold text-success">{formatNepaliNumber(data.pnl.totalSalesMinor, currency)}</span></div>
-            <div className="flex justify-between py-2 border-b border-border"><span>Purchases / Cost of Goods</span><span className="font-mono">{data.pnl.totalPurchasesMinor !== null ? formatNepaliNumber(data.pnl.totalPurchasesMinor, currency) : "Restricted"}</span></div>
-            <div className="flex justify-between py-2 border-b border-border"><span>Gross Profit</span><span className="font-mono font-semibold">{data.pnl.grossProfitMinor !== null ? formatNepaliNumber(data.pnl.grossProfitMinor, currency) : "Restricted"}</span></div>
-            <div className="flex justify-between py-2 border-b border-border"><span>Operating Expenses</span><span className="font-mono text-destructive">-{formatNepaliNumber(data.pnl.totalExpensesMinor, currency)}</span></div>
-            <div className="flex justify-between pt-2 text-base font-bold"><span>Net Profit / (Loss)</span><span className="font-mono text-primary">{data.pnl.netProfitMinor !== null ? formatNepaliNumber(data.pnl.netProfitMinor, currency) : "Restricted"}</span></div>
+            <div className="flex justify-between py-2 border-b border-border">
+              <span>Total Sales Revenue</span>
+              <span className="font-mono font-semibold text-success">
+                {formatNepaliNumber(data.pnl.totalSalesMinor, currency)}
+              </span>
+            </div>
+            <div className="flex justify-between py-2 border-b border-border">
+              <span>Purchases / Cost of Goods</span>
+              <span className="font-mono">
+                {data.pnl.totalPurchasesMinor !== null
+                  ? formatNepaliNumber(data.pnl.totalPurchasesMinor, currency)
+                  : "Restricted"}
+              </span>
+            </div>
+            <div className="flex justify-between py-2 border-b border-border">
+              <span>Gross Profit</span>
+              <span className="font-mono font-semibold">
+                {data.pnl.grossProfitMinor !== null
+                  ? formatNepaliNumber(data.pnl.grossProfitMinor, currency)
+                  : "Restricted"}
+              </span>
+            </div>
+            <div className="flex justify-between py-2 border-b border-border">
+              <span>Operating Expenses</span>
+              <span className="font-mono text-destructive">
+                -{formatNepaliNumber(data.pnl.totalExpensesMinor, currency)}
+              </span>
+            </div>
+            <div className="flex justify-between pt-2 text-base font-bold">
+              <span>Net Profit / (Loss)</span>
+              <span className="font-mono text-primary">
+                {data.pnl.netProfitMinor !== null
+                  ? formatNepaliNumber(data.pnl.netProfitMinor, currency)
+                  : "Restricted"}
+              </span>
+            </div>
           </div>
           <div className="lg:col-span-7 card-elevated p-5">
             <h2 className="section-title mb-3">Period Summary Chart</h2>
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={summaryChartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
-                  <XAxis dataKey="name" tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={{ backgroundColor: "var(--color-card)", borderColor: "var(--color-border)", borderRadius: 8, fontSize: 12 }} />
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="var(--color-border)"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "var(--color-card)",
+                      borderColor: "var(--color-border)",
+                      borderRadius: 8,
+                      fontSize: 12,
+                    }}
+                  />
                   <Bar dataKey="amount" fill="#2563EB" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -246,34 +412,110 @@ function ReportsContent({
 
         <TabsContent value="sales" className="mt-4">
           <DataTable
-            data={data.sales.filter((s: any) => !q || s.invoice_number.toLowerCase().includes(q) || (s.parties?.name ?? "").toLowerCase().includes(q))}
+            data={data.sales.filter(
+              (s: any) =>
+                !q ||
+                s.invoice_number.toLowerCase().includes(q) ||
+                (s.parties?.name ?? "").toLowerCase().includes(q),
+            )}
             getRowKey={(s: any) => s.id}
             searchValue={search}
             onSearchChange={setSearch}
             searchPlaceholder="Filter sales..."
-            columns={[
-              { key: "inv", header: "Invoice #", sortValue: (s: any) => s.invoice_number, render: (s: any) => <span className="font-mono font-semibold">{s.invoice_number}</span> },
-              { key: "cust", header: "Customer", sortValue: (s: any) => s.parties?.name || "", render: (s: any) => s.parties?.name || "Walk-in" },
-              { key: "date", header: "Date", sortValue: (s: any) => s.issued_at, render: (s: any) => new Date(s.issued_at).toLocaleDateString() },
-              { key: "status", header: "Status", sortValue: (s: any) => s.status, render: (s: any) => <StatusBadge status={s.status} /> },
-              { key: "total", header: "Total", align: "right", sortValue: (s: any) => s.total_minor, render: (s: any) => <span className="font-mono font-semibold">{formatNepaliNumber(s.total_minor, currency)}</span> },
-            ] as DataColumn<any>[]}
+            columns={
+              [
+                {
+                  key: "inv",
+                  header: "Invoice #",
+                  sortValue: (s: any) => s.invoice_number,
+                  render: (s: any) => (
+                    <span className="font-mono font-semibold">{s.invoice_number}</span>
+                  ),
+                },
+                {
+                  key: "cust",
+                  header: "Customer",
+                  sortValue: (s: any) => s.parties?.name || "",
+                  render: (s: any) => s.parties?.name || "Walk-in",
+                },
+                {
+                  key: "date",
+                  header: "Date",
+                  sortValue: (s: any) => s.issued_at,
+                  render: (s: any) => new Date(s.issued_at).toLocaleDateString(),
+                },
+                {
+                  key: "status",
+                  header: "Status",
+                  sortValue: (s: any) => s.status,
+                  render: (s: any) => <StatusBadge status={s.status} />,
+                },
+                {
+                  key: "total",
+                  header: "Total",
+                  align: "right",
+                  sortValue: (s: any) => s.total_minor,
+                  render: (s: any) => (
+                    <span className="font-mono font-semibold">
+                      {formatNepaliNumber(s.total_minor, currency)}
+                    </span>
+                  ),
+                },
+              ] as DataColumn<any>[]
+            }
           />
         </TabsContent>
 
         <TabsContent value="purchases" className="mt-4">
           <DataTable
-            data={data.purchases.filter((p: any) => !q || p.bill_number.toLowerCase().includes(q) || (p.parties?.name ?? "").toLowerCase().includes(q))}
+            data={data.purchases.filter(
+              (p: any) =>
+                !q ||
+                p.bill_number.toLowerCase().includes(q) ||
+                (p.parties?.name ?? "").toLowerCase().includes(q),
+            )}
             getRowKey={(p: any) => p.id}
             searchValue={search}
             onSearchChange={setSearch}
             searchPlaceholder="Filter purchases..."
             columns={[
-              { key: "bill", header: "Bill #", sortValue: (p: any) => p.bill_number, render: (p: any) => <span className="font-mono font-semibold">{p.bill_number}</span> },
-              { key: "sup", header: "Supplier", sortValue: (p: any) => p.parties?.name || "", render: (p: any) => p.parties?.name || "Cash" },
-              { key: "date", header: "Date", sortValue: (p: any) => p.billed_at, render: (p: any) => new Date(p.billed_at).toLocaleDateString() },
-              { key: "status", header: "Status", sortValue: (p: any) => p.status, render: (p: any) => <StatusBadge status={p.status} /> },
-              { key: "total", header: "Total", align: "right", sortValue: (p: any) => p.total_minor, render: (p: any) => <span className="font-mono font-semibold">{formatNepaliNumber(p.total_minor, currency)}</span> },
+              {
+                key: "bill",
+                header: "Bill #",
+                sortValue: (p: any) => p.bill_number,
+                render: (p: any) => (
+                  <span className="font-mono font-semibold">{p.bill_number}</span>
+                ),
+              },
+              {
+                key: "sup",
+                header: "Supplier",
+                sortValue: (p: any) => p.parties?.name || "",
+                render: (p: any) => p.parties?.name || "Cash",
+              },
+              {
+                key: "date",
+                header: "Date",
+                sortValue: (p: any) => p.billed_at,
+                render: (p: any) => new Date(p.billed_at).toLocaleDateString(),
+              },
+              {
+                key: "status",
+                header: "Status",
+                sortValue: (p: any) => p.status,
+                render: (p: any) => <StatusBadge status={p.status} />,
+              },
+              {
+                key: "total",
+                header: "Total",
+                align: "right",
+                sortValue: (p: any) => p.total_minor,
+                render: (p: any) => (
+                  <span className="font-mono font-semibold">
+                    {formatNepaliNumber(p.total_minor, currency)}
+                  </span>
+                ),
+              },
             ]}
           />
         </TabsContent>
@@ -286,20 +528,59 @@ function ReportsContent({
             onSearchChange={setSearch}
             searchPlaceholder="Filter expenses..."
             columns={[
-              { key: "date", header: "Date", sortValue: (e: any) => e.occurred_at, render: (e: any) => new Date(e.occurred_at).toLocaleDateString() },
-              { key: "title", header: "Title", sortValue: (e: any) => e.title, render: (e: any) => <span className="font-medium">{e.title}</span> },
-              { key: "cat", header: "Category", sortValue: (e: any) => e.expense_categories?.name || "", render: (e: any) => e.expense_categories?.name || "General" },
-              { key: "method", header: "Method", render: (e: any) => <span className="capitalize">{e.payment_method}</span> },
-              { key: "amount", header: "Amount", align: "right", sortValue: (e: any) => e.amount_minor, render: (e: any) => <span className="font-mono font-semibold text-destructive">{formatNepaliNumber(e.amount_minor, currency)}</span> },
+              {
+                key: "date",
+                header: "Date",
+                sortValue: (e: any) => e.occurred_at,
+                render: (e: any) => new Date(e.occurred_at).toLocaleDateString(),
+              },
+              {
+                key: "title",
+                header: "Title",
+                sortValue: (e: any) => e.title,
+                render: (e: any) => <span className="font-medium">{e.title}</span>,
+              },
+              {
+                key: "cat",
+                header: "Category",
+                sortValue: (e: any) => e.expense_categories?.name || "",
+                render: (e: any) => e.expense_categories?.name || "General",
+              },
+              {
+                key: "method",
+                header: "Method",
+                render: (e: any) => <span className="capitalize">{e.payment_method}</span>,
+              },
+              {
+                key: "amount",
+                header: "Amount",
+                align: "right",
+                sortValue: (e: any) => e.amount_minor,
+                render: (e: any) => (
+                  <span className="font-mono font-semibold text-destructive">
+                    {formatNepaliNumber(e.amount_minor, currency)}
+                  </span>
+                ),
+              },
             ]}
           />
         </TabsContent>
 
         <TabsContent value="valuation" className="mt-4 space-y-4">
           <div className="grid gap-4 sm:grid-cols-3">
-            <KpiCard label="Cost Value" value={formatNepaliNumber(data.valuation.totalCostValueMinor, currency)} />
-            <KpiCard label="Retail Value" value={formatNepaliNumber(data.valuation.totalRetailValueMinor, currency)} trendTone="positive" />
-            <KpiCard label="Potential Margin" value={formatNepaliNumber(data.valuation.potentialGrossMarginMinor, currency)} />
+            <KpiCard
+              label="Cost Value"
+              value={formatNepaliNumber(data.valuation.totalCostValueMinor, currency)}
+            />
+            <KpiCard
+              label="Retail Value"
+              value={formatNepaliNumber(data.valuation.totalRetailValueMinor, currency)}
+              trendTone="positive"
+            />
+            <KpiCard
+              label="Potential Margin"
+              value={formatNepaliNumber(data.valuation.potentialGrossMarginMinor, currency)}
+            />
           </div>
           <DataTable
             data={data.products.filter((p) => !q || p.name.toLowerCase().includes(q))}
@@ -308,11 +589,59 @@ function ReportsContent({
             onSearchChange={setSearch}
             searchPlaceholder="Filter products..."
             columns={[
-              { key: "name", header: "Product", sortValue: (p) => p.name, render: (p) => <span className="font-medium">{p.name}</span> },
-              { key: "stock", header: "Stock", align: "right", sortValue: (p) => Number(p.current_stock), render: (p) => <span className="font-mono">{p.current_stock} {p.unit}</span> },
-              { key: "cost", header: "Cost Price", align: "right", sortValue: (p) => p.purchase_price_minor, render: (p) => <span className="font-mono">{formatNepaliNumber(p.purchase_price_minor, currency)}</span> },
-              { key: "sell", header: "Selling Price", align: "right", sortValue: (p) => p.selling_price_minor, render: (p) => <span className="font-mono">{formatNepaliNumber(p.selling_price_minor, currency)}</span> },
-              { key: "val", header: "Cost Valuation", align: "right", sortValue: (p) => Number(p.current_stock) * p.purchase_price_minor, render: (p) => <span className="font-mono font-semibold">{formatNepaliNumber(Math.round(Number(p.current_stock) * p.purchase_price_minor), currency)}</span> },
+              {
+                key: "name",
+                header: "Product",
+                sortValue: (p) => p.name,
+                render: (p) => <span className="font-medium">{p.name}</span>,
+              },
+              {
+                key: "stock",
+                header: "Stock",
+                align: "right",
+                sortValue: (p) => Number(p.current_stock),
+                render: (p) => (
+                  <span className="font-mono">
+                    {p.current_stock} {p.unit}
+                  </span>
+                ),
+              },
+              {
+                key: "cost",
+                header: "Cost Price",
+                align: "right",
+                sortValue: (p) => p.purchase_price_minor,
+                render: (p) => (
+                  <span className="font-mono">
+                    {formatNepaliNumber(p.purchase_price_minor, currency)}
+                  </span>
+                ),
+              },
+              {
+                key: "sell",
+                header: "Selling Price",
+                align: "right",
+                sortValue: (p) => p.selling_price_minor,
+                render: (p) => (
+                  <span className="font-mono">
+                    {formatNepaliNumber(p.selling_price_minor, currency)}
+                  </span>
+                ),
+              },
+              {
+                key: "val",
+                header: "Cost Valuation",
+                align: "right",
+                sortValue: (p) => Number(p.current_stock) * p.purchase_price_minor,
+                render: (p) => (
+                  <span className="font-mono font-semibold">
+                    {formatNepaliNumber(
+                      Math.round(Number(p.current_stock) * p.purchase_price_minor),
+                      currency,
+                    )}
+                  </span>
+                ),
+              },
             ]}
           />
         </TabsContent>
@@ -322,10 +651,40 @@ function ReportsContent({
             data={data.movements}
             getRowKey={(m: any) => m.id}
             columns={[
-              { key: "date", header: "Date", sortValue: (m: any) => m.created_at, render: (m: any) => new Date(m.created_at).toLocaleString() },
-              { key: "prod", header: "Product", sortValue: (m: any) => m.products?.name || "", render: (m: any) => m.products?.name || "—" },
-              { key: "type", header: "Movement", sortValue: (m: any) => m.movement_type, render: (m: any) => <StatusBadge status={m.movement_type.includes("in") ? "in_stock" : "returned"} label={m.movement_type} /> },
-              { key: "qty", header: "Qty", align: "right", sortValue: (m: any) => Number(m.quantity), render: (m: any) => <span className="font-mono">{m.quantity} {m.products?.unit || ""}</span> },
+              {
+                key: "date",
+                header: "Date",
+                sortValue: (m: any) => m.created_at,
+                render: (m: any) => new Date(m.created_at).toLocaleString(),
+              },
+              {
+                key: "prod",
+                header: "Product",
+                sortValue: (m: any) => m.products?.name || "",
+                render: (m: any) => m.products?.name || "—",
+              },
+              {
+                key: "type",
+                header: "Movement",
+                sortValue: (m: any) => m.movement_type,
+                render: (m: any) => (
+                  <StatusBadge
+                    status={m.movement_type.includes("in") ? "in_stock" : "returned"}
+                    label={m.movement_type}
+                  />
+                ),
+              },
+              {
+                key: "qty",
+                header: "Qty",
+                align: "right",
+                sortValue: (m: any) => Number(m.quantity),
+                render: (m: any) => (
+                  <span className="font-mono">
+                    {m.quantity} {m.products?.unit || ""}
+                  </span>
+                ),
+              },
               { key: "note", header: "Note", render: (m: any) => m.note || "—" },
             ]}
           />
@@ -339,9 +698,28 @@ function ReportsContent({
             onSearchChange={setSearch}
             searchPlaceholder="Filter customers..."
             columns={[
-              { key: "name", header: "Customer", sortValue: (c) => c.name, render: (c) => <span className="font-medium">{c.name}</span> },
-              { key: "phone", header: "Phone", render: (c) => <span className="font-mono text-xs">{c.phone || "—"}</span> },
-              { key: "bal", header: "Balance", align: "right", sortValue: (c) => c.current_balance_minor, render: (c) => <span className="font-mono font-semibold">{formatNepaliNumber(c.current_balance_minor, currency)}</span> },
+              {
+                key: "name",
+                header: "Customer",
+                sortValue: (c) => c.name,
+                render: (c) => <span className="font-medium">{c.name}</span>,
+              },
+              {
+                key: "phone",
+                header: "Phone",
+                render: (c) => <span className="font-mono text-xs">{c.phone || "—"}</span>,
+              },
+              {
+                key: "bal",
+                header: "Balance",
+                align: "right",
+                sortValue: (c) => c.current_balance_minor,
+                render: (c) => (
+                  <span className="font-mono font-semibold">
+                    {formatNepaliNumber(c.current_balance_minor, currency)}
+                  </span>
+                ),
+              },
             ]}
           />
         </TabsContent>
@@ -354,9 +732,28 @@ function ReportsContent({
             onSearchChange={setSearch}
             searchPlaceholder="Filter suppliers..."
             columns={[
-              { key: "name", header: "Supplier", sortValue: (s) => s.name, render: (s) => <span className="font-medium">{s.name}</span> },
-              { key: "phone", header: "Phone", render: (s) => <span className="font-mono text-xs">{s.phone || "—"}</span> },
-              { key: "bal", header: "Payable", align: "right", sortValue: (s) => Math.abs(s.current_balance_minor), render: (s) => <span className="font-mono font-semibold">{formatNepaliNumber(Math.abs(s.current_balance_minor), currency)}</span> },
+              {
+                key: "name",
+                header: "Supplier",
+                sortValue: (s) => s.name,
+                render: (s) => <span className="font-medium">{s.name}</span>,
+              },
+              {
+                key: "phone",
+                header: "Phone",
+                render: (s) => <span className="font-mono text-xs">{s.phone || "—"}</span>,
+              },
+              {
+                key: "bal",
+                header: "Payable",
+                align: "right",
+                sortValue: (s) => Math.abs(s.current_balance_minor),
+                render: (s) => (
+                  <span className="font-mono font-semibold">
+                    {formatNepaliNumber(Math.abs(s.current_balance_minor), currency)}
+                  </span>
+                ),
+              },
             ]}
           />
         </TabsContent>
@@ -366,11 +763,41 @@ function ReportsContent({
             data={data.cashFlow}
             getRowKey={(t: any) => t.id}
             columns={[
-              { key: "date", header: "Date", sortValue: (t: any) => t.occurred_at, render: (t: any) => new Date(t.occurred_at).toLocaleDateString() },
-              { key: "acc", header: "Account", sortValue: (t: any) => t.business_accounts?.name || "", render: (t: any) => t.business_accounts?.name || "—" },
-              { key: "type", header: "Type", sortValue: (t: any) => t.tx_type, render: (t: any) => <StatusBadge status={t.tx_type.includes("in") ? "paid" : "unpaid"} label={t.tx_type} /> },
+              {
+                key: "date",
+                header: "Date",
+                sortValue: (t: any) => t.occurred_at,
+                render: (t: any) => new Date(t.occurred_at).toLocaleDateString(),
+              },
+              {
+                key: "acc",
+                header: "Account",
+                sortValue: (t: any) => t.business_accounts?.name || "",
+                render: (t: any) => t.business_accounts?.name || "—",
+              },
+              {
+                key: "type",
+                header: "Type",
+                sortValue: (t: any) => t.tx_type,
+                render: (t: any) => (
+                  <StatusBadge
+                    status={t.tx_type.includes("in") ? "paid" : "unpaid"}
+                    label={t.tx_type}
+                  />
+                ),
+              },
               { key: "note", header: "Note", render: (t: any) => t.note || "—" },
-              { key: "amt", header: "Amount", align: "right", sortValue: (t: any) => t.amount_minor, render: (t: any) => <span className="font-mono font-semibold">{formatNepaliNumber(t.amount_minor, currency)}</span> },
+              {
+                key: "amt",
+                header: "Amount",
+                align: "right",
+                sortValue: (t: any) => t.amount_minor,
+                render: (t: any) => (
+                  <span className="font-mono font-semibold">
+                    {formatNepaliNumber(t.amount_minor, currency)}
+                  </span>
+                ),
+              },
             ]}
           />
         </TabsContent>

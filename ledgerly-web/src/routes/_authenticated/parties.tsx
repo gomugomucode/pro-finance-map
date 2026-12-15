@@ -20,7 +20,13 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { Bell, BookOpen, HandCoins, Loader2, Pencil, Plus, Printer, Users } from "lucide-react";
 
@@ -100,15 +106,20 @@ function PartiesContent({
   });
   const ledgerQuery = useQuery({
     queryKey: ["party_ledger", businessId, selectedPartyId],
-    queryFn: () => getPartyLedger({ data: { business_id: businessId, party_id: selectedPartyId! } }),
+    queryFn: () =>
+      getPartyLedger({ data: { business_id: businessId, party_id: selectedPartyId! } }),
     enabled: Boolean(selectedPartyId),
   });
 
   const parties = partiesQuery.data ?? [];
   const accounts = accountsQuery.data?.accounts ?? [];
 
-  const totalReceivable = parties.filter((p) => p.current_balance_minor > 0).reduce((s, p) => s + p.current_balance_minor, 0);
-  const totalPayable = parties.filter((p) => p.current_balance_minor < 0).reduce((s, p) => s + Math.abs(p.current_balance_minor), 0);
+  const totalReceivable = parties
+    .filter((p) => p.current_balance_minor > 0)
+    .reduce((s, p) => s + p.current_balance_minor, 0);
+  const totalPayable = parties
+    .filter((p) => p.current_balance_minor < 0)
+    .reduce((s, p) => s + Math.abs(p.current_balance_minor), 0);
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -213,7 +224,9 @@ function PartiesContent({
       (balanceFilter === "payable" && p.current_balance_minor < 0) ||
       (balanceFilter === "settled" && p.current_balance_minor === 0);
     const matchSearch =
-      !search || p.name.toLowerCase().includes(search.toLowerCase()) || (p.phone ?? "").includes(search);
+      !search ||
+      p.name.toLowerCase().includes(search.toLowerCase()) ||
+      (p.phone ?? "").includes(search);
     return matchTab && matchBal && matchSearch;
   });
 
@@ -238,7 +251,9 @@ function PartiesContent({
     {
       key: "phone",
       header: "Contact",
-      render: (p) => <span className="font-mono text-xs text-muted-foreground">{p.phone || "—"}</span>,
+      render: (p) => (
+        <span className="font-mono text-xs text-muted-foreground">{p.phone || "—"}</span>
+      ),
     },
     {
       key: "balance",
@@ -250,7 +265,9 @@ function PartiesContent({
         const isPay = p.current_balance_minor < 0;
         return (
           <div className="text-right">
-            <span className={`font-mono font-semibold ${isRec ? "text-success" : isPay ? "text-destructive" : "text-muted-foreground"}`}>
+            <span
+              className={`font-mono font-semibold ${isRec ? "text-success" : isPay ? "text-destructive" : "text-muted-foreground"}`}
+            >
               {formatNepaliNumber(Math.abs(p.current_balance_minor), currency)}
             </span>
             <div className="text-[10px] text-muted-foreground">
@@ -266,12 +283,23 @@ function PartiesContent({
       align: "right",
       render: (p) => (
         <div className="inline-flex items-center gap-1">
-          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setSelectedPartyId(p.id)}>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs"
+            onClick={() => setSelectedPartyId(p.id)}
+          >
             <BookOpen className="mr-1 h-3 w-3" /> Ledger
           </Button>
           {canWrite && (
             <>
-              <Button size="icon" variant="ghost" className="h-7 w-7" title="Edit" onClick={() => setEditParty({ ...p })}>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7"
+                title="Edit"
+                onClick={() => setEditParty({ ...p })}
+              >
                 <Pencil className="h-3.5 w-3.5" />
               </Button>
               <Button
@@ -286,7 +314,13 @@ function PartiesContent({
                 <HandCoins className="mr-1 h-3 w-3" /> Pay
               </Button>
               {p.current_balance_minor > 0 && (
-                <Button size="icon" variant="ghost" className="h-7 w-7" title="Reminder" onClick={() => reminderMutation.mutate(p)}>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-7 w-7"
+                  title="Reminder"
+                  onClick={() => reminderMutation.mutate(p)}
+                >
                   <Bell className="h-3.5 w-3.5 text-warning" />
                 </Button>
               )}
@@ -300,9 +334,20 @@ function PartiesContent({
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-3 no-print">
-        <KpiCard label="Receivable (To Collect)" value={formatNepaliNumber(totalReceivable, currency)} trendTone="positive" />
-        <KpiCard label="Payable (To Pay)" value={formatNepaliNumber(totalPayable, currency)} trendTone="negative" />
-        <KpiCard label="Net Khata Position" value={formatNepaliNumber(totalReceivable - totalPayable, currency)} />
+        <KpiCard
+          label="Receivable (To Collect)"
+          value={formatNepaliNumber(totalReceivable, currency)}
+          trendTone="positive"
+        />
+        <KpiCard
+          label="Payable (To Pay)"
+          value={formatNepaliNumber(totalPayable, currency)}
+          trendTone="negative"
+        />
+        <KpiCard
+          label="Net Khata Position"
+          value={formatNepaliNumber(totalReceivable - totalPayable, currency)}
+        />
       </div>
 
       <DataTable
@@ -327,13 +372,21 @@ function PartiesContent({
           <>
             <Tabs value={tab} onValueChange={setTab}>
               <TabsList className="h-9">
-                <TabsTrigger value="all" className="text-xs">All</TabsTrigger>
-                <TabsTrigger value="customer" className="text-xs">Customers</TabsTrigger>
-                <TabsTrigger value="supplier" className="text-xs">Suppliers</TabsTrigger>
+                <TabsTrigger value="all" className="text-xs">
+                  All
+                </TabsTrigger>
+                <TabsTrigger value="customer" className="text-xs">
+                  Customers
+                </TabsTrigger>
+                <TabsTrigger value="supplier" className="text-xs">
+                  Suppliers
+                </TabsTrigger>
               </TabsList>
             </Tabs>
             <Select value={balanceFilter} onValueChange={setBalanceFilter}>
-              <SelectTrigger className="h-9 w-36 text-xs bg-card"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 w-36 text-xs bg-card">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Balances</SelectItem>
                 <SelectItem value="receivable">Receivable</SelectItem>
@@ -354,17 +407,29 @@ function PartiesContent({
                 <div>
                   <h2 className="text-lg font-semibold">{ledgerQuery.data.party.name}</h2>
                   <p className="text-xs text-muted-foreground">
-                    {[ledgerQuery.data.party.phone, ledgerQuery.data.party.address].filter(Boolean).join(" · ") || "Party Khata Statement"}
+                    {[ledgerQuery.data.party.phone, ledgerQuery.data.party.address]
+                      .filter(Boolean)
+                      .join(" · ") || "Party Khata Statement"}
                   </p>
                   <div className="mt-2 inline-flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs">
                     <span>Closing Balance:</span>
                     <strong className="font-mono">
-                      {formatNepaliNumber(Math.abs(ledgerQuery.data.party.current_balance_minor), currency)}{" "}
-                      {ledgerQuery.data.party.current_balance_minor >= 0 ? "(Receivable)" : "(Payable)"}
+                      {formatNepaliNumber(
+                        Math.abs(ledgerQuery.data.party.current_balance_minor),
+                        currency,
+                      )}{" "}
+                      {ledgerQuery.data.party.current_balance_minor >= 0
+                        ? "(Receivable)"
+                        : "(Payable)"}
                     </strong>
                   </div>
                 </div>
-                <Button size="sm" variant="outline" className="no-print" onClick={() => window.print()}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="no-print"
+                  onClick={() => window.print()}
+                >
                   <Printer className="mr-1.5 h-3.5 w-3.5" /> Print Statement
                 </Button>
               </div>
@@ -381,15 +446,27 @@ function PartiesContent({
                 </thead>
                 <tbody>
                   {ledgerQuery.data.entries.length === 0 ? (
-                    <tr><td colSpan={5} className="py-8 text-center text-muted-foreground">No ledger entries yet.</td></tr>
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                        No ledger entries yet.
+                      </td>
+                    </tr>
                   ) : (
                     ledgerQuery.data.entries.map((e: any) => (
                       <tr key={e.id} className="border-b border-border/50">
-                        <td className="py-2.5 text-muted-foreground">{new Date(e.occurred_at).toLocaleDateString()}</td>
+                        <td className="py-2.5 text-muted-foreground">
+                          {new Date(e.occurred_at).toLocaleDateString()}
+                        </td>
                         <td className="py-2.5 font-medium">{e.note || e.entry_type}</td>
-                        <td className="py-2.5 text-right font-mono">{e.debit_minor > 0 ? formatNepaliNumber(e.debit_minor, currency) : "—"}</td>
-                        <td className="py-2.5 text-right font-mono text-success">{e.credit_minor > 0 ? formatNepaliNumber(e.credit_minor, currency) : "—"}</td>
-                        <td className="py-2.5 text-right font-mono font-semibold">{formatNepaliNumber(e.running_balance_minor, currency)}</td>
+                        <td className="py-2.5 text-right font-mono">
+                          {e.debit_minor > 0 ? formatNepaliNumber(e.debit_minor, currency) : "—"}
+                        </td>
+                        <td className="py-2.5 text-right font-mono text-success">
+                          {e.credit_minor > 0 ? formatNepaliNumber(e.credit_minor, currency) : "—"}
+                        </td>
+                        <td className="py-2.5 text-right font-mono font-semibold">
+                          {formatNepaliNumber(e.running_balance_minor, currency)}
+                        </td>
                       </tr>
                     ))
                   )}
@@ -403,7 +480,9 @@ function PartiesContent({
       {/* Add Party Dialog */}
       <Dialog open={addOpen && canWrite} onOpenChange={setAddOpen}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Add Customer or Supplier</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Add Customer or Supplier</DialogTitle>
+          </DialogHeader>
           <form
             className="space-y-3 mt-2"
             onSubmit={(e) => {
@@ -414,8 +493,13 @@ function PartiesContent({
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Type</Label>
-                <Select value={pType} onValueChange={(v: "customer" | "supplier" | "both") => setPType(v)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Select
+                  value={pType}
+                  onValueChange={(v: "customer" | "supplier" | "both") => setPType(v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="customer">Customer</SelectItem>
                     <SelectItem value="supplier">Supplier</SelectItem>
@@ -423,19 +507,49 @@ function PartiesContent({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1"><Label>Phone</Label><Input value={pPhone} onChange={(e) => setPPhone(e.target.value)} placeholder="98XXXXXXXX" /></div>
+              <div className="space-y-1">
+                <Label>Phone</Label>
+                <Input
+                  value={pPhone}
+                  onChange={(e) => setPPhone(e.target.value)}
+                  placeholder="98XXXXXXXX"
+                />
+              </div>
             </div>
-            <div className="space-y-1"><Label>Name *</Label><Input required value={pName} onChange={(e) => setPName(e.target.value)} /></div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1"><Label>Email</Label><Input type="email" value={pEmail} onChange={(e) => setPEmail(e.target.value)} /></div>
-              <div className="space-y-1"><Label>Address</Label><Input value={pAddress} onChange={(e) => setPAddress(e.target.value)} /></div>
+            <div className="space-y-1">
+              <Label>Name *</Label>
+              <Input required value={pName} onChange={(e) => setPName(e.target.value)} />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1"><Label>Opening Balance</Label><Input type="number" step="0.01" min="0" value={pOpening} onChange={(e) => setPOpening(e.target.value)} /></div>
+              <div className="space-y-1">
+                <Label>Email</Label>
+                <Input type="email" value={pEmail} onChange={(e) => setPEmail(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Address</Label>
+                <Input value={pAddress} onChange={(e) => setPAddress(e.target.value)} />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label>Opening Balance</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={pOpening}
+                  onChange={(e) => setPOpening(e.target.value)}
+                />
+              </div>
               <div className="space-y-1">
                 <Label>Balance Type</Label>
-                <Select value={pOpeningType} onValueChange={(v: "receivable" | "payable") => setPOpeningType(v)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Select
+                  value={pOpeningType}
+                  onValueChange={(v: "receivable" | "payable") => setPOpeningType(v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="receivable">Receivable (+)</SelectItem>
                     <SelectItem value="payable">Payable (-)</SelectItem>
@@ -454,7 +568,9 @@ function PartiesContent({
       {/* Edit Party Dialog */}
       <Dialog open={Boolean(editParty)} onOpenChange={(o) => !o && setEditParty(null)}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Edit Party</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Edit Party</DialogTitle>
+          </DialogHeader>
           {editParty && (
             <form
               className="space-y-3 mt-2"
@@ -466,8 +582,13 @@ function PartiesContent({
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label>Type</Label>
-                  <Select value={editParty.type} onValueChange={(v) => setEditParty({ ...editParty, type: v })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                  <Select
+                    value={editParty.type}
+                    onValueChange={(v) => setEditParty({ ...editParty, type: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="customer">Customer</SelectItem>
                       <SelectItem value="supplier">Supplier</SelectItem>
@@ -475,14 +596,42 @@ function PartiesContent({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1"><Label>Phone</Label><Input value={editParty.phone ?? ""} onChange={(e) => setEditParty({ ...editParty, phone: e.target.value })} /></div>
+                <div className="space-y-1">
+                  <Label>Phone</Label>
+                  <Input
+                    value={editParty.phone ?? ""}
+                    onChange={(e) => setEditParty({ ...editParty, phone: e.target.value })}
+                  />
+                </div>
               </div>
-              <div className="space-y-1"><Label>Name *</Label><Input required value={editParty.name} onChange={(e) => setEditParty({ ...editParty, name: e.target.value })} /></div>
+              <div className="space-y-1">
+                <Label>Name *</Label>
+                <Input
+                  required
+                  value={editParty.name}
+                  onChange={(e) => setEditParty({ ...editParty, name: e.target.value })}
+                />
+              </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1"><Label>Email</Label><Input type="email" value={editParty.email ?? ""} onChange={(e) => setEditParty({ ...editParty, email: e.target.value })} /></div>
-                <div className="space-y-1"><Label>Address</Label><Input value={editParty.address ?? ""} onChange={(e) => setEditParty({ ...editParty, address: e.target.value })} /></div>
+                <div className="space-y-1">
+                  <Label>Email</Label>
+                  <Input
+                    type="email"
+                    value={editParty.email ?? ""}
+                    onChange={(e) => setEditParty({ ...editParty, email: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label>Address</Label>
+                  <Input
+                    value={editParty.address ?? ""}
+                    onChange={(e) => setEditParty({ ...editParty, address: e.target.value })}
+                  />
+                </div>
               </div>
-              <Button type="submit" disabled={editMutation.isPending} className="w-full">Save Changes</Button>
+              <Button type="submit" disabled={editMutation.isPending} className="w-full">
+                Save Changes
+              </Button>
             </form>
           )}
         </DialogContent>
@@ -491,7 +640,9 @@ function PartiesContent({
       {/* Payment Dialog */}
       <Dialog open={Boolean(paymentParty)} onOpenChange={(o) => !o && setPaymentParty(null)}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Record Payment — {paymentParty?.name}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Record Payment — {paymentParty?.name}</DialogTitle>
+          </DialogHeader>
           <form
             className="space-y-3 mt-2"
             onSubmit={(e) => {
@@ -503,29 +654,49 @@ function PartiesContent({
               <div className="space-y-1">
                 <Label>Direction</Label>
                 <Select value={payDir} onValueChange={(v: "in" | "out") => setPayDir(v)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="in">Payment In (Received)</SelectItem>
                     <SelectItem value="out">Payment Out (Paid)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1"><Label>Amount *</Label><Input type="number" step="0.01" min="0.01" required value={payAmount} onChange={(e) => setPayAmount(e.target.value)} /></div>
+              <div className="space-y-1">
+                <Label>Amount *</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(e.target.value)}
+                />
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Account</Label>
                 <Select value={payAccId || accounts[0]?.id || ""} onValueChange={setPayAccId}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
-                    {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
+                    {accounts.map((a) => (
+                      <SelectItem key={a.id} value={a.id}>
+                        {a.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1">
                 <Label>Method</Label>
                 <Select value={payMethod} onValueChange={setPayMethod}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="cash">Cash</SelectItem>
                     <SelectItem value="bank">Bank Transfer</SelectItem>
@@ -534,8 +705,17 @@ function PartiesContent({
                 </Select>
               </div>
             </div>
-            <div className="space-y-1"><Label>Note</Label><Input value={payNote} onChange={(e) => setPayNote(e.target.value)} placeholder="Reference or note" /></div>
-            <Button type="submit" disabled={paymentMutation.isPending} className="w-full">Confirm Payment</Button>
+            <div className="space-y-1">
+              <Label>Note</Label>
+              <Input
+                value={payNote}
+                onChange={(e) => setPayNote(e.target.value)}
+                placeholder="Reference or note"
+              />
+            </div>
+            <Button type="submit" disabled={paymentMutation.isPending} className="w-full">
+              Confirm Payment
+            </Button>
           </form>
         </DialogContent>
       </Dialog>

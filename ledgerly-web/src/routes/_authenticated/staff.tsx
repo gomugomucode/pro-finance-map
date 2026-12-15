@@ -16,7 +16,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { Check, Minus, Plus, ShieldCheck, Trash2, UserCog } from "lucide-react";
 
@@ -79,7 +85,11 @@ function StaffContent({
 
   const [roleName, setRoleName] = useState("");
   const [roleDesc, setRoleDesc] = useState("");
-  const [selectedPerms, setSelectedPerms] = useState<string[]>(["dashboard:view", "sales:read", "sales:write"]);
+  const [selectedPerms, setSelectedPerms] = useState<string[]>([
+    "dashboard:view",
+    "sales:read",
+    "sales:write",
+  ]);
 
   const { data, isLoading } = useQuery({
     queryKey: ["business_staff", businessId],
@@ -111,8 +121,11 @@ function StaffContent({
   });
 
   const updateMutation = useMutation({
-    mutationFn: (payload: { member_id: string; role_id?: string; status?: "active" | "disabled" }) =>
-      updateBusinessMember({ data: { business_id: businessId, ...payload } }),
+    mutationFn: (payload: {
+      member_id: string;
+      role_id?: string;
+      status?: "active" | "disabled";
+    }) => updateBusinessMember({ data: { business_id: businessId, ...payload } }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["business_staff", businessId] });
       toast.success("Member updated.");
@@ -173,10 +186,19 @@ function StaffContent({
       key: "role",
       header: "Role",
       render: (m) => (
-        <Select value={m.role_id} onValueChange={(rid) => updateMutation.mutate({ member_id: m.id, role_id: rid })}>
-          <SelectTrigger className="h-8 w-36 text-xs"><SelectValue /></SelectTrigger>
+        <Select
+          value={m.role_id}
+          onValueChange={(rid) => updateMutation.mutate({ member_id: m.id, role_id: rid })}
+        >
+          <SelectTrigger className="h-8 w-36 text-xs">
+            <SelectValue />
+          </SelectTrigger>
           <SelectContent>
-            {roles.map((r: any) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
+            {roles.map((r: any) => (
+              <SelectItem key={r.id} value={r.id}>
+                {r.name}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       ),
@@ -228,7 +250,11 @@ function StaffContent({
       key: "time",
       header: "Timestamp",
       sortValue: (l) => l.created_at,
-      render: (l) => <span className="text-xs text-muted-foreground">{new Date(l.created_at).toLocaleString()}</span>,
+      render: (l) => (
+        <span className="text-xs text-muted-foreground">
+          {new Date(l.created_at).toLocaleString()}
+        </span>
+      ),
     },
     {
       key: "action",
@@ -244,7 +270,11 @@ function StaffContent({
     {
       key: "meta",
       header: "Details",
-      render: (l) => <span className="font-mono text-[11px] text-muted-foreground">{JSON.stringify(l.metadata)}</span>,
+      render: (l) => (
+        <span className="font-mono text-[11px] text-muted-foreground">
+          {JSON.stringify(l.metadata)}
+        </span>
+      ),
     },
   ];
 
@@ -283,7 +313,9 @@ function StaffContent({
                 <tr className="border-b border-border bg-muted/30 text-left text-muted-foreground">
                   <th className="p-3">Permission</th>
                   {roles.map((r: any) => (
-                    <th key={r.id} className="p-3 text-center">{r.name}</th>
+                    <th key={r.id} className="p-3 text-center">
+                      {r.name}
+                    </th>
                   ))}
                 </tr>
               </thead>
@@ -292,7 +324,9 @@ function StaffContent({
                   <tr key={perm} className="border-b border-border/50">
                     <td className="p-3 font-mono text-[11px]">{perm}</td>
                     {roles.map((r: any) => {
-                      const has = (r.role_permissions ?? []).some((rp: any) => rp.permission_code === perm);
+                      const has = (r.role_permissions ?? []).some(
+                        (rp: any) => rp.permission_code === perm,
+                      );
                       return (
                         <td key={r.id} className="p-3 text-center">
                           {has ? (
@@ -324,7 +358,9 @@ function StaffContent({
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Invite Staff Member</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Invite Staff Member</DialogTitle>
+          </DialogHeader>
           <form
             className="space-y-3 mt-2"
             onSubmit={(e) => {
@@ -332,23 +368,55 @@ function StaffContent({
               inviteMutation.mutate();
             }}
           >
-            <div className="space-y-1"><Label>Staff Name *</Label><Input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Sita Gurung" /></div>
-            <div className="space-y-1"><Label>Email *</Label><Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="staff@business.com" /></div>
+            <div className="space-y-1">
+              <Label>Staff Name *</Label>
+              <Input
+                required
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="e.g. Sita Gurung"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Email *</Label>
+              <Input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="staff@business.com"
+              />
+            </div>
             <div className="space-y-1">
               <Label>Role</Label>
-              <Select value={roleId || roles[1]?.id || roles[0]?.id || ""} onValueChange={setRoleId}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{roles.map((r: any) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectContent>
+              <Select
+                value={roleId || roles[1]?.id || roles[0]?.id || ""}
+                onValueChange={setRoleId}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {roles.map((r: any) => (
+                    <SelectItem key={r.id} value={r.id}>
+                      {r.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
             </div>
-            <Button type="submit" disabled={inviteMutation.isPending} className="w-full">Send Staff Invite</Button>
+            <Button type="submit" disabled={inviteMutation.isPending} className="w-full">
+              Send Staff Invite
+            </Button>
           </form>
         </DialogContent>
       </Dialog>
 
       <Dialog open={roleOpen} onOpenChange={setRoleOpen}>
         <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Create Custom Staff Role</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Create Custom Staff Role</DialogTitle>
+          </DialogHeader>
           <form
             className="space-y-3 mt-2"
             onSubmit={(e) => {
@@ -356,8 +424,19 @@ function StaffContent({
               createRoleMutation.mutate();
             }}
           >
-            <div className="space-y-1"><Label>Role Name *</Label><Input required value={roleName} onChange={(e) => setRoleName(e.target.value)} placeholder="e.g. Store Supervisor" /></div>
-            <div className="space-y-1"><Label>Description</Label><Input value={roleDesc} onChange={(e) => setRoleDesc(e.target.value)} /></div>
+            <div className="space-y-1">
+              <Label>Role Name *</Label>
+              <Input
+                required
+                value={roleName}
+                onChange={(e) => setRoleName(e.target.value)}
+                placeholder="e.g. Store Supervisor"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Description</Label>
+              <Input value={roleDesc} onChange={(e) => setRoleDesc(e.target.value)} />
+            </div>
             <div className="space-y-1.5">
               <Label>Permissions ({selectedPerms.length} selected)</Label>
               <div className="grid grid-cols-2 gap-2 rounded-xl border border-border p-3 max-h-56 overflow-y-auto text-xs">
@@ -377,7 +456,13 @@ function StaffContent({
                 ))}
               </div>
             </div>
-            <Button type="submit" disabled={createRoleMutation.isPending || selectedPerms.length === 0} className="w-full">Create Role</Button>
+            <Button
+              type="submit"
+              disabled={createRoleMutation.isPending || selectedPerms.length === 0}
+              className="w-full"
+            >
+              Create Role
+            </Button>
           </form>
         </DialogContent>
       </Dialog>

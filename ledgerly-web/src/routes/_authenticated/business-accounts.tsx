@@ -16,7 +16,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { ArrowLeftRight, Landmark, Plus, Wallet } from "lucide-react";
 
@@ -194,7 +200,11 @@ function BusinessAccountsContent({
       key: "date",
       header: "Date",
       sortValue: (t) => t.occurred_at,
-      render: (t) => <span className="text-xs text-muted-foreground">{new Date(t.occurred_at).toLocaleDateString()}</span>,
+      render: (t) => (
+        <span className="text-xs text-muted-foreground">
+          {new Date(t.occurred_at).toLocaleDateString()}
+        </span>
+      ),
     },
     {
       key: "account",
@@ -223,7 +233,11 @@ function BusinessAccountsContent({
       header: "Amount",
       align: "right",
       sortValue: (t) => t.amount_minor,
-      render: (t) => <span className="font-mono font-semibold">{formatNepaliNumber(t.amount_minor, currency)}</span>,
+      render: (t) => (
+        <span className="font-mono font-semibold">
+          {formatNepaliNumber(t.amount_minor, currency)}
+        </span>
+      ),
     },
     {
       key: "reconciled",
@@ -250,7 +264,13 @@ function BusinessAccountsContent({
             label={`${a.name} (${a.account_type})`}
             value={formatNepaliNumber(a.current_balance_minor, currency)}
             comparison={a.bank_name || "Active business account"}
-            icon={a.account_type === "cash" ? <Wallet className="h-4 w-4 text-success" /> : <Landmark className="h-4 w-4 text-primary" />}
+            icon={
+              a.account_type === "cash" ? (
+                <Wallet className="h-4 w-4 text-success" />
+              ) : (
+                <Landmark className="h-4 w-4 text-primary" />
+              )
+            }
           />
         ))}
       </div>
@@ -270,7 +290,9 @@ function BusinessAccountsContent({
 
       <Dialog open={addOpen && canWrite} onOpenChange={setAddOpen}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Add Cash / Bank Account</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Add Cash / Bank Account</DialogTitle>
+          </DialogHeader>
           <form
             className="space-y-3 mt-2"
             onSubmit={(e) => {
@@ -278,12 +300,25 @@ function BusinessAccountsContent({
               createMutation.mutate();
             }}
           >
-            <div className="space-y-1"><Label>Account Name *</Label><Input required value={accName} onChange={(e) => setAccName(e.target.value)} placeholder="e.g. Nabil Current A/C" /></div>
+            <div className="space-y-1">
+              <Label>Account Name *</Label>
+              <Input
+                required
+                value={accName}
+                onChange={(e) => setAccName(e.target.value)}
+                placeholder="e.g. Nabil Current A/C"
+              />
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Type</Label>
-                <Select value={accType} onValueChange={(v: "cash" | "bank" | "wallet") => setAccType(v)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Select
+                  value={accType}
+                  onValueChange={(v: "cash" | "bank" | "wallet") => setAccType(v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="cash">Cash</SelectItem>
                     <SelectItem value="bank">Bank</SelectItem>
@@ -291,17 +326,36 @@ function BusinessAccountsContent({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1"><Label>Opening Balance</Label><Input type="number" step="0.01" value={openingBal} onChange={(e) => setOpeningBal(e.target.value)} /></div>
+              <div className="space-y-1">
+                <Label>Opening Balance</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={openingBal}
+                  onChange={(e) => setOpeningBal(e.target.value)}
+                />
+              </div>
             </div>
-            <div className="space-y-1"><Label>Bank / Provider Name</Label><Input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Optional" /></div>
-            <Button type="submit" className="w-full">Save Account</Button>
+            <div className="space-y-1">
+              <Label>Bank / Provider Name</Label>
+              <Input
+                value={bankName}
+                onChange={(e) => setBankName(e.target.value)}
+                placeholder="Optional"
+              />
+            </div>
+            <Button type="submit" className="w-full">
+              Save Account
+            </Button>
           </form>
         </DialogContent>
       </Dialog>
 
       <Dialog open={transferOpen && canWrite} onOpenChange={setTransferOpen}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Transfer Funds</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Transfer Funds</DialogTitle>
+          </DialogHeader>
           <form
             className="space-y-3 mt-2"
             onSubmit={(e) => {
@@ -312,27 +366,64 @@ function BusinessAccountsContent({
             <div className="space-y-1">
               <Label>From Account</Label>
               <Select value={fromId} onValueChange={setFromId}>
-                <SelectTrigger><SelectValue placeholder="Select source" /></SelectTrigger>
-                <SelectContent>{accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectContent>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select source" />
+                </SelectTrigger>
+                <SelectContent>
+                  {accounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
             </div>
             <div className="space-y-1">
               <Label>To Account</Label>
               <Select value={toId} onValueChange={setToId}>
-                <SelectTrigger><SelectValue placeholder="Select destination" /></SelectTrigger>
-                <SelectContent>{accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectContent>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select destination" />
+                </SelectTrigger>
+                <SelectContent>
+                  {accounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1"><Label>Amount *</Label><Input type="number" step="0.01" min="0.01" required value={txAmount} onChange={(e) => setTxAmount(e.target.value)} /></div>
-            <div className="space-y-1"><Label>Note</Label><Input value={txNote} onChange={(e) => setTxNote(e.target.value)} placeholder="Cash deposit to bank" /></div>
-            <Button type="submit" className="w-full">Complete Transfer</Button>
+            <div className="space-y-1">
+              <Label>Amount *</Label>
+              <Input
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                value={txAmount}
+                onChange={(e) => setTxAmount(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Note</Label>
+              <Input
+                value={txNote}
+                onChange={(e) => setTxNote(e.target.value)}
+                placeholder="Cash deposit to bank"
+              />
+            </div>
+            <Button type="submit" className="w-full">
+              Complete Transfer
+            </Button>
           </form>
         </DialogContent>
       </Dialog>
 
       <Dialog open={manualOpen && canWrite} onOpenChange={setManualOpen}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Record Direct Cash Inflow / Outflow</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Record Direct Cash Inflow / Outflow</DialogTitle>
+          </DialogHeader>
           <form
             className="space-y-3 mt-2"
             onSubmit={(e) => {
@@ -343,25 +434,54 @@ function BusinessAccountsContent({
             <div className="space-y-1">
               <Label>Account</Label>
               <Select value={manAccId || accounts[0]?.id || ""} onValueChange={setManAccId}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectContent>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {accounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Type</Label>
                 <Select value={manType} onValueChange={(v: "inflow" | "outflow") => setManType(v)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="inflow">Cash Inflow (+)</SelectItem>
                     <SelectItem value="outflow">Cash Outflow (-)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1"><Label>Amount *</Label><Input type="number" step="0.01" min="0.01" required value={manAmount} onChange={(e) => setManAmount(e.target.value)} /></div>
+              <div className="space-y-1">
+                <Label>Amount *</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  value={manAmount}
+                  onChange={(e) => setManAmount(e.target.value)}
+                />
+              </div>
             </div>
-            <div className="space-y-1"><Label>Note</Label><Input value={manNote} onChange={(e) => setManNote(e.target.value)} placeholder="Owner capital, cash withdrawal, etc." /></div>
-            <Button type="submit" disabled={manualMutation.isPending} className="w-full">Record Entry</Button>
+            <div className="space-y-1">
+              <Label>Note</Label>
+              <Input
+                value={manNote}
+                onChange={(e) => setManNote(e.target.value)}
+                placeholder="Owner capital, cash withdrawal, etc."
+              />
+            </div>
+            <Button type="submit" disabled={manualMutation.isPending} className="w-full">
+              Record Entry
+            </Button>
           </form>
         </DialogContent>
       </Dialog>

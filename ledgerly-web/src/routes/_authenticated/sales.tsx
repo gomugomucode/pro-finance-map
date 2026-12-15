@@ -21,7 +21,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { Ban, HandCoins, Loader2, Plus, Printer, Receipt, RotateCcw, Trash2 } from "lucide-react";
 
@@ -92,7 +98,10 @@ function SalesContent({
   const [collectSale, setCollectSale] = useState<any | null>(null);
   const [collectAmt, setCollectAmt] = useState("0");
   const [collectAcc, setCollectAcc] = useState("");
-  const [confirmAction, setConfirmAction] = useState<{ type: "return" | "cancel"; sale: any } | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    type: "return" | "cancel";
+    sale: any;
+  } | null>(null);
 
   const salesQuery = useQuery({
     queryKey: ["business_sales", businessId],
@@ -112,7 +121,9 @@ function SalesContent({
   });
 
   const sales = salesQuery.data ?? [];
-  const customers = (partiesQuery.data ?? []).filter((p) => p.type === "customer" || p.type === "both");
+  const customers = (partiesQuery.data ?? []).filter(
+    (p) => p.type === "customer" || p.type === "both",
+  );
   const products = productsQuery.data?.products ?? [];
   const accounts = accountsQuery.data?.accounts ?? [];
 
@@ -185,7 +196,16 @@ function SalesContent({
       await invalidateAll();
       toast.success("Sale recorded and inventory/ledger updated.");
       setCreateOpen(false);
-      setLines([{ product_id: "", item_name: "", quantity: 1, unit_price: "0", discount: "0", tax_pct: "13" }]);
+      setLines([
+        {
+          product_id: "",
+          item_name: "",
+          quantity: 1,
+          unit_price: "0",
+          discount: "0",
+          tax_pct: "13",
+        },
+      ]);
       setPaidMajor("0");
       setDiscountMajor("0");
       setNotes("");
@@ -206,7 +226,9 @@ function SalesContent({
 
   const cancelMutation = useMutation({
     mutationFn: (saleId: string) =>
-      cancelSale({ data: { business_id: businessId, sale_id: saleId, reason: "Cancelled by staff" } }),
+      cancelSale({
+        data: { business_id: businessId, sale_id: saleId, reason: "Cancelled by staff" },
+      }),
     onSuccess: async () => {
       await invalidateAll();
       toast.success("Invoice cancelled.");
@@ -250,9 +272,17 @@ function SalesContent({
     return matchStatus && matchCust && matchFrom && matchTo && matchSearch;
   });
 
-  const activeSales = filtered.filter((s: any) => s.status !== "returned" && s.status !== "cancelled" && s.sale_type === "invoice");
-  const totalSalesMinor = activeSales.reduce((acc: number, s: any) => acc + Number(s.total_minor), 0);
-  const totalCollectedMinor = activeSales.reduce((acc: number, s: any) => acc + Number(s.paid_minor), 0);
+  const activeSales = filtered.filter(
+    (s: any) => s.status !== "returned" && s.status !== "cancelled" && s.sale_type === "invoice",
+  );
+  const totalSalesMinor = activeSales.reduce(
+    (acc: number, s: any) => acc + Number(s.total_minor),
+    0,
+  );
+  const totalCollectedMinor = activeSales.reduce(
+    (acc: number, s: any) => acc + Number(s.paid_minor),
+    0,
+  );
   const totalDueMinor = activeSales.reduce((acc: number, s: any) => acc + Number(s.due_minor), 0);
 
   const handleSelectProduct = (idx: number, prodId: string) => {
@@ -277,33 +307,46 @@ function SalesContent({
       key: "invoice_number",
       header: "Invoice #",
       sortValue: (s) => s.invoice_number,
-      render: (s) => <span className="font-mono font-semibold text-foreground">{s.invoice_number}</span>,
+      render: (s) => (
+        <span className="font-mono font-semibold text-foreground">{s.invoice_number}</span>
+      ),
     },
     {
       key: "customer",
       header: "Customer",
       sortValue: (s) => s.parties?.name || "Walk-in",
-      render: (s) => s.parties?.name || <span className="text-muted-foreground">Walk-in Customer</span>,
+      render: (s) =>
+        s.parties?.name || <span className="text-muted-foreground">Walk-in Customer</span>,
     },
     {
       key: "date",
       header: "Date",
       sortValue: (s) => s.issued_at,
-      render: (s) => <span className="text-xs text-muted-foreground">{new Date(s.issued_at).toLocaleDateString()}</span>,
+      render: (s) => (
+        <span className="text-xs text-muted-foreground">
+          {new Date(s.issued_at).toLocaleDateString()}
+        </span>
+      ),
     },
     {
       key: "total",
       header: "Total",
       align: "right",
       sortValue: (s) => Number(s.total_minor),
-      render: (s) => <span className="font-mono font-semibold">{formatNepaliNumber(s.total_minor, currency)}</span>,
+      render: (s) => (
+        <span className="font-mono font-semibold">
+          {formatNepaliNumber(s.total_minor, currency)}
+        </span>
+      ),
     },
     {
       key: "paid",
       header: "Paid",
       align: "right",
       sortValue: (s) => Number(s.paid_minor),
-      render: (s) => <span className="font-mono text-success">{formatNepaliNumber(s.paid_minor, currency)}</span>,
+      render: (s) => (
+        <span className="font-mono text-success">{formatNepaliNumber(s.paid_minor, currency)}</span>
+      ),
     },
     {
       key: "due",
@@ -311,7 +354,9 @@ function SalesContent({
       align: "right",
       sortValue: (s) => Number(s.due_minor),
       render: (s) => (
-        <span className={`font-mono ${s.due_minor > 0 ? "text-destructive font-medium" : "text-muted-foreground"}`}>
+        <span
+          className={`font-mono ${s.due_minor > 0 ? "text-destructive font-medium" : "text-muted-foreground"}`}
+        >
           {formatNepaliNumber(s.due_minor, currency)}
         </span>
       ),
@@ -342,7 +387,13 @@ function SalesContent({
               <HandCoins className="h-3.5 w-3.5 text-success" />
             </Button>
           )}
-          <Button size="icon" variant="ghost" className="h-7 w-7" title="Print / PDF" onClick={() => setPrintSale(s)}>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7"
+            title="Print / PDF"
+            onClick={() => setPrintSale(s)}
+          >
             <Printer className="h-3.5 w-3.5" />
           </Button>
           {canReturn && s.status !== "returned" && s.status !== "cancelled" && (
@@ -377,9 +428,21 @@ function SalesContent({
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 no-print">
-        <KpiCard label="Total Sales" value={formatNepaliNumber(totalSalesMinor, currency)} icon={<Receipt className="h-4 w-4" />} />
-        <KpiCard label="Collected" value={formatNepaliNumber(totalCollectedMinor, currency)} trendTone="positive" />
-        <KpiCard label="Outstanding Due" value={formatNepaliNumber(totalDueMinor, currency)} trendTone="negative" />
+        <KpiCard
+          label="Total Sales"
+          value={formatNepaliNumber(totalSalesMinor, currency)}
+          icon={<Receipt className="h-4 w-4" />}
+        />
+        <KpiCard
+          label="Collected"
+          value={formatNepaliNumber(totalCollectedMinor, currency)}
+          trendTone="positive"
+        />
+        <KpiCard
+          label="Outstanding Due"
+          value={formatNepaliNumber(totalDueMinor, currency)}
+          trendTone="negative"
+        />
         <KpiCard label="Filtered Invoices" value={String(filtered.length)} />
       </div>
 
@@ -404,7 +467,9 @@ function SalesContent({
         toolbar={
           <>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="h-9 w-36 text-xs bg-card"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 w-36 text-xs bg-card">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Statuses</SelectItem>
                 <SelectItem value="paid">Paid</SelectItem>
@@ -416,16 +481,30 @@ function SalesContent({
               </SelectContent>
             </Select>
             <Select value={customerFilter} onValueChange={setCustomerFilter}>
-              <SelectTrigger className="h-9 w-40 text-xs bg-card"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 w-40 text-xs bg-card">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Customers</SelectItem>
                 {customers.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-9 w-36 text-xs bg-card" />
-            <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-9 w-36 text-xs bg-card" />
+            <Input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="h-9 w-36 text-xs bg-card"
+            />
+            <Input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="h-9 w-36 text-xs bg-card"
+            />
           </>
         }
       />
@@ -448,19 +527,28 @@ function SalesContent({
               <div className="space-y-1.5">
                 <Label>Customer</Label>
                 <Select value={partyId} onValueChange={setPartyId}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="walkin">Walk-in Customer</SelectItem>
                     {customers.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Document Type</Label>
-                <Select value={saleType} onValueChange={(v: "invoice" | "quotation") => setSaleType(v)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Select
+                  value={saleType}
+                  onValueChange={(v: "invoice" | "quotation") => setSaleType(v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="invoice">Tax Invoice</SelectItem>
                     <SelectItem value="quotation">Quotation (Draft)</SelectItem>
@@ -470,10 +558,14 @@ function SalesContent({
               <div className="space-y-1.5">
                 <Label>Deposit Account</Label>
                 <Select value={accountId || accounts[0]?.id || ""} onValueChange={setAccountId}>
-                  <SelectTrigger><SelectValue placeholder="Account" /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Account" />
+                  </SelectTrigger>
                   <SelectContent>
                     {accounts.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+                      <SelectItem key={a.id} value={a.id}>
+                        {a.name}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -490,7 +582,14 @@ function SalesContent({
                   onClick={() =>
                     setLines((prev) => [
                       ...prev,
-                      { product_id: "", item_name: "", quantity: 1, unit_price: "0", discount: "0", tax_pct: "13" },
+                      {
+                        product_id: "",
+                        item_name: "",
+                        quantity: 1,
+                        unit_price: "0",
+                        discount: "0",
+                        tax_pct: "13",
+                      },
                     ])
                   }
                 >
@@ -499,10 +598,18 @@ function SalesContent({
               </div>
 
               {lines.map((line, idx) => (
-                <div key={idx} className="grid grid-cols-12 gap-2 items-end rounded-xl border border-border bg-muted/20 p-3">
+                <div
+                  key={idx}
+                  className="grid grid-cols-12 gap-2 items-end rounded-xl border border-border bg-muted/20 p-3"
+                >
                   <div className="col-span-12 sm:col-span-5 space-y-1.5">
-                    <Select value={line.product_id} onValueChange={(val) => handleSelectProduct(idx, val)}>
-                      <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select inventory product" /></SelectTrigger>
+                    <Select
+                      value={line.product_id}
+                      onValueChange={(val) => handleSelectProduct(idx, val)}
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue placeholder="Select inventory product" />
+                      </SelectTrigger>
                       <SelectContent>
                         {products.map((p) => (
                           <SelectItem key={p.id} value={p.id}>
@@ -515,7 +622,9 @@ function SalesContent({
                       required
                       value={line.item_name}
                       onChange={(e) =>
-                        setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, item_name: e.target.value } : x)))
+                        setLines((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, item_name: e.target.value } : x)),
+                        )
                       }
                       placeholder="Item name"
                       className="h-8 text-xs"
@@ -530,7 +639,9 @@ function SalesContent({
                       value={line.quantity}
                       onChange={(e) =>
                         setLines((prev) =>
-                          prev.map((x, i) => (i === idx ? { ...x, quantity: Number(e.target.value) } : x)),
+                          prev.map((x, i) =>
+                            i === idx ? { ...x, quantity: Number(e.target.value) } : x,
+                          ),
                         )
                       }
                       className="h-8 text-xs"
@@ -544,7 +655,11 @@ function SalesContent({
                       min="0"
                       value={line.unit_price}
                       onChange={(e) =>
-                        setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, unit_price: e.target.value } : x)))
+                        setLines((prev) =>
+                          prev.map((x, i) =>
+                            i === idx ? { ...x, unit_price: e.target.value } : x,
+                          ),
+                        )
                       }
                       className="h-8 text-xs"
                     />
@@ -557,7 +672,9 @@ function SalesContent({
                       min="0"
                       value={line.tax_pct}
                       onChange={(e) =>
-                        setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, tax_pct: e.target.value } : x)))
+                        setLines((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, tax_pct: e.target.value } : x)),
+                        )
                       }
                       className="h-8 text-xs"
                     />
@@ -582,16 +699,30 @@ function SalesContent({
             <div className="grid sm:grid-cols-3 gap-3">
               <div className="space-y-1.5">
                 <Label>Extra Discount</Label>
-                <Input type="number" step="0.01" min="0" value={discountMajor} onChange={(e) => setDiscountMajor(e.target.value)} />
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={discountMajor}
+                  onChange={(e) => setDiscountMajor(e.target.value)}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Paid Amount Now</Label>
-                <Input type="number" step="0.01" min="0" value={paidMajor} onChange={(e) => setPaidMajor(e.target.value)} />
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={paidMajor}
+                  onChange={(e) => setPaidMajor(e.target.value)}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Payment Method</Label>
                 <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="cash">Cash</SelectItem>
                     <SelectItem value="bank_transfer">Bank Transfer</SelectItem>
@@ -604,16 +735,40 @@ function SalesContent({
 
             {preview && (
               <div className="rounded-xl border border-border bg-muted/30 p-4 text-xs grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>Subtotal: <div className="font-mono font-semibold text-sm mt-0.5">{formatNepaliNumber(preview.subtotalMinor, currency)}</div></div>
-                <div>Tax: <div className="font-mono font-semibold text-sm mt-0.5">{formatNepaliNumber(preview.taxMinor, currency)}</div></div>
-                <div>Grand Total: <div className="font-mono font-semibold text-sm text-primary mt-0.5">{formatNepaliNumber(preview.totalMinor, currency)}</div></div>
-                <div>Balance Due: <div className="font-mono font-semibold text-sm text-destructive mt-0.5">{formatNepaliNumber(preview.dueMinor, currency)}</div></div>
+                <div>
+                  Subtotal:{" "}
+                  <div className="font-mono font-semibold text-sm mt-0.5">
+                    {formatNepaliNumber(preview.subtotalMinor, currency)}
+                  </div>
+                </div>
+                <div>
+                  Tax:{" "}
+                  <div className="font-mono font-semibold text-sm mt-0.5">
+                    {formatNepaliNumber(preview.taxMinor, currency)}
+                  </div>
+                </div>
+                <div>
+                  Grand Total:{" "}
+                  <div className="font-mono font-semibold text-sm text-primary mt-0.5">
+                    {formatNepaliNumber(preview.totalMinor, currency)}
+                  </div>
+                </div>
+                <div>
+                  Balance Due:{" "}
+                  <div className="font-mono font-semibold text-sm text-destructive mt-0.5">
+                    {formatNepaliNumber(preview.dueMinor, currency)}
+                  </div>
+                </div>
               </div>
             )}
 
             <div className="space-y-1.5">
               <Label>Notes</Label>
-              <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional invoice remarks" />
+              <Input
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Optional invoice remarks"
+              />
             </div>
 
             <Button type="submit" disabled={createMutation.isPending} className="w-full">
@@ -639,18 +794,33 @@ function SalesContent({
           >
             <div className="space-y-1">
               <Label>Amount Received *</Label>
-              <Input type="number" step="0.01" min="0.01" required value={collectAmt} onChange={(e) => setCollectAmt(e.target.value)} />
+              <Input
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                value={collectAmt}
+                onChange={(e) => setCollectAmt(e.target.value)}
+              />
             </div>
             <div className="space-y-1">
               <Label>Deposit To</Label>
               <Select value={collectAcc || accounts[0]?.id || ""} onValueChange={setCollectAcc}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
-                  {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
+                  {accounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
-            <Button type="submit" disabled={collectMutation.isPending} className="w-full">Record Payment</Button>
+            <Button type="submit" disabled={collectMutation.isPending} className="w-full">
+              Record Payment
+            </Button>
           </form>
         </DialogContent>
       </Dialog>
@@ -663,15 +833,29 @@ function SalesContent({
               <div className="flex items-start justify-between border-b border-border pb-4">
                 <div className="space-y-1">
                   {business?.logo_url && (
-                    <img src={business.logo_url} alt={business.name} className="h-10 w-auto object-contain mb-1" />
+                    <img
+                      src={business.logo_url}
+                      alt={business.name}
+                      className="h-10 w-auto object-contain mb-1"
+                    />
                   )}
                   <div className="text-sm font-bold">{business?.name}</div>
                   <div className="text-[11px] text-muted-foreground">
-                    {[business?.address, business?.phone, business?.tax_id ? `PAN/VAT: ${business.tax_id}` : null].filter(Boolean).join(" · ")}
+                    {[
+                      business?.address,
+                      business?.phone,
+                      business?.tax_id ? `PAN/VAT: ${business.tax_id}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </div>
                   <h2 className="text-lg font-bold pt-2">{printSale.invoice_number}</h2>
-                  <p className="text-xs text-muted-foreground">Issued: {new Date(printSale.issued_at).toLocaleString()}</p>
-                  <p className="text-sm font-medium mt-1">Customer: {printSale.parties?.name || "Walk-in Customer"}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Issued: {new Date(printSale.issued_at).toLocaleString()}
+                  </p>
+                  <p className="text-sm font-medium mt-1">
+                    Customer: {printSale.parties?.name || "Walk-in Customer"}
+                  </p>
                 </div>
                 <Button size="sm" className="no-print" onClick={() => window.print()}>
                   <Printer className="mr-1.5 h-4 w-4" /> Print / Save PDF
@@ -692,23 +876,61 @@ function SalesContent({
                     <tr key={it.id} className="border-b border-border/50">
                       <td className="py-2 font-medium">{it.item_name}</td>
                       <td className="py-2 text-right font-mono">{it.quantity}</td>
-                      <td className="py-2 text-right font-mono">{formatNepaliNumber(it.unit_price_minor, currency)}</td>
-                      <td className="py-2 text-right font-mono">{formatNepaliNumber(it.tax_minor, currency)}</td>
-                      <td className="py-2 text-right font-mono font-semibold">{formatNepaliNumber(it.line_total_minor, currency)}</td>
+                      <td className="py-2 text-right font-mono">
+                        {formatNepaliNumber(it.unit_price_minor, currency)}
+                      </td>
+                      <td className="py-2 text-right font-mono">
+                        {formatNepaliNumber(it.tax_minor, currency)}
+                      </td>
+                      <td className="py-2 text-right font-mono font-semibold">
+                        {formatNepaliNumber(it.line_total_minor, currency)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
               <div className="ml-auto max-w-xs space-y-1 text-xs">
-                <div className="flex justify-between"><span>Subtotal:</span><span className="font-mono">{formatNepaliNumber(printSale.subtotal_minor, currency)}</span></div>
-                <div className="flex justify-between"><span>Discount:</span><span className="font-mono">-{formatNepaliNumber(printSale.discount_minor, currency)}</span></div>
-                <div className="flex justify-between"><span>Tax:</span><span className="font-mono">{formatNepaliNumber(printSale.tax_minor, currency)}</span></div>
-                <div className="flex justify-between border-t border-border pt-1.5 font-bold text-sm"><span>Grand Total:</span><span className="font-mono">{formatNepaliNumber(printSale.total_minor, currency)}</span></div>
-                <div className="flex justify-between text-success"><span>Paid:</span><span className="font-mono">{formatNepaliNumber(printSale.paid_minor, currency)}</span></div>
-                <div className="flex justify-between text-destructive"><span>Balance Due:</span><span className="font-mono">{formatNepaliNumber(printSale.due_minor, currency)}</span></div>
+                <div className="flex justify-between">
+                  <span>Subtotal:</span>
+                  <span className="font-mono">
+                    {formatNepaliNumber(printSale.subtotal_minor, currency)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Discount:</span>
+                  <span className="font-mono">
+                    -{formatNepaliNumber(printSale.discount_minor, currency)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Tax:</span>
+                  <span className="font-mono">
+                    {formatNepaliNumber(printSale.tax_minor, currency)}
+                  </span>
+                </div>
+                <div className="flex justify-between border-t border-border pt-1.5 font-bold text-sm">
+                  <span>Grand Total:</span>
+                  <span className="font-mono">
+                    {formatNepaliNumber(printSale.total_minor, currency)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-success">
+                  <span>Paid:</span>
+                  <span className="font-mono">
+                    {formatNepaliNumber(printSale.paid_minor, currency)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-destructive">
+                  <span>Balance Due:</span>
+                  <span className="font-mono">
+                    {formatNepaliNumber(printSale.due_minor, currency)}
+                  </span>
+                </div>
               </div>
               {settings?.invoice_footer_note && (
-                <p className="border-t border-border pt-3 text-center text-xs text-muted-foreground">{settings.invoice_footer_note}</p>
+                <p className="border-t border-border pt-3 text-center text-xs text-muted-foreground">
+                  {settings.invoice_footer_note}
+                </p>
               )}
             </div>
           )}
