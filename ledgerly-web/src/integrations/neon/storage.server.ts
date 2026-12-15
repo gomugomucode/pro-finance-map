@@ -60,20 +60,16 @@ export async function getNeonSignedDownloadUrl(
   expiresInSeconds = 900,
   bucket = NEON_UPLOADS_BUCKET,
 ): Promise<string> {
-  return getSignedUrl(
-    getNeonS3Client(),
-    new GetObjectCommand({ Bucket: bucket, Key: key }),
-    { expiresIn: expiresInSeconds },
-  );
+  return getSignedUrl(getNeonS3Client(), new GetObjectCommand({ Bucket: bucket, Key: key }), {
+    expiresIn: expiresInSeconds,
+  });
 }
 
 export async function getNeonObjectBytes(
   key: string,
   bucket = NEON_UPLOADS_BUCKET,
 ): Promise<Uint8Array | null> {
-  const res = await getNeonS3Client().send(
-    new GetObjectCommand({ Bucket: bucket, Key: key }),
-  );
+  const res = await getNeonS3Client().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
   if (!res.Body) return null;
   return res.Body.transformToByteArray();
 }

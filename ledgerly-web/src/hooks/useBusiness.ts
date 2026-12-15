@@ -83,9 +83,7 @@ export function useBusiness() {
   return {
     businesses,
     activeBusinessId,
-    business: supabaseConfigured
-      ? (contextQuery.data?.business ?? null)
-      : neonBusiness,
+    business: supabaseConfigured ? (contextQuery.data?.business ?? null) : neonBusiness,
     settings: contextQuery.data?.settings ?? null,
     roleKey: contextQuery.data?.roleKey ?? "owner",
     roleName: contextQuery.data?.roleName ?? "Owner",

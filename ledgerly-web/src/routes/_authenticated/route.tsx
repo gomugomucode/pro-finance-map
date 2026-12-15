@@ -11,10 +11,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { neonAuthClient } from "@/integrations/neon/auth";
 import { getNeonSessionProfile } from "@/functions/neon";
-import {
-  listBusinessNotifications,
-  markBusinessNotificationRead,
-} from "@/lib/finance.functions";
+import { listBusinessNotifications, markBusinessNotificationRead } from "@/lib/finance.functions";
 import { QuickAddTransaction } from "@/features/transactions/QuickAddTransaction";
 import { CommandPaletteModal } from "@/components/CommandPaletteModal";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -36,11 +33,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Bell,
   Building2,
@@ -102,7 +95,9 @@ export const Route = createFileRoute("/_authenticated")({
   errorComponent: ({ error, reset }) => (
     <div className="flex h-screen w-full flex-col items-center justify-center p-4 bg-background">
       <h2 className="text-lg font-semibold">Something went wrong</h2>
-      <p className="mt-1.5 text-sm text-muted-foreground">{error.message}</p>
+      <p className="mt-1.5 text-sm text-muted-foreground">
+        {error instanceof Error ? error.message : String(error)}
+      </p>
       <Button className="mt-4" onClick={reset}>
         Try again
       </Button>
@@ -241,7 +236,9 @@ function AppLayout() {
     queryFn: () => listBusinessNotifications({ data: { business_id: activeBusinessId! } }),
     enabled: Boolean(activeBusinessId && supabaseConfigured),
   });
-  const unreadAlerts = (notificationsQuery.data ?? []).filter((n: { is_read: boolean }) => !n.is_read);
+  const unreadAlerts = (notificationsQuery.data ?? []).filter(
+    (n: { is_read: boolean }) => !n.is_read,
+  );
 
   const markReadMutation = useMutation({
     mutationFn: (notificationId?: string) =>
@@ -273,7 +270,16 @@ function AppLayout() {
   );
 
   const navGroups: NavGroupDef[] = isPersonalMode
-    ? (["Core", "Planning & Goals", "Evidence & Vault", "Business & Analytics", "Wealth & Liabilities", "System"] as NavigationGroup[])
+    ? (
+        [
+          "Core",
+          "Planning & Goals",
+          "Evidence & Vault",
+          "Business & Analytics",
+          "Wealth & Liabilities",
+          "System",
+        ] as NavigationGroup[]
+      )
         .map((g) => ({
           heading: g.toUpperCase(),
           items: personalModules
@@ -368,7 +374,10 @@ function AppLayout() {
                 </DropdownMenuItem>
               ))}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => setNewBizOpen(true)} className="text-xs cursor-pointer">
+              <DropdownMenuItem
+                onClick={() => setNewBizOpen(true)}
+                className="text-xs cursor-pointer"
+              >
                 <Plus className="mr-2 h-3.5 w-3.5 text-primary" /> Create New Business
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -532,7 +541,10 @@ function AppLayout() {
               </Sheet>
 
               <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs min-w-0">
-                <Link to="/business" className="hidden sm:inline text-muted-foreground hover:text-foreground">
+                <Link
+                  to="/business"
+                  className="hidden sm:inline text-muted-foreground hover:text-foreground"
+                >
                   KhataFlow
                 </Link>
                 {business && (
@@ -570,19 +582,35 @@ function AppLayout() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
-                  <DropdownMenuItem onClick={() => router.navigate({ to: "/sales" })} className="text-xs cursor-pointer">
+                  <DropdownMenuItem
+                    onClick={() => router.navigate({ to: "/sales" })}
+                    className="text-xs cursor-pointer"
+                  >
                     <Receipt className="mr-2 h-3.5 w-3.5 text-primary" /> New Sales Invoice
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => router.navigate({ to: "/purchases" })} className="text-xs cursor-pointer">
+                  <DropdownMenuItem
+                    onClick={() => router.navigate({ to: "/purchases" })}
+                    className="text-xs cursor-pointer"
+                  >
                     <ShoppingBag className="mr-2 h-3.5 w-3.5 text-info" /> Record Purchase
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => router.navigate({ to: "/expenses" })} className="text-xs cursor-pointer">
+                  <DropdownMenuItem
+                    onClick={() => router.navigate({ to: "/expenses" })}
+                    className="text-xs cursor-pointer"
+                  >
                     <Wallet className="mr-2 h-3.5 w-3.5 text-destructive" /> Add Expense
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => router.navigate({ to: "/parties" })} className="text-xs cursor-pointer">
-                    <Users className="mr-2 h-3.5 w-3.5 text-muted-foreground" /> Add Customer / Supplier
+                  <DropdownMenuItem
+                    onClick={() => router.navigate({ to: "/parties" })}
+                    className="text-xs cursor-pointer"
+                  >
+                    <Users className="mr-2 h-3.5 w-3.5 text-muted-foreground" /> Add Customer /
+                    Supplier
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => router.navigate({ to: "/inventory" })} className="text-xs cursor-pointer">
+                  <DropdownMenuItem
+                    onClick={() => router.navigate({ to: "/inventory" })}
+                    className="text-xs cursor-pointer"
+                  >
                     <Package className="mr-2 h-3.5 w-3.5 text-muted-foreground" /> Add Product
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -624,21 +652,23 @@ function AppLayout() {
                     </p>
                   ) : (
                     <div className="space-y-2 max-h-64 overflow-y-auto">
-                      {unreadAlerts.slice(0, 6).map((n: { id: string; title: string; body: string }) => (
-                        <div key={n.id} className="rounded-lg border border-border p-2.5 text-xs">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold truncate">{n.title}</span>
-                            <button
-                              type="button"
-                              onClick={() => markReadMutation.mutate(n.id)}
-                              className="text-[10px] text-primary hover:underline shrink-0"
-                            >
-                              Dismiss
-                            </button>
+                      {unreadAlerts
+                        .slice(0, 6)
+                        .map((n: { id: string; title: string; body: string }) => (
+                          <div key={n.id} className="rounded-lg border border-border p-2.5 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold truncate">{n.title}</span>
+                              <button
+                                type="button"
+                                onClick={() => markReadMutation.mutate(n.id)}
+                                className="text-[10px] text-primary hover:underline shrink-0"
+                              >
+                                Dismiss
+                              </button>
+                            </div>
+                            <p className="mt-0.5 text-muted-foreground">{n.body}</p>
                           </div>
-                          <p className="mt-0.5 text-muted-foreground">{n.body}</p>
-                        </div>
-                      ))}
+                        ))}
                     </div>
                   )}
                 </PopoverContent>
@@ -667,21 +697,39 @@ function AppLayout() {
                 <DropdownMenuContent align="end" className="w-52">
                   <DropdownMenuLabel className="text-xs">
                     <div className="font-semibold truncate">{profile?.displayName || "User"}</div>
-                    <div className="font-normal text-muted-foreground truncate">{profile?.email}</div>
+                    <div className="font-normal text-muted-foreground truncate">
+                      {profile?.email}
+                    </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => router.navigate({ to: "/settings" })} className="text-xs cursor-pointer">
+                  <DropdownMenuItem
+                    onClick={() => router.navigate({ to: "/settings" })}
+                    className="text-xs cursor-pointer"
+                  >
                     <User className="mr-2 h-3.5 w-3.5" /> User Profile
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => router.navigate({ to: "/business-settings" })} className="text-xs cursor-pointer">
+                  <DropdownMenuItem
+                    onClick={() => router.navigate({ to: "/business-settings" })}
+                    className="text-xs cursor-pointer"
+                  >
                     <Settings className="mr-2 h-3.5 w-3.5" /> Business Settings
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setTheme(theme === "dark" ? "light" : "dark")} className="text-xs cursor-pointer">
-                    {theme === "dark" ? <Sun className="mr-2 h-3.5 w-3.5" /> : <Moon className="mr-2 h-3.5 w-3.5" />}
+                  <DropdownMenuItem
+                    onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+                    className="text-xs cursor-pointer"
+                  >
+                    {theme === "dark" ? (
+                      <Sun className="mr-2 h-3.5 w-3.5" />
+                    ) : (
+                      <Moon className="mr-2 h-3.5 w-3.5" />
+                    )}
                     Switch to {theme === "dark" ? "Light" : "Dark"} Theme
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={onSignOut} className="text-xs text-destructive cursor-pointer">
+                  <DropdownMenuItem
+                    onClick={onSignOut}
+                    className="text-xs text-destructive cursor-pointer"
+                  >
                     <LogOut className="mr-2 h-3.5 w-3.5" /> Sign Out
                   </DropdownMenuItem>
                 </DropdownMenuContent>

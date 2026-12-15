@@ -24,7 +24,9 @@ function getGatewayConfig() {
   const rawBaseUrl = process.env.NEON_AI_GATEWAY_BASE_URL;
   const token = process.env.NEON_AI_GATEWAY_TOKEN;
   if (!rawBaseUrl || !token) {
-    throw new Error("Missing NEON_AI_GATEWAY_BASE_URL or NEON_AI_GATEWAY_TOKEN environment variables.");
+    throw new Error(
+      "Missing NEON_AI_GATEWAY_BASE_URL or NEON_AI_GATEWAY_TOKEN environment variables.",
+    );
   }
   const baseUrl = rawBaseUrl.replace(/\/+$/, "");
   return { baseUrl, token };

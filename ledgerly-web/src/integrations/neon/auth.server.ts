@@ -1,7 +1,11 @@
 import { ensureNeonEnvLoaded } from "./env.server";
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { getRequest, setCookie, setResponseHeader } from "@tanstack/react-start/server";
-import { createAuthServer, extractNeonAuthCookies, handleAuthProxyRequest } from "@neon/auth/server";
+import {
+  createAuthServer,
+  extractNeonAuthCookies,
+  handleAuthProxyRequest,
+} from "@neon/auth/server";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
 export interface NeonAuthenticatedUser {

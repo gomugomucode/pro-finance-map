@@ -10,7 +10,9 @@ export const Route = createFileRoute("/api/neon/status")({
     handlers: {
       GET: async () => {
         const [postgres, storage, functions, aiGateway, realtime] = await Promise.all([
-          pgQuery<{ db: string; now: string }>("SELECT current_database() AS db, now()::text AS now")
+          pgQuery<{ db: string; now: string }>(
+            "SELECT current_database() AS db, now()::text AS now",
+          )
             .then((r) => ({ ok: true, database: r.rows[0]?.db, serverTime: r.rows[0]?.now }))
             .catch((e: unknown) => ({
               ok: false,

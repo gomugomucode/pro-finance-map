@@ -72,7 +72,10 @@ export const getNeonBusinessWorkspace = createServerFn({ method: "GET" })
           `INSERT INTO public.neon_businesses (owner_id, name, currency)
            VALUES ($1, $2, 'NPR')
            RETURNING id, owner_id, name, currency, fiscal_year_start, created_at::text AS created_at`,
-          [userId, context.neonUser.name ? `${context.neonUser.name}'s KhataFlow` : "KhataFlow Workspace"],
+          [
+            userId,
+            context.neonUser.name ? `${context.neonUser.name}'s KhataFlow` : "KhataFlow Workspace",
+          ],
         );
         await client.query(
           `INSERT INTO public.neon_activity_events (owner_id, event_type, title, amount_minor, currency)
@@ -365,7 +368,9 @@ export const askNeonAiCopilot = createServerFn({ method: "POST" })
 
     const summary =
       rows.length > 0
-        ? rows.map((r) => `${r.entry_type}: ${Number(r.total_minor) / 100} NPR (${r.cnt} entries)`).join("; ")
+        ? rows
+            .map((r) => `${r.entry_type}: ${Number(r.total_minor) / 100} NPR (${r.cnt} entries)`)
+            .join("; ")
         : "No ledger entries recorded yet.";
 
     return askAiGateway({

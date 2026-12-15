@@ -147,14 +147,18 @@ export default {
       const hasAuth = Boolean(process.env.NEON_AUTH_BASE_URL);
       const hasStorage = Boolean(
         process.env.AWS_ACCESS_KEY_ID &&
-          process.env.AWS_SECRET_ACCESS_KEY &&
-          process.env.AWS_ENDPOINT_URL_S3,
+        process.env.AWS_SECRET_ACCESS_KEY &&
+        process.env.AWS_ENDPOINT_URL_S3,
       );
-      const hasRealtime = Boolean(process.env.NEON_REALTIME_URL && process.env.NEON_REALTIME_SECRET);
+      const hasRealtime = Boolean(
+        process.env.NEON_REALTIME_URL && process.env.NEON_REALTIME_SECRET,
+      );
       const hasAiGateway = Boolean(
         process.env.NEON_AI_GATEWAY_BASE_URL && process.env.NEON_AI_GATEWAY_TOKEN,
       );
-      const hasFunctions = Boolean(process.env.NEON_BRANCH_ID && process.env.NEON_FUNCTION_HOST_SUFFIX);
+      const hasFunctions = Boolean(
+        process.env.NEON_BRANCH_ID && process.env.NEON_FUNCTION_HOST_SUFFIX,
+      );
       const isReady = hasPostgres || process.env.NODE_ENV !== "production";
 
       return attachSecurityHeaders(

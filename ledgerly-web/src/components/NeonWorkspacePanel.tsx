@@ -78,12 +78,7 @@ function LiveActivityFeed({
   }, [latestTxid, status, utils]);
 
   const rows = data ?? initialData;
-  const badgeStatus =
-    status === "live"
-      ? "active"
-      : status === "error"
-        ? "failed"
-        : "partial";
+  const badgeStatus = status === "live" ? "active" : status === "error" ? "failed" : "partial";
 
   return (
     <div className="card-elevated p-5 space-y-4">
@@ -136,7 +131,9 @@ export function NeonWorkspacePanel() {
   const [latestTxid, setLatestTxid] = useState<string | null>(null);
 
   // Ledger Entry state
-  const [entryType, setEntryType] = useState<"sale" | "purchase" | "expense" | "payment_in" | "payment_out">("sale");
+  const [entryType, setEntryType] = useState<
+    "sale" | "purchase" | "expense" | "payment_in" | "payment_out"
+  >("sale");
   const [partyName, setPartyName] = useState("");
   const [category, setCategory] = useState("Retail Sales");
   const [amountNpr, setAmountNpr] = useState("1250");
@@ -462,10 +459,14 @@ export function NeonWorkspacePanel() {
                   <tbody className="divide-y divide-border" data-testid="neon-entries-table">
                     {entries.slice(0, 10).map((row) => (
                       <tr key={row.id} className="hover:bg-muted/30">
-                        <td className="px-4 py-2.5 capitalize font-medium">{row.entry_type.replace("_", " ")}</td>
+                        <td className="px-4 py-2.5 capitalize font-medium">
+                          {row.entry_type.replace("_", " ")}
+                        </td>
                         <td className="px-4 py-2.5">
                           <div className="font-medium">{row.party_name || row.category}</div>
-                          {row.notes && <div className="text-[11px] text-muted-foreground">{row.notes}</div>}
+                          {row.notes && (
+                            <div className="text-[11px] text-muted-foreground">{row.notes}</div>
+                          )}
                         </td>
                         <td className="px-4 py-2.5 text-muted-foreground">{row.occurred_on}</td>
                         <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums">
@@ -621,14 +622,15 @@ export function NeonWorkspacePanel() {
                 />
               )}
             </div>
-            {aiStatusQuery.data && (!aiStatusQuery.data.ok || aiStatusQuery.data.enabledCount === 0) && (
-              <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
-                <strong>AI Gateway status ({aiStatusQuery.data.status}):</strong>{" "}
-                {aiStatusQuery.data.error ||
-                  aiStatusQuery.data.unavailableReason ||
-                  "AI Gateway credits required to invoke models."}
-              </div>
-            )}
+            {aiStatusQuery.data &&
+              (!aiStatusQuery.data.ok || aiStatusQuery.data.enabledCount === 0) && (
+                <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
+                  <strong>AI Gateway status ({aiStatusQuery.data.status}):</strong>{" "}
+                  {aiStatusQuery.data.error ||
+                    aiStatusQuery.data.unavailableReason ||
+                    "AI Gateway credits required to invoke models."}
+                </div>
+              )}
             <div className="flex gap-2">
               <Input
                 value={aiPrompt}

@@ -2,7 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { createBusinessDocument, deleteBusinessDocument, listBusinessDocuments } from "@/lib/finance.functions";
+import {
+  createBusinessDocument,
+  deleteBusinessDocument,
+  listBusinessDocuments,
+} from "@/lib/finance.functions";
 import {
   deleteNeonDocument,
   getNeonDocumentSignedUrl,
@@ -15,9 +19,24 @@ import { ConfirmDialog, EmptyState, StatusBadge } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
-import { Eye, FileImage, FileText, FolderOpen, Loader2, Search, Trash2, Upload } from "lucide-react";
+import {
+  Eye,
+  FileImage,
+  FileText,
+  FolderOpen,
+  Loader2,
+  Search,
+  Trash2,
+  Upload,
+} from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/documents")({
   component: DocumentsRoute,
@@ -43,7 +62,9 @@ function DocumentsRoute() {
 
 function NeonDocumentsPage() {
   const queryClient = useQueryClient();
-  const [docType, setDocType] = useState<"sale" | "purchase" | "expense" | "payment" | "receipt">("receipt");
+  const [docType, setDocType] = useState<"sale" | "purchase" | "expense" | "payment" | "receipt">(
+    "receipt",
+  );
   const [search, setSearch] = useState("");
   const [uploading, setUploading] = useState(false);
   const [confirmDoc, setConfirmDoc] = useState<NeonDocumentRecord | null>(null);
@@ -123,7 +144,11 @@ function NeonDocumentsPage() {
           </Select>
         </div>
         <label className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground cursor-pointer hover:bg-primary/90">
-          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+          {uploading ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Upload className="h-4 w-4" />
+          )}
           <span>{uploading ? "Uploading..." : "Upload File (max 15 MB)"}</span>
           <input
             type="file"
@@ -214,7 +239,9 @@ function NeonDocumentsPage() {
 
 function DocumentsContent({ businessId }: { businessId: string }) {
   const queryClient = useQueryClient();
-  const [entityType, setEntityType] = useState<"sale" | "purchase" | "expense" | "payment" | "general">("general");
+  const [entityType, setEntityType] = useState<
+    "sale" | "purchase" | "expense" | "payment" | "general"
+  >("general");
   const [filterType, setFilterType] = useState("all");
   const [search, setSearch] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -226,7 +253,12 @@ function DocumentsContent({ businessId }: { businessId: string }) {
   });
 
   const saveMutation = useMutation({
-    mutationFn: (payload: { file_name: string; storage_path: string; mime_type: string; size_bytes: number }) =>
+    mutationFn: (payload: {
+      file_name: string;
+      storage_path: string;
+      mime_type: string;
+      size_bytes: number;
+    }) =>
       createBusinessDocument({
         data: {
           business_id: businessId,
@@ -242,7 +274,8 @@ function DocumentsContent({ businessId }: { businessId: string }) {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (docId: string) => deleteBusinessDocument({ data: { business_id: businessId, document_id: docId } }),
+    mutationFn: (docId: string) =>
+      deleteBusinessDocument({ data: { business_id: businessId, document_id: docId } }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["business_documents", businessId] });
       toast.success("Document removed.");
@@ -303,7 +336,9 @@ function DocumentsContent({ businessId }: { businessId: string }) {
         <div className="space-y-1.5 w-full sm:w-64">
           <Label>Document Category</Label>
           <Select value={entityType} onValueChange={(v: typeof entityType) => setEntityType(v)}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="general">General Business Doc</SelectItem>
               <SelectItem value="sale">Sales Invoice</SelectItem>
@@ -315,9 +350,19 @@ function DocumentsContent({ businessId }: { businessId: string }) {
         </div>
 
         <label className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground cursor-pointer hover:opacity-95 transition">
-          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+          {uploading ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Upload className="h-4 w-4" />
+          )}
           <span>{uploading ? "Uploading..." : "Upload Bill / Receipt"}</span>
-          <input type="file" accept="image/*,application/pdf" onChange={handleFileChange} disabled={uploading} className="hidden" />
+          <input
+            type="file"
+            accept="image/*,application/pdf"
+            onChange={handleFileChange}
+            disabled={uploading}
+            className="hidden"
+          />
         </label>
       </div>
 
@@ -375,10 +420,22 @@ function DocumentsContent({ businessId }: { businessId: string }) {
                   </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
-                  <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => openPreview(d.storage_path)} title="Preview">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8"
+                    onClick={() => openPreview(d.storage_path)}
+                    title="Preview"
+                  >
                     <Eye className="h-4 w-4" />
                   </Button>
-                  <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setConfirmDoc(d)} title="Delete">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8"
+                    onClick={() => setConfirmDoc(d)}
+                    title="Delete"
+                  >
                     <Trash2 className="h-4 w-4 text-destructive" />
                   </Button>
                 </div>

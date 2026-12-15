@@ -50,7 +50,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
   component: SettingsPage,
   errorComponent: ({ error }) => (
     <div className="p-8 text-sm text-destructive border border-destructive/20 rounded-xl bg-destructive/5 m-4">
-      {error.message}
+      {error instanceof Error ? error.message : String(error)}
     </div>
   ),
 });

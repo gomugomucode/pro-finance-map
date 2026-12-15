@@ -72,7 +72,10 @@ function getGreeting(): string {
   return "Good evening";
 }
 
-function formatPctComparison(current: number, previous: number): { text: string; trend: "up" | "down" | "neutral" } {
+function formatPctComparison(
+  current: number,
+  previous: number,
+): { text: string; trend: "up" | "down" | "neutral" } {
   if (previous <= 0) {
     return { text: "Current period", trend: "neutral" };
   }
@@ -279,7 +282,9 @@ function DashboardContent({
         status: e.expense_categories?.name || "General",
       })),
     ];
-    return items.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 6);
+    return items
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .slice(0, 6);
   }, [dash]);
 
   const outstandingParties = useMemo(() => {
@@ -296,7 +301,10 @@ function DashboardContent({
       ["Range", preset],
       ["Total Income", (rep ? rep.pnl.totalSalesMinor : dash.kpis.totalIncomeMinor) / 100],
       ["Total Sales", (rep ? rep.pnl.totalSalesMinor : dash.kpis.totalSalesMinor) / 100],
-      ["Total Purchases", ((rep ? rep.pnl.totalPurchasesMinor : dash.kpis.totalPurchasesMinor) ?? 0) / 100],
+      [
+        "Total Purchases",
+        ((rep ? rep.pnl.totalPurchasesMinor : dash.kpis.totalPurchasesMinor) ?? 0) / 100,
+      ],
       ["Total Expenses", (rep ? rep.pnl.totalExpensesMinor : dash.kpis.totalExpensesMinor) / 100],
       ["Net Profit", ((rep ? rep.pnl.netProfitMinor : dash.kpis.netProfitMinor) ?? 0) / 100],
       ["Outstanding Receivables", dash.kpis.receivableMinor / 100],
@@ -329,12 +337,22 @@ function DashboardContent({
   const currMonth = mLen >= 1 ? dash.monthlyChart[mLen - 1] : null;
   const prevMonth = mLen >= 2 ? dash.monthlyChart[mLen - 2] : null;
 
-  const salesCmp = currMonth && prevMonth ? formatPctComparison(currMonth.sales, prevMonth.sales) : { text: "Current period", trend: "neutral" as const };
-  const expCmp = currMonth && prevMonth ? formatPctComparison(currMonth.expenses, prevMonth.expenses) : { text: "Current period", trend: "neutral" as const };
-  const purCmp = currMonth && prevMonth ? formatPctComparison(currMonth.purchases, prevMonth.purchases) : { text: "Current period", trend: "neutral" as const };
+  const salesCmp =
+    currMonth && prevMonth
+      ? formatPctComparison(currMonth.sales, prevMonth.sales)
+      : { text: "Current period", trend: "neutral" as const };
+  const expCmp =
+    currMonth && prevMonth
+      ? formatPctComparison(currMonth.expenses, prevMonth.expenses)
+      : { text: "Current period", trend: "neutral" as const };
+  const purCmp =
+    currMonth && prevMonth
+      ? formatPctComparison(currMonth.purchases, prevMonth.purchases)
+      : { text: "Current period", trend: "neutral" as const };
 
   const activeSalesMinor = rep ? rep.pnl.totalSalesMinor : dash.kpis.totalSalesMinor;
-  const activeIncomeMinor = rep && preset !== "all" ? rep.pnl.totalSalesMinor : dash.kpis.totalIncomeMinor;
+  const activeIncomeMinor =
+    rep && preset !== "all" ? rep.pnl.totalSalesMinor : dash.kpis.totalIncomeMinor;
   const activePurchasesMinor = rep ? rep.pnl.totalPurchasesMinor : dash.kpis.totalPurchasesMinor;
   const activeExpensesMinor = rep ? rep.pnl.totalExpensesMinor : dash.kpis.totalExpensesMinor;
   const activeProfitMinor = rep ? rep.pnl.netProfitMinor : dash.kpis.netProfitMinor;
@@ -380,7 +398,13 @@ function DashboardContent({
           icon={<TrendingUp className="h-4 w-4 text-success" />}
           comparison={salesCmp.text}
           trend={salesCmp.trend}
-          trendTone={salesCmp.trend === "up" ? "positive" : salesCmp.trend === "down" ? "negative" : "neutral"}
+          trendTone={
+            salesCmp.trend === "up"
+              ? "positive"
+              : salesCmp.trend === "down"
+                ? "negative"
+                : "neutral"
+          }
         />
         <KpiCard
           label="Total Sales"
@@ -388,7 +412,13 @@ function DashboardContent({
           icon={<Receipt className="h-4 w-4 text-primary" />}
           comparison={salesCmp.text}
           trend={salesCmp.trend}
-          trendTone={salesCmp.trend === "up" ? "positive" : salesCmp.trend === "down" ? "negative" : "neutral"}
+          trendTone={
+            salesCmp.trend === "up"
+              ? "positive"
+              : salesCmp.trend === "down"
+                ? "negative"
+                : "neutral"
+          }
         />
         <KpiCard
           label="Total Purchases"
@@ -407,7 +437,9 @@ function DashboardContent({
           icon={<Wallet className="h-4 w-4 text-destructive" />}
           comparison={expCmp.text}
           trend={expCmp.trend}
-          trendTone={expCmp.trend === "up" ? "negative" : expCmp.trend === "down" ? "positive" : "neutral"}
+          trendTone={
+            expCmp.trend === "up" ? "negative" : expCmp.trend === "down" ? "positive" : "neutral"
+          }
         />
         <KpiCard
           label="Net Profit"
@@ -424,7 +456,13 @@ function DashboardContent({
                 ? "Net surplus"
                 : "Net deficit"
           }
-          trend={activeProfitMinor !== null && activeProfitMinor > 0 ? "up" : activeProfitMinor !== null && activeProfitMinor < 0 ? "down" : "neutral"}
+          trend={
+            activeProfitMinor !== null && activeProfitMinor > 0
+              ? "up"
+              : activeProfitMinor !== null && activeProfitMinor < 0
+                ? "down"
+                : "neutral"
+          }
           trendTone={activeProfitMinor !== null && activeProfitMinor >= 0 ? "positive" : "negative"}
         />
         <KpiCard
@@ -441,16 +479,38 @@ function DashboardContent({
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="section-title">Income vs Expenses</h2>
-              <p className="text-xs text-muted-foreground">Monthly sales inflow vs operating spend</p>
+              <p className="text-xs text-muted-foreground">
+                Monthly sales inflow vs operating spend
+              </p>
             </div>
           </div>
           <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartSeries}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ backgroundColor: "var(--color-card)", borderColor: "var(--color-border)", borderRadius: 8, fontSize: 12 }} />
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="var(--color-border)"
+                  vertical={false}
+                />
+                <XAxis
+                  dataKey="month"
+                  tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "var(--color-card)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: 8,
+                    fontSize: 12,
+                  }}
+                />
                 <Bar dataKey="sales" name="Income / Sales" fill="#2563EB" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="expenses" name="Expenses" fill="#DC2626" radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -462,16 +522,38 @@ function DashboardContent({
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="section-title">Sales & Purchase Volume</h2>
-              <p className="text-xs text-muted-foreground">Sales revenue compared to stock purchases</p>
+              <p className="text-xs text-muted-foreground">
+                Sales revenue compared to stock purchases
+              </p>
             </div>
           </div>
           <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartSeries}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ backgroundColor: "var(--color-card)", borderColor: "var(--color-border)", borderRadius: 8, fontSize: 12 }} />
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="var(--color-border)"
+                  vertical={false}
+                />
+                <XAxis
+                  dataKey="month"
+                  tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "var(--color-card)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: 8,
+                    fontSize: 12,
+                  }}
+                />
                 <Bar dataKey="sales" name="Sales" fill="#16A34A" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="purchases" name="Purchases" fill="#64748B" radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -482,17 +564,55 @@ function DashboardContent({
         <div className="card-elevated p-5">
           <div className="mb-4">
             <h2 className="section-title">Revenue & Net Profit Trend</h2>
-            <p className="text-xs text-muted-foreground">Period trajectory from persisted invoices & costs</p>
+            <p className="text-xs text-muted-foreground">
+              Period trajectory from persisted invoices & costs
+            </p>
           </div>
           <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartSeries}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ backgroundColor: "var(--color-card)", borderColor: "var(--color-border)", borderRadius: 8, fontSize: 12 }} />
-                <Area type="monotone" dataKey="sales" name="Revenue" stroke="#2563EB" fill="#2563EB" fillOpacity={0.12} strokeWidth={2} />
-                <Area type="monotone" dataKey="profit" name="Net Margin" stroke="#16A34A" fill="#16A34A" fillOpacity={0.12} strokeWidth={2} />
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="var(--color-border)"
+                  vertical={false}
+                />
+                <XAxis
+                  dataKey="month"
+                  tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "var(--color-card)",
+                    borderColor: "var(--color-border)",
+                    borderRadius: 8,
+                    fontSize: 12,
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="sales"
+                  name="Revenue"
+                  stroke="#2563EB"
+                  fill="#2563EB"
+                  fillOpacity={0.12}
+                  strokeWidth={2}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="profit"
+                  name="Net Margin"
+                  stroke="#16A34A"
+                  fill="#16A34A"
+                  fillOpacity={0.12}
+                  strokeWidth={2}
+                />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -516,19 +636,36 @@ function DashboardContent({
             <div className="grid sm:grid-cols-2 items-center gap-4 h-60">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={expenseBreakdown} dataKey="value" nameKey="name" innerRadius={48} outerRadius={78} paddingAngle={2}>
+                  <Pie
+                    data={expenseBreakdown}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={48}
+                    outerRadius={78}
+                    paddingAngle={2}
+                  >
                     {expenseBreakdown.map((_, idx) => (
                       <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
                     ))}
                   </Pie>
-                  <Tooltip contentStyle={{ backgroundColor: "var(--color-card)", borderColor: "var(--color-border)", borderRadius: 8, fontSize: 12 }} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "var(--color-card)",
+                      borderColor: "var(--color-border)",
+                      borderRadius: 8,
+                      fontSize: 12,
+                    }}
+                  />
                 </PieChart>
               </ResponsiveContainer>
               <div className="space-y-2 text-xs">
                 {expenseBreakdown.map((item, idx) => (
                   <div key={item.name} className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2 truncate">
-                      <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }} />
+                      <span
+                        className="h-2.5 w-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
+                      />
                       <span className="truncate">{item.name}</span>
                     </span>
                     <span className="font-mono font-medium">{item.value.toLocaleString()}</span>
@@ -551,7 +688,9 @@ function DashboardContent({
             </Link>
           </div>
           {recentTransactions.length === 0 ? (
-            <p className="py-8 text-center text-xs text-muted-foreground">No recent transactions.</p>
+            <p className="py-8 text-center text-xs text-muted-foreground">
+              No recent transactions.
+            </p>
           ) : (
             <div className="divide-y divide-border">
               {recentTransactions.map((tx) => (
@@ -563,7 +702,9 @@ function DashboardContent({
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className={`font-mono font-semibold ${tx.amountMinor >= 0 ? "text-success" : "text-destructive"}`}>
+                    <div
+                      className={`font-mono font-semibold ${tx.amountMinor >= 0 ? "text-success" : "text-destructive"}`}
+                    >
                       {formatNepaliNumber(tx.amountMinor, currency)}
                     </div>
                   </div>
@@ -582,7 +723,9 @@ function DashboardContent({
             </Link>
           </div>
           {outstandingParties.length === 0 ? (
-            <p className="py-8 text-center text-xs text-muted-foreground">All party accounts are settled.</p>
+            <p className="py-8 text-center text-xs text-muted-foreground">
+              All party accounts are settled.
+            </p>
           ) : (
             <div className="divide-y divide-border">
               {outstandingParties.map((p) => (
@@ -592,7 +735,9 @@ function DashboardContent({
                     <div className="text-muted-foreground capitalize">{p.type}</div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className={`font-mono font-semibold ${p.current_balance_minor > 0 ? "text-success" : "text-destructive"}`}>
+                    <div
+                      className={`font-mono font-semibold ${p.current_balance_minor > 0 ? "text-success" : "text-destructive"}`}
+                    >
                       {formatNepaliNumber(Math.abs(p.current_balance_minor), currency)}
                     </div>
                     <div className="text-[10px] text-muted-foreground">
@@ -611,12 +756,17 @@ function DashboardContent({
             <h2 className="section-title flex items-center gap-1.5">
               <Landmark className="h-4 w-4 text-muted-foreground" /> Account Balances
             </h2>
-            <Link to="/business-accounts" className="text-xs font-medium text-primary hover:underline">
+            <Link
+              to="/business-accounts"
+              className="text-xs font-medium text-primary hover:underline"
+            >
               Manage →
             </Link>
           </div>
           {(accountsQuery.data?.accounts ?? []).length === 0 ? (
-            <p className="py-8 text-center text-xs text-muted-foreground">No accounts configured.</p>
+            <p className="py-8 text-center text-xs text-muted-foreground">
+              No accounts configured.
+            </p>
           ) : (
             <div className="divide-y divide-border">
               {(accountsQuery.data?.accounts ?? []).map((a) => (
@@ -645,14 +795,18 @@ function DashboardContent({
             </Link>
           </div>
           {dash.lowStockProducts.length === 0 ? (
-            <p className="py-8 text-center text-xs text-muted-foreground">All stocked SKUs are healthy.</p>
+            <p className="py-8 text-center text-xs text-muted-foreground">
+              All stocked SKUs are healthy.
+            </p>
           ) : (
             <div className="divide-y divide-border">
               {dash.lowStockProducts.map((p) => (
                 <div key={p.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
                   <div className="min-w-0">
                     <div className="font-medium truncate">{p.name}</div>
-                    <div className="text-muted-foreground">Min threshold: {p.min_stock_threshold}</div>
+                    <div className="text-muted-foreground">
+                      Min threshold: {p.min_stock_threshold}
+                    </div>
                   </div>
                   <StatusBadge
                     status={Number(p.current_stock) <= 0 ? "out_of_stock" : "low_stock"}
@@ -679,7 +833,10 @@ function DashboardContent({
           ) : (
             <div className="divide-y divide-border">
               {topSellingProducts.map((item) => (
-                <div key={item.name} className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                <div
+                  key={item.name}
+                  className="flex items-center justify-between gap-2 py-2.5 text-xs"
+                >
                   <div className="min-w-0">
                     <div className="font-medium truncate">{item.name}</div>
                     <div className="text-muted-foreground">{item.qty} units sold</div>
@@ -711,17 +868,24 @@ function DashboardContent({
             <p className="py-8 text-center text-xs text-muted-foreground">No logged events yet.</p>
           ) : (
             <div className="divide-y divide-border">
-              {(staffQuery.data?.logs ?? []).slice(0, 5).map((l: { id: string; action: string; entity_type: string; created_at: string }) => (
-                <div key={l.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
-                  <div className="min-w-0">
-                    <div className="font-mono font-medium truncate">{l.action}</div>
-                    <div className="text-muted-foreground">{l.entity_type}</div>
-                  </div>
-                  <div className="text-muted-foreground shrink-0">
-                    {new Date(l.created_at).toLocaleDateString()}
-                  </div>
-                </div>
-              ))}
+              {(staffQuery.data?.logs ?? [])
+                .slice(0, 5)
+                .map(
+                  (l: { id: string; action: string; entity_type: string; created_at: string }) => (
+                    <div
+                      key={l.id}
+                      className="flex items-center justify-between gap-2 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono font-medium truncate">{l.action}</div>
+                        <div className="text-muted-foreground">{l.entity_type}</div>
+                      </div>
+                      <div className="text-muted-foreground shrink-0">
+                        {new Date(l.created_at).toLocaleDateString()}
+                      </div>
+                    </div>
+                  ),
+                )}
             </div>
           )}
         </div>

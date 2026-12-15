@@ -4,10 +4,7 @@ import { renderErrorPage } from "./lib/error-page";
 
 const attachOptionalSupabaseAuth = createMiddleware({ type: "function" }).client(
   async ({ next }) => {
-    if (
-      import.meta.env.VITE_SUPABASE_URL &&
-      import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
-    ) {
+    if (import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY) {
       const { supabase } = await import("@/integrations/supabase/client");
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;

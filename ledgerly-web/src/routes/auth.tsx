@@ -243,14 +243,20 @@ function AuthPage() {
 
             {!supabaseConfigured && !neonConfigured && (
               <div className="mt-4 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
-                <strong>Auth not configured:</strong> Set <code>VITE_NEON_AUTH_URL</code> (or Supabase keys) in{" "}
-                <code>ledgerly-web/.env.local</code> and restart the server.
+                <strong>Auth not configured:</strong> Set <code>VITE_NEON_AUTH_URL</code> (or
+                Supabase keys) in <code>ledgerly-web/.env.local</code> and restart the server.
               </div>
             )}
 
             {(mode === "signin" || mode === "signup") && (
               <>
-                <Button type="button" variant="outline" onClick={onGoogle} disabled={loading} className="mt-5 w-full">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={onGoogle}
+                  disabled={loading}
+                  className="mt-5 w-full"
+                >
                   <GoogleIcon /> Continue with Google
                 </Button>
 
@@ -262,7 +268,9 @@ function AuthPage() {
                       setOtpSent(false);
                     }}
                     className={`flex-1 rounded-md py-1.5 transition ${
-                      channel === "email" ? "bg-card shadow-2xs text-foreground" : "text-muted-foreground"
+                      channel === "email"
+                        ? "bg-card shadow-2xs text-foreground"
+                        : "text-muted-foreground"
                     }`}
                   >
                     Email
@@ -271,7 +279,9 @@ function AuthPage() {
                     type="button"
                     onClick={() => setChannel("phone")}
                     className={`flex-1 rounded-md py-1.5 transition ${
-                      channel === "phone" ? "bg-card shadow-2xs text-foreground" : "text-muted-foreground"
+                      channel === "phone"
+                        ? "bg-card shadow-2xs text-foreground"
+                        : "text-muted-foreground"
                     }`}
                   >
                     Phone OTP (+977)
@@ -284,7 +294,12 @@ function AuthPage() {
               {mode === "signup" && channel === "email" && (
                 <div className="space-y-1.5">
                   <Label htmlFor="name">Full Name</Label>
-                  <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Aarav Shrestha" />
+                  <Input
+                    id="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Aarav Shrestha"
+                  />
                 </div>
               )}
 
@@ -296,13 +311,26 @@ function AuthPage() {
                       <span className="inline-flex items-center rounded-md border border-border bg-muted px-3 text-xs font-mono">
                         +977
                       </span>
-                      <Input id="phone" type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98XXXXXXXX" />
+                      <Input
+                        id="phone"
+                        type="tel"
+                        required
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="98XXXXXXXX"
+                      />
                     </div>
                   </div>
                   {otpSent && (
                     <div className="space-y-1.5">
                       <Label htmlFor="otp">Verification Code</Label>
-                      <Input id="otp" required value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="6-digit OTP" />
+                      <Input
+                        id="otp"
+                        required
+                        value={otp}
+                        onChange={(e) => setOtp(e.target.value)}
+                        placeholder="6-digit OTP"
+                      />
                     </div>
                   )}
                 </>
@@ -311,7 +339,14 @@ function AuthPage() {
                   {mode !== "reset" && (
                     <div className="space-y-1.5">
                       <Label htmlFor="email">Email</Label>
-                      <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="owner@business.com" />
+                      <Input
+                        id="email"
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="owner@business.com"
+                      />
                     </div>
                   )}
                   {mode !== "forgot" && (
@@ -319,12 +354,24 @@ function AuthPage() {
                       <div className="flex items-center justify-between">
                         <Label htmlFor="password">Password</Label>
                         {mode === "signin" && (
-                          <button type="button" onClick={() => setMode("forgot")} className="text-xs text-primary hover:underline">
+                          <button
+                            type="button"
+                            onClick={() => setMode("forgot")}
+                            className="text-xs text-primary hover:underline"
+                          >
                             Forgot password?
                           </button>
                         )}
                       </div>
-                      <Input id="password" type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Minimum 8 characters" />
+                      <Input
+                        id="password"
+                        type="password"
+                        required
+                        minLength={8}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Minimum 8 characters"
+                      />
                     </div>
                   )}
                 </>
@@ -348,7 +395,11 @@ function AuthPage() {
 
             <div className="mt-5 text-center text-xs text-muted-foreground">
               {mode === "forgot" || mode === "reset" ? (
-                <button type="button" onClick={() => setMode("signin")} className="font-medium text-primary hover:underline">
+                <button
+                  type="button"
+                  onClick={() => setMode("signin")}
+                  className="font-medium text-primary hover:underline"
+                >
                   Back to sign in
                 </button>
               ) : (
@@ -367,9 +418,7 @@ function AuthPage() {
           </div>
         </div>
 
-        <div className="text-xs text-muted-foreground">
-          © {new Date().getFullYear()} KhataFlow
-        </div>
+        <div className="text-xs text-muted-foreground">© {new Date().getFullYear()} KhataFlow</div>
       </div>
 
       {/* Right Showcase */}
@@ -397,7 +446,9 @@ function AuthPage() {
           </ul>
         </div>
         <div className="text-xs text-muted-foreground">
-          {supabaseConfigured ? "TanStack Start · React 19 · Supabase" : "TanStack Start · React 19 · Neon Auth"}
+          {supabaseConfigured
+            ? "TanStack Start · React 19 · Supabase"
+            : "TanStack Start · React 19 · Neon Auth"}
         </div>
       </div>
     </div>
@@ -407,10 +458,22 @@ function AuthPage() {
 function GoogleIcon() {
   return (
     <svg className="mr-2 h-4 w-4" viewBox="0 0 48 48" aria-hidden>
-      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.5 5.4 2.5 13.3l7.9 6.1C12.4 13.1 17.7 9.5 24 9.5z" />
-      <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.4 5.8c4.3-4 6.8-9.8 6.8-17.5z" />
-      <path fill="#FBBC05" d="M10.4 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.1.8-4.6l-7.9-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.5 10.7l7.9-6.1z" />
-      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2 1.4-4.7 2.3-8.5 2.3-6.3 0-11.6-3.6-13.6-8.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
+      <path
+        fill="#EA4335"
+        d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.5 5.4 2.5 13.3l7.9 6.1C12.4 13.1 17.7 9.5 24 9.5z"
+      />
+      <path
+        fill="#4285F4"
+        d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.4 5.8c4.3-4 6.8-9.8 6.8-17.5z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M10.4 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.1.8-4.6l-7.9-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.5 10.7l7.9-6.1z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2 1.4-4.7 2.3-8.5 2.3-6.3 0-11.6-3.6-13.6-8.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"
+      />
     </svg>
   );
 }
