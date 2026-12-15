@@ -9,6 +9,8 @@ import {
 } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { neonAuthClient } from "@/integrations/neon/auth";
+import { getNeonSessionProfile } from "@/functions/neon";
 import {
   listBusinessNotifications,
   markBusinessNotificationRead,
@@ -67,14 +69,29 @@ import {
   UserCog,
   Users,
   Wallet,
+  Database,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async ({ location }) => {
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) {
+    const supabaseConfigured = Boolean(
+      import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+    );
+    if (supabaseConfigured) {
+      const { data, error } = await supabase.auth.getUser();
+      if (error || !data.user) {
+        throw redirect({
+          to: "/auth",
+          search: { redirect: location.href },
+        });
+      }
+      return;
+    }
+
+    const neonUser = await getNeonSessionProfile();
+    if (!neonUser) {
       throw redirect({
         to: "/auth",
         search: { redirect: location.href },
@@ -107,7 +124,10 @@ interface NavGroupDef {
 const BUSINESS_NAV_GROUPS: NavGroupDef[] = [
   {
     heading: "OVERVIEW",
-    items: [{ label: "Dashboard", to: "/business", icon: LayoutDashboard }],
+    items: [
+      { label: "Dashboard", to: "/business", icon: LayoutDashboard },
+      { label: "Neon Hub", to: "/neon-hub", icon: Database },
+    ],
   },
   {
     heading: "TRANSACTIONS",
@@ -141,6 +161,7 @@ const BUSINESS_NAV_GROUPS: NavGroupDef[] = [
 
 const ROUTE_LABELS: Record<string, string> = {
   "/business": "Dashboard",
+  "/neon-hub": "Neon Hub",
   "/sales": "Sales",
   "/purchases": "Purchases",
   "/expenses": "Expenses",
@@ -211,10 +232,14 @@ function AppLayout() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [profile?.workspaceType, router]);
 
+  const supabaseConfigured = Boolean(
+    import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+  );
+
   const notificationsQuery = useQuery({
     queryKey: ["business_notifications", activeBusinessId],
     queryFn: () => listBusinessNotifications({ data: { business_id: activeBusinessId! } }),
-    enabled: Boolean(activeBusinessId),
+    enabled: Boolean(activeBusinessId && supabaseConfigured),
   });
   const unreadAlerts = (notificationsQuery.data ?? []).filter((n: { is_read: boolean }) => !n.is_read);
 
@@ -230,7 +255,11 @@ function AppLayout() {
   const onSignOut = async () => {
     await queryClient.cancelQueries();
     queryClient.clear();
-    await supabase.auth.signOut();
+    if (supabaseConfigured) {
+      await supabase.auth.signOut();
+    } else {
+      await neonAuthClient.signOut();
+    }
     router.navigate({ to: "/auth", replace: true });
   };
 

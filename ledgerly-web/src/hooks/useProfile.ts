@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { getNeonSessionProfile } from "@/functions/neon";
 import { WorkspaceType } from "@/lib/modules";
 import { toast } from "sonner";
 
@@ -25,6 +26,43 @@ export function useProfile() {
   const profileQuery = useQuery({
     queryKey: ["user_profile_data"],
     queryFn: async (): Promise<UserProfileData> => {
+      const supabaseConfigured = Boolean(
+        import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+      );
+      if (!supabaseConfigured) {
+        const neonUser = await getNeonSessionProfile();
+        if (!neonUser) {
+          return {
+            id: "guest",
+            email: "user@khataflow.app",
+            displayName: "KhataFlow User",
+            avatarUrl: "",
+            baseCurrency: "NPR",
+            country: "Nepal",
+            language: "English",
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kathmandu",
+            workspaceType: "business",
+            onboardingCompleted: true,
+            disabledModules: [],
+            betaFeaturesEnabled: false,
+          };
+        }
+        return {
+          id: neonUser.id,
+          email: neonUser.email || "",
+          displayName: neonUser.name || neonUser.email?.split("@")[0] || "KhataFlow User",
+          avatarUrl: "",
+          baseCurrency: "NPR",
+          country: "Nepal",
+          language: "English",
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kathmandu",
+          workspaceType: "business",
+          onboardingCompleted: true,
+          disabledModules: [],
+          betaFeaturesEnabled: false,
+        };
+      }
+
       const { data: userData } = await supabase.auth.getUser();
 
       if (!userData?.user) {
@@ -88,6 +126,10 @@ export function useProfile() {
 
   const updateProfileMutation = useMutation({
     mutationFn: async (updates: Partial<UserProfileData>) => {
+      const supabaseConfigured = Boolean(
+        import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+      );
+      if (!supabaseConfigured) return updates;
       const { data: userData } = await supabase.auth.getUser();
       if (!userData?.user) return updates;
 

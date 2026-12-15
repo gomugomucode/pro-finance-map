@@ -26,6 +26,7 @@ import { Route as AuthenticatedRecurringRouteImport } from './routes/_authentica
 import { Route as AuthenticatedPurchasesRouteImport } from './routes/_authenticated/purchases'
 import { Route as AuthenticatedPartiesRouteImport } from './routes/_authenticated/parties'
 import { Route as AuthenticatedNotificationsRouteImport } from './routes/_authenticated/notifications'
+import { Route as AuthenticatedNeonHubRouteImport } from './routes/_authenticated/neon-hub'
 import { Route as AuthenticatedMerchantsRouteImport } from './routes/_authenticated/merchants'
 import { Route as AuthenticatedLoansRouteImport } from './routes/_authenticated/loans'
 import { Route as AuthenticatedInventoryRouteImport } from './routes/_authenticated/inventory'
@@ -44,6 +45,10 @@ import { Route as AuthenticatedBusinessRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedBudgetsRouteImport } from './routes/_authenticated/budgets'
 import { Route as AuthenticatedAnalyticsRouteImport } from './routes/_authenticated/analytics'
 import { Route as AuthenticatedAccountsRouteImport } from './routes/_authenticated/accounts'
+import { Route as ApiNeonUploadRouteImport } from './routes/api/neon/upload'
+import { Route as ApiNeonStatusRouteImport } from './routes/api/neon/status'
+import { Route as ApiNeonRealtimeSealRouteImport } from './routes/api/neon/realtime-seal'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
@@ -132,6 +137,11 @@ const AuthenticatedNotificationsRoute =
     path: '/notifications',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedNeonHubRoute = AuthenticatedNeonHubRouteImport.update({
+  id: '/neon-hub',
+  path: '/neon-hub',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedMerchantsRoute = AuthenticatedMerchantsRouteImport.update({
   id: '/merchants',
   path: '/merchants',
@@ -225,6 +235,26 @@ const AuthenticatedAccountsRoute = AuthenticatedAccountsRouteImport.update({
   path: '/accounts',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiNeonUploadRoute = ApiNeonUploadRouteImport.update({
+  id: '/api/neon/upload',
+  path: '/api/neon/upload',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiNeonStatusRoute = ApiNeonStatusRouteImport.update({
+  id: '/api/neon/status',
+  path: '/api/neon/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiNeonRealtimeSealRoute = ApiNeonRealtimeSealRouteImport.update({
+  id: '/api/neon/realtime-seal',
+  path: '/api/neon/realtime-seal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -247,6 +277,7 @@ export interface FileRoutesByFullPath {
   '/inventory': typeof AuthenticatedInventoryRoute
   '/loans': typeof AuthenticatedLoansRoute
   '/merchants': typeof AuthenticatedMerchantsRoute
+  '/neon-hub': typeof AuthenticatedNeonHubRoute
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/parties': typeof AuthenticatedPartiesRoute
   '/purchases': typeof AuthenticatedPurchasesRoute
@@ -261,6 +292,10 @@ export interface FileRoutesByFullPath {
   '/transactions': typeof AuthenticatedTransactionsRoute
   '/vault': typeof AuthenticatedVaultRoute
   '/wealth': typeof AuthenticatedWealthRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/neon/realtime-seal': typeof ApiNeonRealtimeSealRoute
+  '/api/neon/status': typeof ApiNeonStatusRoute
+  '/api/neon/upload': typeof ApiNeonUploadRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -283,6 +318,7 @@ export interface FileRoutesByTo {
   '/inventory': typeof AuthenticatedInventoryRoute
   '/loans': typeof AuthenticatedLoansRoute
   '/merchants': typeof AuthenticatedMerchantsRoute
+  '/neon-hub': typeof AuthenticatedNeonHubRoute
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/parties': typeof AuthenticatedPartiesRoute
   '/purchases': typeof AuthenticatedPurchasesRoute
@@ -297,6 +333,10 @@ export interface FileRoutesByTo {
   '/transactions': typeof AuthenticatedTransactionsRoute
   '/vault': typeof AuthenticatedVaultRoute
   '/wealth': typeof AuthenticatedWealthRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/neon/realtime-seal': typeof ApiNeonRealtimeSealRoute
+  '/api/neon/status': typeof ApiNeonStatusRoute
+  '/api/neon/upload': typeof ApiNeonUploadRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -321,6 +361,7 @@ export interface FileRoutesById {
   '/_authenticated/inventory': typeof AuthenticatedInventoryRoute
   '/_authenticated/loans': typeof AuthenticatedLoansRoute
   '/_authenticated/merchants': typeof AuthenticatedMerchantsRoute
+  '/_authenticated/neon-hub': typeof AuthenticatedNeonHubRoute
   '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
   '/_authenticated/parties': typeof AuthenticatedPartiesRoute
   '/_authenticated/purchases': typeof AuthenticatedPurchasesRoute
@@ -335,6 +376,10 @@ export interface FileRoutesById {
   '/_authenticated/transactions': typeof AuthenticatedTransactionsRoute
   '/_authenticated/vault': typeof AuthenticatedVaultRoute
   '/_authenticated/wealth': typeof AuthenticatedWealthRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/neon/realtime-seal': typeof ApiNeonRealtimeSealRoute
+  '/api/neon/status': typeof ApiNeonStatusRoute
+  '/api/neon/upload': typeof ApiNeonUploadRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -359,6 +404,7 @@ export interface FileRouteTypes {
     | '/inventory'
     | '/loans'
     | '/merchants'
+    | '/neon-hub'
     | '/notifications'
     | '/parties'
     | '/purchases'
@@ -373,6 +419,10 @@ export interface FileRouteTypes {
     | '/transactions'
     | '/vault'
     | '/wealth'
+    | '/api/auth/$'
+    | '/api/neon/realtime-seal'
+    | '/api/neon/status'
+    | '/api/neon/upload'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -395,6 +445,7 @@ export interface FileRouteTypes {
     | '/inventory'
     | '/loans'
     | '/merchants'
+    | '/neon-hub'
     | '/notifications'
     | '/parties'
     | '/purchases'
@@ -409,6 +460,10 @@ export interface FileRouteTypes {
     | '/transactions'
     | '/vault'
     | '/wealth'
+    | '/api/auth/$'
+    | '/api/neon/realtime-seal'
+    | '/api/neon/status'
+    | '/api/neon/upload'
   id:
     | '__root__'
     | '/'
@@ -432,6 +487,7 @@ export interface FileRouteTypes {
     | '/_authenticated/inventory'
     | '/_authenticated/loans'
     | '/_authenticated/merchants'
+    | '/_authenticated/neon-hub'
     | '/_authenticated/notifications'
     | '/_authenticated/parties'
     | '/_authenticated/purchases'
@@ -446,12 +502,20 @@ export interface FileRouteTypes {
     | '/_authenticated/transactions'
     | '/_authenticated/vault'
     | '/_authenticated/wealth'
+    | '/api/auth/$'
+    | '/api/neon/realtime-seal'
+    | '/api/neon/status'
+    | '/api/neon/upload'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiNeonRealtimeSealRoute: typeof ApiNeonRealtimeSealRoute
+  ApiNeonStatusRoute: typeof ApiNeonStatusRoute
+  ApiNeonUploadRoute: typeof ApiNeonUploadRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -573,6 +637,13 @@ declare module '@tanstack/react-router' {
       path: '/notifications'
       fullPath: '/notifications'
       preLoaderRoute: typeof AuthenticatedNotificationsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/neon-hub': {
+      id: '/_authenticated/neon-hub'
+      path: '/neon-hub'
+      fullPath: '/neon-hub'
+      preLoaderRoute: typeof AuthenticatedNeonHubRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/merchants': {
@@ -701,6 +772,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAccountsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/neon/upload': {
+      id: '/api/neon/upload'
+      path: '/api/neon/upload'
+      fullPath: '/api/neon/upload'
+      preLoaderRoute: typeof ApiNeonUploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/neon/status': {
+      id: '/api/neon/status'
+      path: '/api/neon/status'
+      fullPath: '/api/neon/status'
+      preLoaderRoute: typeof ApiNeonStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/neon/realtime-seal': {
+      id: '/api/neon/realtime-seal'
+      path: '/api/neon/realtime-seal'
+      fullPath: '/api/neon/realtime-seal'
+      preLoaderRoute: typeof ApiNeonRealtimeSealRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -723,6 +822,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedInventoryRoute: typeof AuthenticatedInventoryRoute
   AuthenticatedLoansRoute: typeof AuthenticatedLoansRoute
   AuthenticatedMerchantsRoute: typeof AuthenticatedMerchantsRoute
+  AuthenticatedNeonHubRoute: typeof AuthenticatedNeonHubRoute
   AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
   AuthenticatedPartiesRoute: typeof AuthenticatedPartiesRoute
   AuthenticatedPurchasesRoute: typeof AuthenticatedPurchasesRoute
@@ -758,6 +858,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedInventoryRoute: AuthenticatedInventoryRoute,
   AuthenticatedLoansRoute: AuthenticatedLoansRoute,
   AuthenticatedMerchantsRoute: AuthenticatedMerchantsRoute,
+  AuthenticatedNeonHubRoute: AuthenticatedNeonHubRoute,
   AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
   AuthenticatedPartiesRoute: AuthenticatedPartiesRoute,
   AuthenticatedPurchasesRoute: AuthenticatedPurchasesRoute,
@@ -781,6 +882,10 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiNeonRealtimeSealRoute: ApiNeonRealtimeSealRoute,
+  ApiNeonStatusRoute: ApiNeonStatusRoute,
+  ApiNeonUploadRoute: ApiNeonUploadRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

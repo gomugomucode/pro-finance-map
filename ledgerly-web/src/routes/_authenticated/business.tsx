@@ -11,6 +11,7 @@ import {
 } from "@/lib/finance.functions";
 import { formatNepaliNumber } from "@/lib/business-accounting";
 import { useBusiness } from "@/hooks/useBusiness";
+import { NeonWorkspacePanel } from "@/components/NeonWorkspacePanel";
 import { KpiCard, PageHeader, EmptyState, StatusBadge } from "@/components/ds";
 import { BusinessOnboardingModal } from "@/components/BusinessOnboardingModal";
 import { Button } from "@/components/ui/button";
@@ -86,6 +87,16 @@ function formatPctComparison(current: number, previous: number): { text: string;
 const PIE_COLORS = ["#2563EB", "#16A34A", "#D97706", "#64748B", "#DC2626"];
 
 function BusinessDashboardRoute() {
+  const supabaseConfigured = Boolean(
+    import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+  );
+  if (!supabaseConfigured) {
+    return <NeonWorkspacePanel />;
+  }
+  return <SupabaseBusinessDashboardRoute />;
+}
+
+function SupabaseBusinessDashboardRoute() {
   const { activeBusinessId, business, currency, can, isLoading, switchBusiness } = useBusiness();
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [preset, setPreset] = useState<DatePreset>("6m");

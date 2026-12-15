@@ -3,6 +3,13 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { createBusinessDocument, deleteBusinessDocument, listBusinessDocuments } from "@/lib/finance.functions";
+import {
+  deleteNeonDocument,
+  getNeonDocumentSignedUrl,
+  listNeonDocuments,
+  type NeonDocumentRecord,
+} from "@/functions/neon";
+import { PageHeader } from "@/components/ds";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
 import { ConfirmDialog, EmptyState, StatusBadge } from "@/components/ds";
 import { Button } from "@/components/ui/button";
@@ -17,6 +24,12 @@ export const Route = createFileRoute("/_authenticated/documents")({
 });
 
 function DocumentsRoute() {
+  const supabaseConfigured = Boolean(
+    import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+  );
+  if (!supabaseConfigured) {
+    return <NeonDocumentsPage />;
+  }
   return (
     <BusinessPageShell
       title="Documents & Receipts"
@@ -25,6 +38,177 @@ function DocumentsRoute() {
     >
       {({ businessId }) => <DocumentsContent businessId={businessId} />}
     </BusinessPageShell>
+  );
+}
+
+function NeonDocumentsPage() {
+  const queryClient = useQueryClient();
+  const [docType, setDocType] = useState<"sale" | "purchase" | "expense" | "payment" | "receipt">("receipt");
+  const [search, setSearch] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [confirmDoc, setConfirmDoc] = useState<NeonDocumentRecord | null>(null);
+
+  const { data: docs = [] } = useQuery({
+    queryKey: ["neon_documents"],
+    queryFn: () => listNeonDocuments(),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (documentId: string) => deleteNeonDocument({ data: { document_id: documentId } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["neon_documents"] });
+      toast.success("Document deleted from Neon Object Storage.");
+      setConfirmDoc(null);
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Delete failed"),
+  });
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) {
+      toast.error("File exceeds 15 MB limit.");
+      return;
+    }
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("docType", docType);
+      const res = await fetch("/api/neon/upload", { method: "POST", body: formData });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error || `Upload failed (${res.status})`);
+      queryClient.invalidateQueries({ queryKey: ["neon_documents"] });
+      toast.success("Uploaded to Neon Object Storage (uploads)");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
+  };
+
+  const openPreview = async (docId: string) => {
+    try {
+      const { signedUrl } = await getNeonDocumentSignedUrl({ data: { document_id: docId } });
+      window.open(signedUrl, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not generate presigned URL");
+    }
+  };
+
+  const filtered = docs.filter(
+    (d) => !search || d.file_name.toLowerCase().includes(search.toLowerCase()),
+  );
+
+  return (
+    <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+      <PageHeader
+        title="Documents & Receipts (Neon Object Storage)"
+        subtitle="Stored privately in the branch-scoped uploads S3 bucket with presigned downloads."
+      />
+      <div className="card-elevated p-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1.5 w-full sm:w-64">
+          <Label>Document Category</Label>
+          <Select value={docType} onValueChange={(v) => setDocType(v as typeof docType)}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="receipt">Expense Receipt</SelectItem>
+              <SelectItem value="sale">Sales Invoice</SelectItem>
+              <SelectItem value="purchase">Supplier Bill</SelectItem>
+              <SelectItem value="payment">Payment Slip</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <label className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground cursor-pointer hover:bg-primary/90">
+          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+          <span>{uploading ? "Uploading..." : "Upload File (max 15 MB)"}</span>
+          <input
+            type="file"
+            className="hidden"
+            onChange={handleUpload}
+            disabled={uploading}
+            accept="image/*,application/pdf,.csv,.txt"
+          />
+        </label>
+      </div>
+
+      <div className="relative max-w-sm">
+        <Search className="h-4 w-4 absolute left-3 top-2.5 text-muted-foreground" />
+        <Input
+          className="pl-9"
+          placeholder="Search files..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+
+      {filtered.length === 0 ? (
+        <EmptyState
+          icon={<FolderOpen className="h-5 w-5" />}
+          title="No documents stored"
+          description="Upload receipts or supplier bills to persist them in Neon Object Storage and Lakebase Postgres."
+        />
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((d) => (
+            <div key={d.id} className="card-elevated p-4 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="rounded-lg bg-muted p-2 shrink-0">
+                  {d.content_type.startsWith("image/") ? (
+                    <FileImage className="h-5 w-5 text-primary" />
+                  ) : (
+                    <FileText className="h-5 w-5 text-muted-foreground" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium truncate">{d.file_name}</p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <StatusBadge status="draft" label={d.doc_type} />
+                    <span className="text-[11px] text-muted-foreground">
+                      {Math.max(1, Math.round(d.size_bytes / 1024))} KB
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-8 w-8"
+                  onClick={() => openPreview(d.id)}
+                  title="Preview presigned URL"
+                >
+                  <Eye className="h-4 w-4" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-8 w-8 text-destructive"
+                  onClick={() => setConfirmDoc(d)}
+                  title="Delete"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDoc)}
+        onOpenChange={(open) => !open && setConfirmDoc(null)}
+        title="Delete Document"
+        description={`Permanently delete "${confirmDoc?.file_name}" from Neon Object Storage?`}
+        confirmLabel="Delete"
+        onConfirm={() => {
+          if (confirmDoc) deleteMutation.mutate(confirmDoc.id);
+        }}
+      />
+    </div>
   );
 }
 
