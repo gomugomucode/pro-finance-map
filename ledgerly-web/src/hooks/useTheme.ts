@@ -12,7 +12,7 @@ export function useTheme() {
         return saved;
       }
     }
-    return "dark"; // Default to dark fintech theme
+    return "light"; // Crisp neutral light mode default (with full dark mode toggle)
   });
 
   useEffect(() => {

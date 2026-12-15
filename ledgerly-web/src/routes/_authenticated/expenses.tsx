@@ -1,22 +1,26 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import {
+  createBusinessDocument,
   createBusinessExpense,
+  createExpenseCategory,
   listBusinessAccounts,
+  listBusinessDocuments,
   listBusinessExpenses,
 } from "@/lib/finance.functions";
 import { formatNepaliNumber } from "@/lib/business-accounting";
 import { toMinor } from "@/lib/money";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
+import { DataColumn, DataTable, KpiCard, StatusBadge } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Loader2, Plus } from "lucide-react";
+import { Eye, Loader2, Plus, Wallet } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/expenses")({
   component: ExpensesRoute,
@@ -28,7 +32,7 @@ function ExpensesRoute() {
   return (
     <BusinessPageShell
       title="Business Expenses"
-      subtitle="Track rent, payroll, utilities, and operational expenses with category & date filters."
+      subtitle="Track operating expenses by category, filter by date, and attach receipt documents."
       requiredPermission="expenses:read"
       actions={
         <Button size="sm" onClick={() => setOpen(true)}>
@@ -63,6 +67,7 @@ function ExpensesContent({
   setOpen: (v: boolean) => void;
 }) {
   const queryClient = useQueryClient();
+  const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("all");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -74,6 +79,8 @@ function ExpensesContent({
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [vendorName, setVendorName] = useState("");
   const [notes, setNotes] = useState("");
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [newCatName, setNewCatName] = useState("");
 
   const expQuery = useQuery({
     queryKey: ["business_expenses", businessId],
@@ -83,24 +90,33 @@ function ExpensesContent({
     queryKey: ["business_accounts", businessId],
     queryFn: () => listBusinessAccounts({ data: { business_id: businessId } }),
   });
+  const docsQuery = useQuery({
+    queryKey: ["business_documents", businessId],
+    queryFn: () => listBusinessDocuments({ data: { business_id: businessId } }),
+  });
 
   const expenses = expQuery.data?.expenses ?? [];
   const categories = expQuery.data?.categories ?? [];
   const accounts = accQuery.data?.accounts ?? [];
+  const expenseDocs = (docsQuery.data ?? []).filter((d: any) => d.entity_type === "expense" && d.entity_id);
 
   const filtered = expenses.filter((e) => {
     const matchCat = catFilter === "all" || e.category_id === catFilter;
     const d = e.occurred_at.slice(0, 10);
     const matchFrom = !fromDate || d >= fromDate;
     const matchTo = !toDate || d <= toDate;
-    return matchCat && matchFrom && matchTo;
+    const matchSearch =
+      !search ||
+      e.title.toLowerCase().includes(search.toLowerCase()) ||
+      (e.vendor_name ?? "").toLowerCase().includes(search.toLowerCase());
+    return matchCat && matchFrom && matchTo && matchSearch;
   });
 
   const totalMinor = filtered.reduce((s, e) => s + e.amount_minor, 0);
 
   const createMutation = useMutation({
-    mutationFn: () =>
-      createBusinessExpense({
+    mutationFn: async () => {
+      const expense = await createBusinessExpense({
         data: {
           business_id: businessId,
           category_id: categoryId === "none" ? null : categoryId,
@@ -111,142 +127,202 @@ function ExpensesContent({
           vendor_name: vendorName || null,
           notes: notes || null,
         },
-      }),
+      });
+      if (receiptFile) {
+        const path = `business/${businessId}/${Date.now()}_${receiptFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        const { error: upErr } = await supabase.storage.from("receipts").upload(path, receiptFile);
+        if (!upErr) {
+          await createBusinessDocument({
+            data: {
+              business_id: businessId,
+              entity_type: "expense",
+              entity_id: expense.id,
+              file_name: receiptFile.name,
+              storage_path: path,
+              mime_type: receiptFile.type || "application/octet-stream",
+              size_bytes: receiptFile.size,
+            },
+          });
+        }
+      }
+      return expense;
+    },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["business_expenses", businessId] });
-      await queryClient.invalidateQueries({ queryKey: ["business_dashboard", businessId] });
-      await queryClient.invalidateQueries({ queryKey: ["business_accounts", businessId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["business_expenses", businessId] }),
+        queryClient.invalidateQueries({ queryKey: ["business_dashboard", businessId] }),
+        queryClient.invalidateQueries({ queryKey: ["business_accounts", businessId] }),
+        queryClient.invalidateQueries({ queryKey: ["business_documents", businessId] }),
+      ]);
       toast.success("Expense recorded.");
       setOpen(false);
       setTitle("");
       setAmount("0");
       setVendorName("");
       setNotes("");
+      setReceiptFile(null);
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to save expense"),
   });
 
+  const catMutation = useMutation({
+    mutationFn: () => createExpenseCategory({ data: { business_id: businessId, name: newCatName } }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["business_expenses", businessId] });
+      toast.success("Expense category added.");
+      setNewCatName("");
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Failed"),
+  });
+
+  const previewReceipt = async (expenseId: string) => {
+    const doc = expenseDocs.find((d: any) => d.entity_id === expenseId);
+    if (!doc) return;
+    const { data, error } = await supabase.storage.from("receipts").createSignedUrl(doc.storage_path, 120);
+    if (error || !data?.signedUrl) {
+      toast.error(error?.message || "Unable to open receipt");
+      return;
+    }
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+  };
+
+  const columns: DataColumn<any>[] = [
+    {
+      key: "date",
+      header: "Date",
+      sortValue: (e) => e.occurred_at,
+      render: (e) => <span className="text-xs text-muted-foreground">{new Date(e.occurred_at).toLocaleDateString()}</span>,
+    },
+    {
+      key: "title",
+      header: "Expense",
+      sortValue: (e) => e.title,
+      render: (e) => (
+        <div>
+          <div className="font-medium">{e.title}</div>
+          {e.vendor_name && <div className="text-[11px] text-muted-foreground">{e.vendor_name}</div>}
+        </div>
+      ),
+    },
+    {
+      key: "category",
+      header: "Category",
+      sortValue: (e) => e.expense_categories?.name || "General",
+      render: (e) => <StatusBadge status="draft" label={e.expense_categories?.name || "General"} />,
+    },
+    {
+      key: "method",
+      header: "Method",
+      render: (e) => <span className="text-xs capitalize text-muted-foreground">{e.payment_method}</span>,
+    },
+    {
+      key: "amount",
+      header: "Amount",
+      align: "right",
+      sortValue: (e) => e.amount_minor,
+      render: (e) => <span className="font-mono font-semibold text-destructive">{formatNepaliNumber(e.amount_minor, currency)}</span>,
+    },
+    {
+      key: "receipt",
+      header: "Receipt",
+      align: "right",
+      render: (e) =>
+        expenseDocs.some((d: any) => d.entity_id === e.id) ? (
+          <Button size="icon" variant="ghost" className="h-7 w-7" title="Preview Receipt" onClick={() => previewReceipt(e.id)}>
+            <Eye className="h-3.5 w-3.5 text-primary" />
+          </Button>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        ),
+    },
+  ];
+
   return (
-    <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-4 items-end">
-        <div className="card-elevated p-4">
-          <div className="text-xs text-muted-foreground">Filtered Total Expenses</div>
-          <div className="mt-1 text-xl font-bold tabular text-destructive">
-            {formatNepaliNumber(totalMinor, currency)}
-          </div>
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs">Category</Label>
-          <Select value={catFilter} onValueChange={setCatFilter}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Categories</SelectItem>
-              {categories.map((c: any) => (
-                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs">From Date</Label>
-          <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs">To Date</Label>
-          <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
-        </div>
+    <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <KpiCard label="Filtered Expenses" value={formatNepaliNumber(totalMinor, currency)} trendTone="negative" icon={<Wallet className="h-4 w-4" />} />
+        <KpiCard label="Expense Entries" value={String(filtered.length)} />
+        <KpiCard label="Categories" value={String(categories.length)} />
       </div>
 
-      <div className="card-elevated overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              <th className="p-3.5">Date</th>
-              <th className="p-3.5">Title</th>
-              <th className="p-3.5">Category</th>
-              <th className="p-3.5">Vendor</th>
-              <th className="p-3.5">Method</th>
-              <th className="p-3.5 text-right">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="p-8 text-center text-xs text-muted-foreground">
-                  No expenses match your filter.
-                </td>
-              </tr>
-            ) : (
-              filtered.map((e) => (
-                <tr key={e.id} className="border-b border-border/60 hover:bg-muted/30">
-                  <td className="p-3.5 text-xs text-muted-foreground">
-                    {new Date(e.occurred_at).toLocaleDateString()}
-                  </td>
-                  <td className="p-3.5 font-semibold">{e.title}</td>
-                  <td className="p-3.5">
-                    <Badge variant="outline" className="text-[11px]">
-                      {e.expense_categories?.name || "General"}
-                    </Badge>
-                  </td>
-                  <td className="p-3.5 text-xs text-muted-foreground">{e.vendor_name || "—"}</td>
-                  <td className="p-3.5 text-xs capitalize">{e.payment_method}</td>
-                  <td className="p-3.5 text-right font-mono font-bold text-destructive">
-                    {formatNepaliNumber(e.amount_minor, currency)}
-                  </td>
-                </tr>
-              ))
+      <DataTable
+        data={filtered}
+        columns={columns}
+        getRowKey={(e) => e.id}
+        loading={expQuery.isLoading}
+        searchPlaceholder="Search title or vendor..."
+        searchValue={search}
+        onSearchChange={setSearch}
+        emptyIcon={<Wallet className="h-5 w-5" />}
+        emptyTitle="No expenses recorded"
+        emptyDescription="Log rent, utilities, salaries, or supplies with optional receipt attachments."
+        emptyAction={
+          canWrite ? (
+            <Button size="sm" onClick={() => setOpen(true)}>
+              <Plus className="mr-1.5 h-4 w-4" /> Add Expense
+            </Button>
+          ) : undefined
+        }
+        toolbar={
+          <>
+            <Select value={catFilter} onValueChange={setCatFilter}>
+              <SelectTrigger className="h-9 w-40 text-xs bg-card"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Categories</SelectItem>
+                {categories.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-9 w-36 text-xs bg-card" />
+            <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-9 w-36 text-xs bg-card" />
+            {canWrite && (
+              <div className="flex items-center gap-1.5">
+                <Input placeholder="New category..." value={newCatName} onChange={(e) => setNewCatName(e.target.value)} className="w-36 h-9 text-xs bg-card" />
+                <Button type="button" size="sm" variant="outline" className="h-9 text-xs" disabled={!newCatName.trim() || catMutation.isPending} onClick={() => catMutation.mutate()}>
+                  + Category
+                </Button>
+              </div>
             )}
-          </tbody>
-        </table>
-      </div>
+          </>
+        }
+      />
 
-      <Dialog open={open && canWrite} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Record Business Expense</DialogTitle>
-          </DialogHeader>
+      <Sheet open={open && canWrite} onOpenChange={setOpen}>
+        <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+          <SheetHeader className="border-b border-border pb-4">
+            <SheetTitle>Record Business Expense</SheetTitle>
+          </SheetHeader>
           <form
-            className="space-y-3 mt-2"
+            className="space-y-4 py-4"
             onSubmit={(e) => {
               e.preventDefault();
               createMutation.mutate();
             }}
           >
-            <div className="space-y-1">
-              <Label>Expense Title *</Label>
-              <Input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Shop Rent" />
-            </div>
+            <div className="space-y-1.5"><Label>Expense Title *</Label><Input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Shop Rent" /></div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Label>Category</Label>
                 <Select value={categoryId} onValueChange={setCategoryId}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">General</SelectItem>
-                    {categories.map((c: any) => (
-                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                    ))}
+                    {categories.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1">
-                <Label>Amount *</Label>
-                <Input type="number" step="0.01" min="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} />
-              </div>
+              <div className="space-y-1.5"><Label>Amount *</Label><Input type="number" step="0.01" min="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Label>Paid From</Label>
                 <Select value={accountId || accounts[0]?.id || ""} onValueChange={setAccountId}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {accounts.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
-                    ))}
+                    {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Label>Method</Label>
                 <Select value={paymentMethod} onValueChange={setPaymentMethod}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
@@ -258,21 +334,19 @@ function ExpensesContent({
                 </Select>
               </div>
             </div>
-            <div className="space-y-1">
-              <Label>Vendor / Payee</Label>
-              <Input value={vendorName} onChange={(e) => setVendorName(e.target.value)} placeholder="Optional" />
-            </div>
-            <div className="space-y-1">
-              <Label>Notes</Label>
-              <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <div className="space-y-1.5"><Label>Vendor / Payee</Label><Input value={vendorName} onChange={(e) => setVendorName(e.target.value)} placeholder="Optional" /></div>
+            <div className="space-y-1.5"><Label>Notes</Label><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+            <div className="space-y-1.5">
+              <Label>Receipt Attachment (Image / PDF)</Label>
+              <Input type="file" accept="image/*,application/pdf" onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)} />
             </div>
             <Button type="submit" disabled={createMutation.isPending} className="w-full">
               {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Save Expense
             </Button>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

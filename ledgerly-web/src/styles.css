@@ -3,8 +3,10 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* KhataFlow Business SaaS Design Tokens (Light & Dark Themes)
- * Crisp flat borders, emerald primary action, tabular financial numerals.
+/* KhataFlow Design System Tokens
+ * Neutral precision aesthetic inspired by modern accounting & financial SaaS.
+ * Light: #F8FAFC background, #FFFFFF surface, #0F172A text, #2563EB accent.
+ * Dark: Carefully calibrated slate-obsidian hierarchy (not inverted light colors).
  */
 
 @theme inline {
@@ -13,7 +15,6 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
   --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -66,133 +67,134 @@
 }
 
 :root {
-  --radius: 0.75rem;
+  color-scheme: light;
+  --radius: 0.625rem;
 
-  --background: #ffffff;
-  --foreground: #0a090b;
+  --background: #f8fafc;
+  --foreground: #0f172a;
 
-  --surface: #f9f9fb;
-  --surface-muted: #f5f5f7;
+  --surface: #ffffff;
+  --surface-muted: #f1f5f9;
   --elevated: #ffffff;
 
   --card: #ffffff;
-  --card-foreground: #0a090b;
+  --card-foreground: #0f172a;
 
   --popover: #ffffff;
-  --popover-foreground: #0a090b;
+  --popover-foreground: #0f172a;
 
-  --primary: #26a579;
-  --primary-action: #3ab98d;
+  --primary: #2563eb;
+  --primary-action: #2563eb;
   --primary-foreground: #ffffff;
 
-  --secondary: #0f172a;
-  --secondary-foreground: #ffffff;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
 
-  --muted: #f5f5f7;
-  --muted-foreground: #4b4b4b;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
 
-  --accent: #ecfdf5;
-  --accent-foreground: #065f46;
+  --accent: #eff6ff;
+  --accent-foreground: #1d4ed8;
 
-  --destructive: #ef4444;
+  --destructive: #dc2626;
   --destructive-foreground: #ffffff;
 
-  --success: #26a579;
+  --success: #16a34a;
   --success-foreground: #ffffff;
 
-  --warning: #f59e0b;
-  --warning-foreground: #1e293b;
+  --warning: #d97706;
+  --warning-foreground: #ffffff;
 
-  --info: #0ea5e9;
-  --info-foreground: #0f172a;
+  --info: #0284c7;
+  --info-foreground: #ffffff;
 
-  --income: #26a579;
-  --expense: #ef4444;
-  --transfer: #3b82f6;
+  --income: #16a34a;
+  --expense: #dc2626;
+  --transfer: #2563eb;
 
-  --border: #e6e6e6;
-  --input: #e6e6e6;
-  --ring: #3ab98d40;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #2563eb33;
 
-  --chart-1: #3ab98d;
-  --chart-2: #0f172a;
-  --chart-3: #3b82f6;
-  --chart-4: #10b981;
-  --chart-5: #ef4444;
+  --chart-1: #2563eb;
+  --chart-2: #16a34a;
+  --chart-3: #d97706;
+  --chart-4: #64748b;
+  --chart-5: #dc2626;
 
-  --sidebar: #f9fafb;
-  --sidebar-foreground: #0a090b;
-  --sidebar-primary: #26a579;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0f172a;
+  --sidebar-primary: #2563eb;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ecfdf5;
-  --sidebar-accent-foreground: #065f46;
-  --sidebar-border: #e6e6e6;
-  --sidebar-ring: #3ab98d40;
+  --sidebar-accent: #f1f5f9;
+  --sidebar-accent-foreground: #0f172a;
+  --sidebar-border: #e2e8f0;
+  --sidebar-ring: #2563eb33;
 }
 
 .dark {
   color-scheme: dark;
 
-  --background: #0b0e14;
-  --foreground: #eeeef0;
+  --background: #090d16;
+  --foreground: #f8fafc;
 
-  --surface: #12161f;
-  --surface-muted: #191f2b;
-  --elevated: #171c26;
+  --surface: #0f172a;
+  --surface-muted: #162033;
+  --elevated: #162033;
 
-  --card: #12161f;
-  --card-foreground: #eeeef0;
+  --card: #0f172a;
+  --card-foreground: #f8fafc;
 
-  --popover: #12161f;
-  --popover-foreground: #eeeef0;
+  --popover: #0f172a;
+  --popover-foreground: #f8fafc;
 
-  --primary: #29ad82;
-  --primary-action: #3ab98d;
+  --primary: #3b82f6;
+  --primary-action: #3b82f6;
   --primary-foreground: #ffffff;
 
-  --secondary: #1f2937;
+  --secondary: #1e293b;
   --secondary-foreground: #f8fafc;
 
-  --muted: #191f2b;
-  --muted-foreground: #9394a1;
+  --muted: #162033;
+  --muted-foreground: #94a3b8;
 
-  --accent: #132c24;
-  --accent-foreground: #6ee7b7;
+  --accent: #172554;
+  --accent-foreground: #93c5fd;
 
-  --destructive: #f43f5e;
+  --destructive: #ef4444;
   --destructive-foreground: #ffffff;
 
-  --success: #29ad82;
-  --success-foreground: #ffffff;
+  --success: #22c55e;
+  --success-foreground: #052e16;
 
   --warning: #f59e0b;
-  --warning-foreground: #0b0e14;
+  --warning-foreground: #090d16;
 
   --info: #38bdf8;
-  --info-foreground: #0b0e14;
+  --info-foreground: #090d16;
 
-  --income: #29ad82;
-  --expense: #f43f5e;
-  --transfer: #60a5fa;
+  --income: #22c55e;
+  --expense: #ef4444;
+  --transfer: #3b82f6;
 
-  --border: #232a36;
-  --input: #232a36;
-  --ring: #29ad8250;
+  --border: #1e293b;
+  --input: #1e293b;
+  --ring: #3b82f640;
 
-  --chart-1: #29ad82;
-  --chart-2: #38bdf8;
-  --chart-3: #a78bfa;
-  --chart-4: #10b981;
-  --chart-5: #f43f5e;
+  --chart-1: #3b82f6;
+  --chart-2: #22c55e;
+  --chart-3: #f59e0b;
+  --chart-4: #94a3b8;
+  --chart-5: #ef4444;
 
-  --sidebar: #0e1219;
-  --sidebar-foreground: #eeeef0;
-  --sidebar-primary: #29ad82;
+  --sidebar: #0c1220;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-primary: #3b82f6;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #132c24;
-  --sidebar-accent-foreground: #6ee7b7;
-  --sidebar-border: #232a36;
-  --sidebar-ring: #29ad8250;
+  --sidebar-accent: #172554;
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-border: #1e293b;
+  --sidebar-ring: #3b82f640;
 }
 
 @layer base {
@@ -203,10 +205,12 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     transition:
-      background-color 0.2s ease,
-      color 0.2s ease;
+      background-color 0.15s ease,
+      color 0.15s ease;
   }
   .font-mono,
   .tabular {
@@ -227,24 +231,57 @@
 .animate-marquee {
   display: flex;
   width: max-content;
-  animation: marquee-scroll 38s linear infinite;
+  animation: marquee-scroll 40s linear infinite;
 }
 
 .animate-marquee:hover {
   animation-play-state: paused;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 @utility glass {
-  background-color: color-mix(in srgb, var(--color-card) 88%, transparent);
-  backdrop-filter: saturate(160%) blur(14px);
-  -webkit-backdrop-filter: saturate(160%) blur(14px);
+  background-color: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  backdrop-filter: saturate(150%) blur(12px);
+  -webkit-backdrop-filter: saturate(150%) blur(12px);
   border-bottom: 1px solid var(--color-border);
 }
 
 @utility card-elevated {
   background-color: var(--color-card);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-2xl);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 1px 2px 0 rgb(15 23 42 / 0.03);
+}
+
+@utility page-title {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+@utility section-title {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+@utility kpi-value {
+  font-size: 1.75rem;
+  line-height: 2.125rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
 }
 
 @media print {

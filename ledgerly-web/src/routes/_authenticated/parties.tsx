@@ -8,19 +8,21 @@ import {
   listBusinessAccounts,
   listParties,
   recordPartyPayment,
+  updateParty,
 } from "@/lib/finance.functions";
 import { formatNepaliNumber } from "@/lib/business-accounting";
 import { toMinor } from "@/lib/money";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
+import { DataColumn, DataTable, KpiCard, StatusBadge } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Bell, BookOpen, HandCoins, Loader2, Plus, Printer } from "lucide-react";
+import { Bell, BookOpen, HandCoins, Loader2, Pencil, Plus, Printer, Users } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/parties")({
   component: PartiesRoute,
@@ -31,8 +33,8 @@ function PartiesRoute() {
 
   return (
     <BusinessPageShell
-      title="Customers & Suppliers (Khata)"
-      subtitle="Track credit/debit ledgers, opening balances, payments, and printable party statements."
+      title="Customers & Suppliers"
+      subtitle="Track credit/debit ledgers, opening balances, payment collections, and printable statements."
       requiredPermission="parties:read"
       actions={
         <Button size="sm" onClick={() => setAddOpen(true)}>
@@ -68,11 +70,12 @@ function PartiesContent({
 }) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState("all");
+  const [balanceFilter, setBalanceFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
   const [paymentParty, setPaymentParty] = useState<any | null>(null);
+  const [editParty, setEditParty] = useState<any | null>(null);
 
-  // Add party state
   const [pType, setPType] = useState<"customer" | "supplier" | "both">("customer");
   const [pName, setPName] = useState("");
   const [pPhone, setPPhone] = useState("");
@@ -81,7 +84,6 @@ function PartiesContent({
   const [pOpening, setPOpening] = useState("0");
   const [pOpeningType, setPOpeningType] = useState<"receivable" | "payable">("receivable");
 
-  // Payment form state
   const [payDir, setPayDir] = useState<"in" | "out">("in");
   const [payAmount, setPayAmount] = useState("0");
   const [payAccId, setPayAccId] = useState("");
@@ -105,12 +107,8 @@ function PartiesContent({
   const parties = partiesQuery.data ?? [];
   const accounts = accountsQuery.data?.accounts ?? [];
 
-  const totalReceivable = parties
-    .filter((p) => p.current_balance_minor > 0)
-    .reduce((s, p) => s + p.current_balance_minor, 0);
-  const totalPayable = parties
-    .filter((p) => p.current_balance_minor < 0)
-    .reduce((s, p) => s + Math.abs(p.current_balance_minor), 0);
+  const totalReceivable = parties.filter((p) => p.current_balance_minor > 0).reduce((s, p) => s + p.current_balance_minor, 0);
+  const totalPayable = parties.filter((p) => p.current_balance_minor < 0).reduce((s, p) => s + Math.abs(p.current_balance_minor), 0);
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -128,7 +126,7 @@ function PartiesContent({
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["business_parties", businessId] });
-      toast.success("Party created!");
+      toast.success("Party created.");
       setAddOpen(false);
       setPName("");
       setPPhone("");
@@ -137,6 +135,28 @@ function PartiesContent({
       setPOpening("0");
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to create party"),
+  });
+
+  const editMutation = useMutation({
+    mutationFn: () =>
+      updateParty({
+        data: {
+          business_id: businessId,
+          party_id: editParty.id,
+          type: editParty.type,
+          name: editParty.name,
+          phone: editParty.phone || null,
+          email: editParty.email || null,
+          address: editParty.address || null,
+          tax_number: editParty.tax_number || null,
+        },
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["business_parties", businessId] });
+      toast.success("Party updated.");
+      setEditParty(null);
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Update failed"),
   });
 
   const paymentMutation = useMutation({
@@ -177,7 +197,7 @@ function PartiesContent({
       }),
     onSuccess: (res) => {
       if (res.deliveryStatus === "not_configured") {
-        toast.info("Reminder logged. External WhatsApp/SMS gateway is not configured in env—no message was sent.");
+        toast.info("Reminder logged. Configure WhatsApp/SMS keys to enable external sending.");
       } else {
         toast.success("Payment reminder queued.");
       }
@@ -187,137 +207,203 @@ function PartiesContent({
 
   const filtered = parties.filter((p) => {
     const matchTab = tab === "all" || p.type === tab || p.type === "both";
+    const matchBal =
+      balanceFilter === "all" ||
+      (balanceFilter === "receivable" && p.current_balance_minor > 0) ||
+      (balanceFilter === "payable" && p.current_balance_minor < 0) ||
+      (balanceFilter === "settled" && p.current_balance_minor === 0);
     const matchSearch =
-      !search ||
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      (p.phone ?? "").includes(search);
-    return matchTab && matchSearch;
+      !search || p.name.toLowerCase().includes(search.toLowerCase()) || (p.phone ?? "").includes(search);
+    return matchTab && matchBal && matchSearch;
   });
 
+  const columns: DataColumn<any>[] = [
+    {
+      key: "name",
+      header: "Party",
+      sortValue: (p) => p.name,
+      render: (p) => (
+        <div>
+          <div className="font-medium">{p.name}</div>
+          {p.address && <div className="text-[11px] text-muted-foreground">{p.address}</div>}
+        </div>
+      ),
+    },
+    {
+      key: "type",
+      header: "Type",
+      sortValue: (p) => p.type,
+      render: (p) => <StatusBadge status="draft" label={p.type} />,
+    },
+    {
+      key: "phone",
+      header: "Contact",
+      render: (p) => <span className="font-mono text-xs text-muted-foreground">{p.phone || "—"}</span>,
+    },
+    {
+      key: "balance",
+      header: "Balance",
+      align: "right",
+      sortValue: (p) => p.current_balance_minor,
+      render: (p) => {
+        const isRec = p.current_balance_minor > 0;
+        const isPay = p.current_balance_minor < 0;
+        return (
+          <div className="text-right">
+            <span className={`font-mono font-semibold ${isRec ? "text-success" : isPay ? "text-destructive" : "text-muted-foreground"}`}>
+              {formatNepaliNumber(Math.abs(p.current_balance_minor), currency)}
+            </span>
+            <div className="text-[10px] text-muted-foreground">
+              {isRec ? "To collect" : isPay ? "To pay" : "Settled"}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (p) => (
+        <div className="inline-flex items-center gap-1">
+          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setSelectedPartyId(p.id)}>
+            <BookOpen className="mr-1 h-3 w-3" /> Ledger
+          </Button>
+          {canWrite && (
+            <>
+              <Button size="icon" variant="ghost" className="h-7 w-7" title="Edit" onClick={() => setEditParty({ ...p })}>
+                <Pencil className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs"
+                onClick={() => {
+                  setPaymentParty(p);
+                  setPayDir(p.current_balance_minor < 0 ? "out" : "in");
+                }}
+              >
+                <HandCoins className="mr-1 h-3 w-3" /> Pay
+              </Button>
+              {p.current_balance_minor > 0 && (
+                <Button size="icon" variant="ghost" className="h-7 w-7" title="Reminder" onClick={() => reminderMutation.mutate(p)}>
+                  <Bell className="h-3.5 w-3.5 text-warning" />
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-3 no-print">
-        <div className="card-elevated p-4">
-          <div className="text-xs text-muted-foreground">You Will Receive (Customers)</div>
-          <div className="mt-1 text-xl font-bold tabular text-primary">
-            {formatNepaliNumber(totalReceivable, currency)}
-          </div>
-        </div>
-        <div className="card-elevated p-4">
-          <div className="text-xs text-muted-foreground">You Will Pay (Suppliers)</div>
-          <div className="mt-1 text-xl font-bold tabular text-destructive">
-            {formatNepaliNumber(totalPayable, currency)}
-          </div>
-        </div>
-        <div className="card-elevated p-4">
-          <div className="text-xs text-muted-foreground">Net Party Position</div>
-          <div className="mt-1 text-xl font-bold tabular">
-            {formatNepaliNumber(totalReceivable - totalPayable, currency)}
-          </div>
-        </div>
+        <KpiCard label="Receivable (To Collect)" value={formatNepaliNumber(totalReceivable, currency)} trendTone="positive" />
+        <KpiCard label="Payable (To Pay)" value={formatNepaliNumber(totalPayable, currency)} trendTone="negative" />
+        <KpiCard label="Net Khata Position" value={formatNepaliNumber(totalReceivable - totalPayable, currency)} />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="all">All Parties</TabsTrigger>
-            <TabsTrigger value="customer">Customers</TabsTrigger>
-            <TabsTrigger value="supplier">Suppliers</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <Input
-          placeholder="Search name or phone..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="max-w-xs"
-        />
-      </div>
+      <DataTable
+        data={filtered}
+        columns={columns}
+        getRowKey={(p) => p.id}
+        loading={partiesQuery.isLoading}
+        searchPlaceholder="Search name or phone..."
+        searchValue={search}
+        onSearchChange={setSearch}
+        emptyIcon={<Users className="h-5 w-5" />}
+        emptyTitle="No customers or suppliers yet"
+        emptyDescription="Add a customer or supplier to track invoices, bills, and running credit balances."
+        emptyAction={
+          canWrite ? (
+            <Button size="sm" onClick={() => setAddOpen(true)}>
+              <Plus className="mr-1.5 h-4 w-4" /> Add Party
+            </Button>
+          ) : undefined
+        }
+        toolbar={
+          <>
+            <Tabs value={tab} onValueChange={setTab}>
+              <TabsList className="h-9">
+                <TabsTrigger value="all" className="text-xs">All</TabsTrigger>
+                <TabsTrigger value="customer" className="text-xs">Customers</TabsTrigger>
+                <TabsTrigger value="supplier" className="text-xs">Suppliers</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <Select value={balanceFilter} onValueChange={setBalanceFilter}>
+              <SelectTrigger className="h-9 w-36 text-xs bg-card"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Balances</SelectItem>
+                <SelectItem value="receivable">Receivable</SelectItem>
+                <SelectItem value="payable">Payable</SelectItem>
+                <SelectItem value="settled">Settled</SelectItem>
+              </SelectContent>
+            </Select>
+          </>
+        }
+      />
 
-      <div className="card-elevated overflow-x-auto no-print">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              <th className="p-3.5">Party Name</th>
-              <th className="p-3.5">Type</th>
-              <th className="p-3.5">Phone</th>
-              <th className="p-3.5 text-right">Net Balance</th>
-              <th className="p-3.5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="p-8 text-center text-xs text-muted-foreground">
-                  No parties added yet.
-                </td>
-              </tr>
-            ) : (
-              filtered.map((p) => {
-                const isReceivable = p.current_balance_minor > 0;
-                const isPayable = p.current_balance_minor < 0;
-                return (
-                  <tr key={p.id} className="border-b border-border/60 hover:bg-muted/30">
-                    <td className="p-3.5">
-                      <div className="font-semibold">{p.name}</div>
-                      {p.address && <div className="text-[11px] text-muted-foreground">{p.address}</div>}
-                    </td>
-                    <td className="p-3.5">
-                      <Badge variant="outline" className="capitalize text-[11px]">{p.type}</Badge>
-                    </td>
-                    <td className="p-3.5 text-xs font-mono text-muted-foreground">{p.phone || "—"}</td>
-                    <td className="p-3.5 text-right font-mono font-semibold">
-                      <span className={isReceivable ? "text-primary" : isPayable ? "text-destructive" : ""}>
-                        {formatNepaliNumber(Math.abs(p.current_balance_minor), currency)}
-                      </span>
-                      <span className="ml-1.5 text-[10px] text-muted-foreground">
-                        {isReceivable ? "(To Collect)" : isPayable ? "(To Pay)" : "(Settled)"}
-                      </span>
-                    </td>
-                    <td className="p-3.5 text-right space-x-1">
-                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setSelectedPartyId(p.id)}>
-                        <BookOpen className="mr-1 h-3 w-3" /> Ledger
-                      </Button>
-                      {canWrite && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs"
-                            onClick={() => {
-                              setPaymentParty(p);
-                              setPayDir(isPayable ? "out" : "in");
-                            }}
-                          >
-                            <HandCoins className="mr-1 h-3 w-3" /> Pay
-                          </Button>
-                          {isReceivable && (
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-7 w-7"
-                              title="Log Payment Reminder"
-                              onClick={() => reminderMutation.mutate(p)}
-                            >
-                              <Bell className="h-3.5 w-3.5 text-warning" />
-                            </Button>
-                          )}
-                        </>
-                      )}
-                    </td>
+      {/* Party Ledger Timeline Drawer */}
+      <Sheet open={Boolean(selectedPartyId)} onOpenChange={(o) => !o && setSelectedPartyId(null)}>
+        <SheetContent className="w-full sm:max-w-2xl overflow-y-auto">
+          {ledgerQuery.data && (
+            <div className="space-y-5 py-2">
+              <div className="flex items-start justify-between border-b border-border pb-4">
+                <div>
+                  <h2 className="text-lg font-semibold">{ledgerQuery.data.party.name}</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {[ledgerQuery.data.party.phone, ledgerQuery.data.party.address].filter(Boolean).join(" · ") || "Party Khata Statement"}
+                  </p>
+                  <div className="mt-2 inline-flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs">
+                    <span>Closing Balance:</span>
+                    <strong className="font-mono">
+                      {formatNepaliNumber(Math.abs(ledgerQuery.data.party.current_balance_minor), currency)}{" "}
+                      {ledgerQuery.data.party.current_balance_minor >= 0 ? "(Receivable)" : "(Payable)"}
+                    </strong>
+                  </div>
+                </div>
+                <Button size="sm" variant="outline" className="no-print" onClick={() => window.print()}>
+                  <Printer className="mr-1.5 h-3.5 w-3.5" /> Print Statement
+                </Button>
+              </div>
+
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-border text-left text-muted-foreground">
+                    <th className="py-2">Date</th>
+                    <th className="py-2">Particulars</th>
+                    <th className="py-2 text-right">Debit (+)</th>
+                    <th className="py-2 text-right">Credit (-)</th>
+                    <th className="py-2 text-right">Balance</th>
                   </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+                </thead>
+                <tbody>
+                  {ledgerQuery.data.entries.length === 0 ? (
+                    <tr><td colSpan={5} className="py-8 text-center text-muted-foreground">No ledger entries yet.</td></tr>
+                  ) : (
+                    ledgerQuery.data.entries.map((e: any) => (
+                      <tr key={e.id} className="border-b border-border/50">
+                        <td className="py-2.5 text-muted-foreground">{new Date(e.occurred_at).toLocaleDateString()}</td>
+                        <td className="py-2.5 font-medium">{e.note || e.entry_type}</td>
+                        <td className="py-2.5 text-right font-mono">{e.debit_minor > 0 ? formatNepaliNumber(e.debit_minor, currency) : "—"}</td>
+                        <td className="py-2.5 text-right font-mono text-success">{e.credit_minor > 0 ? formatNepaliNumber(e.credit_minor, currency) : "—"}</td>
+                        <td className="py-2.5 text-right font-mono font-semibold">{formatNepaliNumber(e.running_balance_minor, currency)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
 
       {/* Add Party Dialog */}
       <Dialog open={addOpen && canWrite} onOpenChange={setAddOpen}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Add Customer or Supplier</DialogTitle>
-          </DialogHeader>
+          <DialogHeader><DialogTitle>Add Customer or Supplier</DialogTitle></DialogHeader>
           <form
             className="space-y-3 mt-2"
             onSubmit={(e) => {
@@ -327,7 +413,7 @@ function PartiesContent({
           >
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label>Party Type</Label>
+                <Label>Type</Label>
                 <Select value={pType} onValueChange={(v: "customer" | "supplier" | "both") => setPType(v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -337,37 +423,22 @@ function PartiesContent({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1">
-                <Label>Phone</Label>
-                <Input value={pPhone} onChange={(e) => setPPhone(e.target.value)} placeholder="98XXXXXXXX" />
-              </div>
+              <div className="space-y-1"><Label>Phone</Label><Input value={pPhone} onChange={(e) => setPPhone(e.target.value)} placeholder="98XXXXXXXX" /></div>
             </div>
-            <div className="space-y-1">
-              <Label>Name *</Label>
-              <Input required value={pName} onChange={(e) => setPName(e.target.value)} placeholder="e.g. Everest Wholesale" />
+            <div className="space-y-1"><Label>Name *</Label><Input required value={pName} onChange={(e) => setPName(e.target.value)} /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1"><Label>Email</Label><Input type="email" value={pEmail} onChange={(e) => setPEmail(e.target.value)} /></div>
+              <div className="space-y-1"><Label>Address</Label><Input value={pAddress} onChange={(e) => setPAddress(e.target.value)} /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1"><Label>Opening Balance</Label><Input type="number" step="0.01" min="0" value={pOpening} onChange={(e) => setPOpening(e.target.value)} /></div>
               <div className="space-y-1">
-                <Label>Email</Label>
-                <Input type="email" value={pEmail} onChange={(e) => setPEmail(e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label>Address</Label>
-                <Input value={pAddress} onChange={(e) => setPAddress(e.target.value)} />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label>Opening Balance</Label>
-                <Input type="number" step="0.01" min="0" value={pOpening} onChange={(e) => setPOpening(e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label>Opening Type</Label>
+                <Label>Balance Type</Label>
                 <Select value={pOpeningType} onValueChange={(v: "receivable" | "payable") => setPOpeningType(v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="receivable">To Collect (Receivable)</SelectItem>
-                    <SelectItem value="payable">To Pay (Payable)</SelectItem>
+                    <SelectItem value="receivable">Receivable (+)</SelectItem>
+                    <SelectItem value="payable">Payable (-)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -380,12 +451,47 @@ function PartiesContent({
         </DialogContent>
       </Dialog>
 
-      {/* Record Payment Dialog */}
+      {/* Edit Party Dialog */}
+      <Dialog open={Boolean(editParty)} onOpenChange={(o) => !o && setEditParty(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Edit Party</DialogTitle></DialogHeader>
+          {editParty && (
+            <form
+              className="space-y-3 mt-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                editMutation.mutate();
+              }}
+            >
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label>Type</Label>
+                  <Select value={editParty.type} onValueChange={(v) => setEditParty({ ...editParty, type: v })}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="customer">Customer</SelectItem>
+                      <SelectItem value="supplier">Supplier</SelectItem>
+                      <SelectItem value="both">Both</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1"><Label>Phone</Label><Input value={editParty.phone ?? ""} onChange={(e) => setEditParty({ ...editParty, phone: e.target.value })} /></div>
+              </div>
+              <div className="space-y-1"><Label>Name *</Label><Input required value={editParty.name} onChange={(e) => setEditParty({ ...editParty, name: e.target.value })} /></div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1"><Label>Email</Label><Input type="email" value={editParty.email ?? ""} onChange={(e) => setEditParty({ ...editParty, email: e.target.value })} /></div>
+                <div className="space-y-1"><Label>Address</Label><Input value={editParty.address ?? ""} onChange={(e) => setEditParty({ ...editParty, address: e.target.value })} /></div>
+              </div>
+              <Button type="submit" disabled={editMutation.isPending} className="w-full">Save Changes</Button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Payment Dialog */}
       <Dialog open={Boolean(paymentParty)} onOpenChange={(o) => !o && setPaymentParty(null)}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Record Payment — {paymentParty?.name}</DialogTitle>
-          </DialogHeader>
+          <DialogHeader><DialogTitle>Record Payment — {paymentParty?.name}</DialogTitle></DialogHeader>
           <form
             className="space-y-3 mt-2"
             onSubmit={(e) => {
@@ -395,7 +501,7 @@ function PartiesContent({
           >
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label>Payment Direction</Label>
+                <Label>Direction</Label>
                 <Select value={payDir} onValueChange={(v: "in" | "out") => setPayDir(v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -404,10 +510,7 @@ function PartiesContent({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1">
-                <Label>Amount *</Label>
-                <Input type="number" step="0.01" min="0.01" required value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
-              </div>
+              <div className="space-y-1"><Label>Amount *</Label><Input type="number" step="0.01" min="0.01" required value={payAmount} onChange={(e) => setPayAmount(e.target.value)} /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
@@ -415,9 +518,7 @@ function PartiesContent({
                 <Select value={payAccId || accounts[0]?.id || ""} onValueChange={setPayAccId}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {accounts.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
-                    ))}
+                    {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -433,61 +534,9 @@ function PartiesContent({
                 </Select>
               </div>
             </div>
-            <div className="space-y-1">
-              <Label>Note</Label>
-              <Input value={payNote} onChange={(e) => setPayNote(e.target.value)} placeholder="Receipt reference or note" />
-            </div>
-            <Button type="submit" disabled={paymentMutation.isPending} className="w-full">
-              Confirm Payment
-            </Button>
+            <div className="space-y-1"><Label>Note</Label><Input value={payNote} onChange={(e) => setPayNote(e.target.value)} placeholder="Reference or note" /></div>
+            <Button type="submit" disabled={paymentMutation.isPending} className="w-full">Confirm Payment</Button>
           </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Printable Ledger Statement Dialog */}
-      <Dialog open={Boolean(selectedPartyId)} onOpenChange={(o) => !o && setSelectedPartyId(null)}>
-        <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
-          {ledgerQuery.data && (
-            <div className="space-y-4">
-              <div className="flex items-start justify-between border-b border-border pb-3">
-                <div>
-                  <h2 className="text-lg font-bold">{ledgerQuery.data.party.name} — Ledger Statement</h2>
-                  <p className="text-xs text-muted-foreground">
-                    Closing Balance:{" "}
-                    <strong className="font-mono">
-                      {formatNepaliNumber(Math.abs(ledgerQuery.data.party.current_balance_minor), currency)}{" "}
-                      {ledgerQuery.data.party.current_balance_minor >= 0 ? "(Receivable)" : "(Payable)"}
-                    </strong>
-                  </p>
-                </div>
-                <Button size="sm" className="no-print" onClick={() => window.print()}>
-                  <Printer className="mr-1.5 h-4 w-4" /> Print Statement
-                </Button>
-              </div>
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-border text-left text-muted-foreground">
-                    <th className="py-2">Date</th>
-                    <th className="py-2">Particulars</th>
-                    <th className="py-2 text-right">Debit (+)</th>
-                    <th className="py-2 text-right">Credit (-)</th>
-                    <th className="py-2 text-right">Balance</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ledgerQuery.data.entries.map((e: any) => (
-                    <tr key={e.id} className="border-b border-border/50">
-                      <td className="py-2 text-muted-foreground">{new Date(e.occurred_at).toLocaleDateString()}</td>
-                      <td className="py-2">{e.note || e.entry_type}</td>
-                      <td className="py-2 text-right font-mono">{e.debit_minor > 0 ? formatNepaliNumber(e.debit_minor, currency) : "—"}</td>
-                      <td className="py-2 text-right font-mono text-primary">{e.credit_minor > 0 ? formatNepaliNumber(e.credit_minor, currency) : "—"}</td>
-                      <td className="py-2 text-right font-mono font-semibold">{formatNepaliNumber(e.running_balance_minor, currency)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
         </DialogContent>
       </Dialog>
     </div>

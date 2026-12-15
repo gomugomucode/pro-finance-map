@@ -2,11 +2,12 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { useTheme } from "@/hooks/useTheme";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Store, Loader2, ShieldCheck, CheckCircle2 } from "lucide-react";
+import { Store, Loader2, ShieldCheck, CheckCircle2, Moon, Sun } from "lucide-react";
 
 const searchSchema = z.object({
   mode: z.enum(["signin", "signup", "forgot", "reset"]).optional(),
@@ -21,6 +22,7 @@ export const Route = createFileRoute("/auth")({
 function AuthPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
+  const { theme, setTheme } = useTheme();
   const [mode, setMode] = useState<"signin" | "signup" | "forgot" | "reset">(
     search.mode ?? "signin",
   );
@@ -32,6 +34,7 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
+
   const supabaseConfigured = Boolean(
     import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
   );
@@ -100,14 +103,11 @@ function AuthPage() {
           password,
           options: {
             emailRedirectTo: `${window.location.origin}/auth`,
-            data: {
-              display_name: name || undefined,
-              workspace_type: "business",
-            },
+            data: { display_name: name || undefined, workspace_type: "business" },
           },
         });
         if (error) throw error;
-        toast.success("Account created. Check your email if verification is enabled.");
+        toast.success("Account created. Check your email if verification is required.");
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -138,19 +138,30 @@ function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen grid lg:grid-cols-2 bg-background">
-      {/* Left Auth Panel */}
-      <div className="flex items-center justify-center px-6 py-12">
-        <div className="w-full max-w-md">
-          <Link to="/" className="mb-8 inline-flex items-center gap-2.5">
-            <div className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-foreground">
-              <Store className="h-5 w-5" />
+    <div className="min-h-screen grid lg:grid-cols-2 bg-background text-foreground">
+      <div className="flex flex-col justify-between px-6 py-8 sm:px-12">
+        <div className="flex items-center justify-between">
+          <Link to="/" className="inline-flex items-center gap-2.5">
+            <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground">
+              <Store className="h-4 w-4" />
             </div>
-            <span className="text-xl font-bold tracking-tight">KhataFlow</span>
+            <span className="text-base font-semibold tracking-tight">KhataFlow</span>
           </Link>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            aria-label="Toggle theme"
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          >
+            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </Button>
+        </div>
 
+        <div className="mx-auto w-full max-w-md py-8">
           <div className="card-elevated p-6 sm:p-8">
-            <h1 className="text-xl font-bold tracking-tight">
+            <h1 className="text-xl font-semibold tracking-tight">
               {mode === "signup"
                 ? "Create your business account"
                 : mode === "forgot"
@@ -159,35 +170,28 @@ function AuthPage() {
                     ? "Set a new password"
                     : "Sign in to KhataFlow"}
             </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               {mode === "forgot"
-                ? "We will send a recovery link to your email."
+                ? "Enter your account email to receive a password recovery link."
                 : mode === "reset"
-                  ? "Enter a strong password of at least 8 characters."
-                  : "Manage sales, inventory, party ledgers, and staff in one place."}
+                  ? "Choose a new password with at least 8 characters."
+                  : "Access your sales, inventory, party ledgers, and reports."}
             </p>
 
             {!supabaseConfigured && (
-              <div className="mt-4 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-foreground">
-                <strong>Supabase not configured:</strong> Copy <code>ledgerly-web/.env.example</code>{" "}
-                to <code>ledgerly-web/.env</code> and add your Supabase URL & keys, then restart the
-                dev server to sign in.
+              <div className="mt-4 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
+                <strong>Supabase not configured:</strong> Copy <code>ledgerly-web/.env.example</code> to{" "}
+                <code>ledgerly-web/.env</code> with your Supabase keys and restart the dev server.
               </div>
             )}
 
             {(mode === "signin" || mode === "signup") && (
               <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={onGoogle}
-                  disabled={loading}
-                  className="mt-5 w-full"
-                >
+                <Button type="button" variant="outline" onClick={onGoogle} disabled={loading} className="mt-5 w-full">
                   <GoogleIcon /> Continue with Google
                 </Button>
 
-                <div className="mt-4 flex rounded-lg border border-border p-1 bg-muted/40 text-xs font-semibold">
+                <div className="mt-4 flex rounded-lg border border-border p-1 bg-muted/50 text-xs font-medium">
                   <button
                     type="button"
                     onClick={() => {
@@ -195,16 +199,16 @@ function AuthPage() {
                       setOtpSent(false);
                     }}
                     className={`flex-1 rounded-md py-1.5 transition ${
-                      channel === "email" ? "bg-card shadow-xs text-foreground" : "text-muted-foreground"
+                      channel === "email" ? "bg-card shadow-2xs text-foreground" : "text-muted-foreground"
                     }`}
                   >
-                    Email & Password
+                    Email
                   </button>
                   <button
                     type="button"
                     onClick={() => setChannel("phone")}
                     className={`flex-1 rounded-md py-1.5 transition ${
-                      channel === "phone" ? "bg-card shadow-xs text-foreground" : "text-muted-foreground"
+                      channel === "phone" ? "bg-card shadow-2xs text-foreground" : "text-muted-foreground"
                     }`}
                   >
                     Phone OTP (+977)
@@ -217,12 +221,7 @@ function AuthPage() {
               {mode === "signup" && channel === "email" && (
                 <div className="space-y-1.5">
                   <Label htmlFor="name">Full Name</Label>
-                  <Input
-                    id="name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Aarav Shrestha"
-                  />
+                  <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Aarav Shrestha" />
                 </div>
               )}
 
@@ -231,29 +230,16 @@ function AuthPage() {
                   <div className="space-y-1.5">
                     <Label htmlFor="phone">Mobile Number</Label>
                     <div className="flex gap-2">
-                      <span className="inline-flex items-center rounded-md border border-border bg-muted px-3 text-sm font-mono">
+                      <span className="inline-flex items-center rounded-md border border-border bg-muted px-3 text-xs font-mono">
                         +977
                       </span>
-                      <Input
-                        id="phone"
-                        type="tel"
-                        required
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="98XXXXXXXX"
-                      />
+                      <Input id="phone" type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98XXXXXXXX" />
                     </div>
                   </div>
                   {otpSent && (
                     <div className="space-y-1.5">
                       <Label htmlFor="otp">Verification Code</Label>
-                      <Input
-                        id="otp"
-                        required
-                        value={otp}
-                        onChange={(e) => setOtp(e.target.value)}
-                        placeholder="6-digit OTP"
-                      />
+                      <Input id="otp" required value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="6-digit OTP" />
                     </div>
                   )}
                 </>
@@ -262,14 +248,7 @@ function AuthPage() {
                   {mode !== "reset" && (
                     <div className="space-y-1.5">
                       <Label htmlFor="email">Email</Label>
-                      <Input
-                        id="email"
-                        type="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="owner@business.com"
-                      />
+                      <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="owner@business.com" />
                     </div>
                   )}
                   {mode !== "forgot" && (
@@ -277,24 +256,12 @@ function AuthPage() {
                       <div className="flex items-center justify-between">
                         <Label htmlFor="password">Password</Label>
                         {mode === "signin" && (
-                          <button
-                            type="button"
-                            onClick={() => setMode("forgot")}
-                            className="text-xs text-primary hover:underline"
-                          >
+                          <button type="button" onClick={() => setMode("forgot")} className="text-xs text-primary hover:underline">
                             Forgot password?
                           </button>
                         )}
                       </div>
-                      <Input
-                        id="password"
-                        type="password"
-                        required
-                        minLength={8}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Minimum 8 characters"
-                      />
+                      <Input id="password" type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Minimum 8 characters" />
                     </div>
                   )}
                 </>
@@ -316,14 +283,10 @@ function AuthPage() {
               </Button>
             </form>
 
-            <div className="mt-5 text-center text-xs text-muted-foreground space-y-1">
+            <div className="mt-5 text-center text-xs text-muted-foreground">
               {mode === "forgot" || mode === "reset" ? (
-                <button
-                  type="button"
-                  onClick={() => setMode("signin")}
-                  className="font-semibold text-primary hover:underline"
-                >
-                  Back to Sign In
+                <button type="button" onClick={() => setMode("signin")} className="font-medium text-primary hover:underline">
+                  Back to sign in
                 </button>
               ) : (
                 <p>
@@ -331,7 +294,7 @@ function AuthPage() {
                   <button
                     type="button"
                     onClick={() => setMode(mode === "signup" ? "signin" : "signup")}
-                    className="font-semibold text-primary hover:underline"
+                    className="font-medium text-primary hover:underline"
                   >
                     {mode === "signup" ? "Sign in" : "Create account"}
                   </button>
@@ -340,35 +303,37 @@ function AuthPage() {
             </div>
           </div>
         </div>
+
+        <div className="text-xs text-muted-foreground">
+          © {new Date().getFullYear()} KhataFlow
+        </div>
       </div>
 
-      {/* Right Onboarding Showcase Panel */}
-      <div className="hidden lg:flex flex-col justify-between bg-surface border-l border-border p-12">
-        <div className="inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1 text-xs font-semibold text-primary w-fit">
-          <ShieldCheck className="h-4 w-4" /> Multi-Tenant Postgres RLS Security
+      {/* Right Showcase */}
+      <div className="hidden lg:flex flex-col justify-between border-l border-border bg-card p-12">
+        <div className="inline-flex items-center gap-2 rounded-md border border-border bg-muted/60 px-2.5 py-1 text-xs font-medium text-primary w-fit">
+          <ShieldCheck className="h-3.5 w-3.5" /> PostgreSQL Row-Level Security
         </div>
-        <div className="max-w-md space-y-6">
-          <h2 className="text-3xl font-bold tracking-tight">
-            Multi-business accounting, built for speed and accuracy.
+        <div className="max-w-md space-y-5">
+          <h2 className="text-2xl font-semibold tracking-tight">
+            Designed for reliable daily business operations.
           </h2>
           <ul className="space-y-3 text-sm text-muted-foreground">
             <li className="flex items-start gap-2.5">
-              <CheckCircle2 className="h-4 w-4 text-primary mt-0.5 shrink-0" />
-              <span>Atomic sales invoices, partial payments, and automatic stock updates</span>
+              <CheckCircle2 className="h-4 w-4 text-success mt-0.5 shrink-0" />
+              <span>Atomic sales invoicing, tax/discount math, and stock movements</span>
             </li>
             <li className="flex items-start gap-2.5">
-              <CheckCircle2 className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+              <CheckCircle2 className="h-4 w-4 text-success mt-0.5 shrink-0" />
               <span>Customer & supplier credit ledgers with printable statements</span>
             </li>
             <li className="flex items-start gap-2.5">
-              <CheckCircle2 className="h-4 w-4 text-primary mt-0.5 shrink-0" />
-              <span>Role-based staff permissions for Owners, Managers, Cashiers, and Accountants</span>
+              <CheckCircle2 className="h-4 w-4 text-success mt-0.5 shrink-0" />
+              <span>Multi-staff RBAC with least-privilege financial controls</span>
             </li>
           </ul>
         </div>
-        <p className="text-xs text-muted-foreground">
-          © {new Date().getFullYear()} KhataFlow Business Management Platform
-        </p>
+        <div className="text-xs text-muted-foreground">TanStack Start · React 19 · Supabase</div>
       </div>
     </div>
   );

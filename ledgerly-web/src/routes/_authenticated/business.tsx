@@ -1,26 +1,49 @@
+import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { getBusinessDashboard } from "@/lib/finance.functions";
+import {
+  getBusinessDashboard,
+  getBusinessReports,
+  listBusinessAccounts,
+  listBusinessStaff,
+  listParties,
+  listSales,
+} from "@/lib/finance.functions";
 import { formatNepaliNumber } from "@/lib/business-accounting";
-import { BusinessPageShell } from "@/components/BusinessPageShell";
-import { Badge } from "@/components/ui/badge";
+import { useBusiness } from "@/hooks/useBusiness";
+import { KpiCard, PageHeader, EmptyState, StatusBadge } from "@/components/ds";
+import { BusinessOnboardingModal } from "@/components/BusinessOnboardingModal";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   AlertTriangle,
   ArrowDownRight,
-  ArrowUpRight,
-  Bell,
+  Download,
   Landmark,
   Package,
+  Plus,
   Receipt,
   ShoppingBag,
+  Store,
   TrendingUp,
   Wallet,
 } from "lucide-react";
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -31,297 +54,666 @@ export const Route = createFileRoute("/_authenticated/business")({
   component: BusinessDashboardRoute,
 });
 
+type DatePreset = "30d" | "90d" | "6m" | "12m" | "all";
+
+function getRangeBounds(preset: DatePreset): { from?: string; to?: string } {
+  if (preset === "all") return {};
+  const now = new Date();
+  const days = preset === "30d" ? 30 : preset === "90d" ? 90 : preset === "6m" ? 180 : 365;
+  const from = new Date(now.getTime() - days * 86_400_000);
+  return { from: from.toISOString(), to: now.toISOString() };
+}
+
+function getGreeting(): string {
+  const hr = new Date().getHours();
+  if (hr < 12) return "Good morning";
+  if (hr < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function formatPctComparison(current: number, previous: number): { text: string; trend: "up" | "down" | "neutral" } {
+  if (previous <= 0) {
+    return { text: "Current period", trend: "neutral" };
+  }
+  const pct = ((current - previous) / previous) * 100;
+  const sign = pct > 0 ? "+" : "";
+  return {
+    text: `${sign}${pct.toFixed(1)}% vs prior month`,
+    trend: pct > 0 ? "up" : pct < 0 ? "down" : "neutral",
+  };
+}
+
+const PIE_COLORS = ["#2563EB", "#16A34A", "#D97706", "#64748B", "#DC2626"];
+
 function BusinessDashboardRoute() {
-  return (
-    <BusinessPageShell
-      title="Business Dashboard"
-      subtitle="Live performance across sales, purchases, expenses, stock, and cash accounts."
-      requiredPermission="dashboard:view"
-      actions={
-        <div className="flex gap-2">
-          <Link to="/sales">
-            <Button size="sm">+ New Sale</Button>
-          </Link>
-          <Link to="/expenses">
-            <Button size="sm" variant="outline">+ Expense</Button>
-          </Link>
+  const { activeBusinessId, business, currency, can, isLoading, switchBusiness } = useBusiness();
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [preset, setPreset] = useState<DatePreset>("6m");
+
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+        <Skeleton className="h-16 w-full rounded-xl" />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <KpiCard key={i} label="" value="" loading />
+          ))}
         </div>
-      }
-    >
-      {({ businessId, currency }) => (
-        <BusinessDashboardContent businessId={businessId} currency={currency} />
-      )}
-    </BusinessPageShell>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Skeleton className="h-72 rounded-xl" />
+          <Skeleton className="h-72 rounded-xl" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeBusinessId || !business) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16">
+        <EmptyState
+          icon={<Store className="h-6 w-6 text-primary" />}
+          title="Welcome to KhataFlow"
+          description="Create your first business workspace to view live sales, inventory, cash accounts, and financial analytics."
+          action={
+            <Button onClick={() => setOnboardingOpen(true)}>
+              <Plus className="mr-1.5 h-4 w-4" /> Create Business
+            </Button>
+          }
+        />
+        <BusinessOnboardingModal
+          open={onboardingOpen}
+          onOpenChange={setOnboardingOpen}
+          onCreated={switchBusiness}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <DashboardContent
+      businessId={activeBusinessId}
+      businessName={business.name}
+      currency={currency}
+      canManageStaff={can("staff:manage")}
+      canViewReports={can("reports:view")}
+      canViewSales={can("sales:read")}
+      canViewParties={can("parties:read")}
+      preset={preset}
+      setPreset={setPreset}
+    />
   );
 }
 
-function BusinessDashboardContent({ businessId, currency }: { businessId: string; currency: string }) {
-  const { data, isLoading, error } = useQuery({
+function DashboardContent({
+  businessId,
+  businessName,
+  currency,
+  canManageStaff,
+  canViewReports,
+  canViewSales,
+  canViewParties,
+  preset,
+  setPreset,
+}: {
+  businessId: string;
+  businessName: string;
+  currency: string;
+  canManageStaff: boolean;
+  canViewReports: boolean;
+  canViewSales: boolean;
+  canViewParties: boolean;
+  preset: DatePreset;
+  setPreset: (p: DatePreset) => void;
+}) {
+  const bounds = useMemo(() => getRangeBounds(preset), [preset]);
+
+  const dashQuery = useQuery({
     queryKey: ["business_dashboard", businessId],
     queryFn: () => getBusinessDashboard({ data: { business_id: businessId } }),
   });
 
-  if (isLoading) {
+  const reportsQuery = useQuery({
+    queryKey: ["business_reports", businessId, bounds.from ?? "", bounds.to ?? ""],
+    queryFn: () =>
+      getBusinessReports({
+        data: { business_id: businessId, from: bounds.from, to: bounds.to },
+      }),
+    enabled: canViewReports,
+  });
+
+  const salesQuery = useQuery({
+    queryKey: ["business_sales", businessId],
+    queryFn: () => listSales({ data: { business_id: businessId } }),
+    enabled: canViewSales,
+  });
+
+  const accountsQuery = useQuery({
+    queryKey: ["business_accounts", businessId],
+    queryFn: () => listBusinessAccounts({ data: { business_id: businessId } }),
+  });
+
+  const partiesQuery = useQuery({
+    queryKey: ["business_parties", businessId],
+    queryFn: () => listParties({ data: { business_id: businessId } }),
+    enabled: canViewParties,
+  });
+
+  const staffQuery = useQuery({
+    queryKey: ["business_staff", businessId],
+    queryFn: () => listBusinessStaff({ data: { business_id: businessId } }),
+    enabled: canManageStaff,
+  });
+
+  const dash = dashQuery.data;
+  const rep = reportsQuery.data;
+
+  // Derived period series and breakdowns from real DB records
+  const chartSeries = useMemo(() => {
+    if (!dash) return [];
+    const base = preset === "12m" || preset === "all" ? dash.yearlyChart : dash.monthlyChart;
+    return base.map((m) => ({
+      ...m,
+      profit: Number((m.sales - m.purchases - m.expenses).toFixed(2)),
+    }));
+  }, [dash, preset]);
+
+  const expenseBreakdown = useMemo(() => {
+    const list = rep?.expenses ?? dash?.recentExpenses ?? [];
+    const map = new Map<string, number>();
+    for (const e of list) {
+      const cat = e.expense_categories?.name || "General";
+      map.set(cat, (map.get(cat) ?? 0) + e.amount_minor / 100);
+    }
+    return Array.from(map.entries())
+      .map(([name, value]) => ({ name, value: Number(value.toFixed(2)) }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 5);
+  }, [rep?.expenses, dash?.recentExpenses]);
+
+  const topSellingProducts = useMemo(() => {
+    const sales = salesQuery.data ?? [];
+    const agg = new Map<string, { name: string; qty: number; revenueMinor: number }>();
+    for (const s of sales) {
+      if (s.status === "cancelled" || s.status === "returned" || s.status === "draft") continue;
+      for (const it of s.sales_items ?? []) {
+        const key = it.product_id || it.item_name;
+        const prev = agg.get(key) ?? { name: it.item_name, qty: 0, revenueMinor: 0 };
+        prev.qty += Number(it.quantity);
+        prev.revenueMinor += Number(it.line_total_minor);
+        agg.set(key, prev);
+      }
+    }
+    return Array.from(agg.values())
+      .sort((a, b) => b.revenueMinor - a.revenueMinor)
+      .slice(0, 5);
+  }, [salesQuery.data]);
+
+  const recentTransactions = useMemo(() => {
+    if (!dash) return [];
+    const items = [
+      ...dash.recentSales.map((s) => ({
+        id: `sale-${s.id}`,
+        title: `${s.invoice_number} · ${s.parties?.name || "Walk-in"}`,
+        kind: "Sale" as const,
+        date: s.issued_at,
+        amountMinor: s.total_minor,
+        status: s.status,
+      })),
+      ...dash.recentExpenses.map((e) => ({
+        id: `exp-${e.id}`,
+        title: e.title,
+        kind: "Expense" as const,
+        date: e.occurred_at,
+        amountMinor: -e.amount_minor,
+        status: e.expense_categories?.name || "General",
+      })),
+    ];
+    return items.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 6);
+  }, [dash]);
+
+  const outstandingParties = useMemo(() => {
+    return (partiesQuery.data ?? [])
+      .filter((p) => p.current_balance_minor !== 0)
+      .sort((a, b) => Math.abs(b.current_balance_minor) - Math.abs(a.current_balance_minor))
+      .slice(0, 5);
+  }, [partiesQuery.data]);
+
+  const exportSummaryCsv = () => {
+    if (!dash) return;
+    const rows = [
+      ["Business", businessName],
+      ["Range", preset],
+      ["Total Income", (rep ? rep.pnl.totalSalesMinor : dash.kpis.totalIncomeMinor) / 100],
+      ["Total Sales", (rep ? rep.pnl.totalSalesMinor : dash.kpis.totalSalesMinor) / 100],
+      ["Total Purchases", ((rep ? rep.pnl.totalPurchasesMinor : dash.kpis.totalPurchasesMinor) ?? 0) / 100],
+      ["Total Expenses", (rep ? rep.pnl.totalExpensesMinor : dash.kpis.totalExpensesMinor) / 100],
+      ["Net Profit", ((rep ? rep.pnl.netProfitMinor : dash.kpis.netProfitMinor) ?? 0) / 100],
+      ["Outstanding Receivables", dash.kpis.receivableMinor / 100],
+    ];
+    const csv = rows.map((r) => r.map((c) => `"${String(c)}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `khataflow-dashboard-${preset}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (dashQuery.isLoading || !dash) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="h-28 rounded-2xl bg-muted animate-pulse" />
-        ))}
-      </div>
-    );
-  }
-  if (error || !data) {
-    return (
-      <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-6 text-sm text-destructive">
-        {error instanceof Error ? error.message : "Failed to load dashboard."}
+      <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+        <Skeleton className="h-16 w-full rounded-xl" />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <KpiCard key={i} label="" value="" loading />
+          ))}
+        </div>
       </div>
     );
   }
 
-  const { kpis, inventorySummary, lowStockProducts, recentSales, recentExpenses, monthlyChart, unreadNotifications } =
-    data;
+  // Real month-over-month comparisons derived from monthlyChart (last two buckets)
+  const mLen = dash.monthlyChart.length;
+  const currMonth = mLen >= 1 ? dash.monthlyChart[mLen - 1] : null;
+  const prevMonth = mLen >= 2 ? dash.monthlyChart[mLen - 2] : null;
+
+  const salesCmp = currMonth && prevMonth ? formatPctComparison(currMonth.sales, prevMonth.sales) : { text: "Current period", trend: "neutral" as const };
+  const expCmp = currMonth && prevMonth ? formatPctComparison(currMonth.expenses, prevMonth.expenses) : { text: "Current period", trend: "neutral" as const };
+  const purCmp = currMonth && prevMonth ? formatPctComparison(currMonth.purchases, prevMonth.purchases) : { text: "Current period", trend: "neutral" as const };
+
+  const activeSalesMinor = rep ? rep.pnl.totalSalesMinor : dash.kpis.totalSalesMinor;
+  const activeIncomeMinor = rep && preset !== "all" ? rep.pnl.totalSalesMinor : dash.kpis.totalIncomeMinor;
+  const activePurchasesMinor = rep ? rep.pnl.totalPurchasesMinor : dash.kpis.totalPurchasesMinor;
+  const activeExpensesMinor = rep ? rep.pnl.totalExpensesMinor : dash.kpis.totalExpensesMinor;
+  const activeProfitMinor = rep ? rep.pnl.netProfitMinor : dash.kpis.netProfitMinor;
+
+  const todayFormatted = new Date().toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 
   return (
-    <div className="space-y-6">
-      {/* Primary Financial KPIs */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+      <PageHeader
+        title={`${getGreeting()}, ${businessName}`}
+        subtitle={todayFormatted}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={preset} onValueChange={(v: DatePreset) => setPreset(v)}>
+              <SelectTrigger className="h-9 w-40 text-xs font-medium bg-card">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="30d">Last 30 days</SelectItem>
+                <SelectItem value="90d">Last 90 days</SelectItem>
+                <SelectItem value="6m">Last 6 months</SelectItem>
+                <SelectItem value="12m">Last 12 months</SelectItem>
+                <SelectItem value="all">All time</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button variant="outline" size="sm" onClick={exportSummaryCsv} className="h-9 text-xs">
+              <Download className="mr-1.5 h-3.5 w-3.5" /> Export
+            </Button>
+          </div>
+        }
+      />
+
+      {/* 6 Primary Financial KPIs */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <KpiCard
+          label="Total Income"
+          value={formatNepaliNumber(activeIncomeMinor, currency)}
+          icon={<TrendingUp className="h-4 w-4 text-success" />}
+          comparison={salesCmp.text}
+          trend={salesCmp.trend}
+          trendTone={salesCmp.trend === "up" ? "positive" : salesCmp.trend === "down" ? "negative" : "neutral"}
+        />
         <KpiCard
           label="Total Sales"
-          value={formatNepaliNumber(kpis.totalSalesMinor, currency)}
-          icon={<Receipt className="h-5 w-5 text-primary" />}
+          value={formatNepaliNumber(activeSalesMinor, currency)}
+          icon={<Receipt className="h-4 w-4 text-primary" />}
+          comparison={salesCmp.text}
+          trend={salesCmp.trend}
+          trendTone={salesCmp.trend === "up" ? "positive" : salesCmp.trend === "down" ? "negative" : "neutral"}
         />
         <KpiCard
           label="Total Purchases"
           value={
-            kpis.totalPurchasesMinor !== null
-              ? formatNepaliNumber(kpis.totalPurchasesMinor, currency)
+            activePurchasesMinor !== null
+              ? formatNepaliNumber(activePurchasesMinor, currency)
               : "Restricted"
           }
-          icon={<ShoppingBag className="h-5 w-5 text-info" />}
+          icon={<ShoppingBag className="h-4 w-4 text-info" />}
+          comparison={activePurchasesMinor !== null ? purCmp.text : "Role restricted"}
+          trend={purCmp.trend}
         />
         <KpiCard
           label="Total Expenses"
-          value={formatNepaliNumber(kpis.totalExpensesMinor, currency)}
-          icon={<Wallet className="h-5 w-5 text-destructive" />}
+          value={formatNepaliNumber(activeExpensesMinor, currency)}
+          icon={<Wallet className="h-4 w-4 text-destructive" />}
+          comparison={expCmp.text}
+          trend={expCmp.trend}
+          trendTone={expCmp.trend === "up" ? "negative" : expCmp.trend === "down" ? "positive" : "neutral"}
         />
         <KpiCard
           label="Net Profit"
           value={
-            kpis.netProfitMinor !== null
-              ? formatNepaliNumber(kpis.netProfitMinor, currency)
+            activeProfitMinor !== null
+              ? formatNepaliNumber(activeProfitMinor, currency)
               : "Restricted"
           }
-          icon={<TrendingUp className="h-5 w-5 text-primary" />}
-          highlight={kpis.netProfitMinor !== null && kpis.netProfitMinor >= 0}
+          icon={<TrendingUp className="h-4 w-4 text-success" />}
+          comparison={
+            activeProfitMinor === null
+              ? "Role restricted"
+              : activeProfitMinor >= 0
+                ? "Net surplus"
+                : "Net deficit"
+          }
+          trend={activeProfitMinor !== null && activeProfitMinor > 0 ? "up" : activeProfitMinor !== null && activeProfitMinor < 0 ? "down" : "neutral"}
+          trendTone={activeProfitMinor !== null && activeProfitMinor >= 0 ? "positive" : "negative"}
+        />
+        <KpiCard
+          label="Receivables"
+          value={formatNepaliNumber(dash.kpis.receivableMinor, currency)}
+          icon={<ArrowDownRight className="h-4 w-4 text-warning" />}
+          comparison={`Payable: ${formatNepaliNumber(dash.kpis.payableMinor, currency)}`}
         />
       </div>
 
-      {/* Balances & Receivables/Payables */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard
-          label="To Collect (Receivable)"
-          value={formatNepaliNumber(kpis.receivableMinor, currency)}
-          icon={<ArrowDownRight className="h-5 w-5 text-primary" />}
-        />
-        <KpiCard
-          label="To Pay (Payable)"
-          value={formatNepaliNumber(kpis.payableMinor, currency)}
-          icon={<ArrowUpRight className="h-5 w-5 text-destructive" />}
-        />
-        <KpiCard
-          label="Cash Balance"
-          value={formatNepaliNumber(kpis.cashBalanceMinor, currency)}
-          icon={<Wallet className="h-5 w-5 text-primary" />}
-        />
-        <KpiCard
-          label="Bank & Wallet Balance"
-          value={formatNepaliNumber(kpis.bankBalanceMinor, currency)}
-          icon={<Landmark className="h-5 w-5 text-info" />}
-        />
-      </div>
-
-      {/* Chart + Inventory Overview */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-8 card-elevated p-5">
-          <div className="flex items-center justify-between mb-4">
+      {/* 4 Recharts Visualizations (2x2 Grid) */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="card-elevated p-5">
+          <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="text-base font-bold">Monthly Sales vs Expenses</h2>
-              <p className="text-xs text-muted-foreground">Computed from persisted business records</p>
+              <h2 className="section-title">Income vs Expenses</h2>
+              <p className="text-xs text-muted-foreground">Monthly sales inflow vs operating spend</p>
             </div>
-            <Link to="/reports" className="text-xs font-semibold text-primary hover:underline">
-              View All Reports →
-            </Link>
           </div>
-          <div className="h-64 w-full">
+          <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthlyChart}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Bar dataKey="sales" name="Sales" fill="#3ab98d" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="purchases" name="Purchases" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="expenses" name="Expenses" fill="#ef4444" radius={[4, 4, 0, 0]} />
+              <BarChart data={chartSeries}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={{ backgroundColor: "var(--color-card)", borderColor: "var(--color-border)", borderRadius: 8, fontSize: 12 }} />
+                <Bar dataKey="sales" name="Income / Sales" fill="#2563EB" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="expenses" name="Expenses" fill="#DC2626" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="lg:col-span-4 card-elevated p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold flex items-center gap-2">
-              <Package className="h-4 w-4 text-primary" /> Inventory Health
-            </h2>
-            <Link to="/inventory" className="text-xs font-semibold text-primary hover:underline">
-              Manage
+        <div className="card-elevated p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="section-title">Sales & Purchase Volume</h2>
+              <p className="text-xs text-muted-foreground">Sales revenue compared to stock purchases</p>
+            </div>
+          </div>
+          <div className="h-60 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartSeries}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={{ backgroundColor: "var(--color-card)", borderColor: "var(--color-border)", borderRadius: 8, fontSize: 12 }} />
+                <Bar dataKey="sales" name="Sales" fill="#16A34A" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="purchases" name="Purchases" fill="#64748B" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="card-elevated p-5">
+          <div className="mb-4">
+            <h2 className="section-title">Revenue & Net Profit Trend</h2>
+            <p className="text-xs text-muted-foreground">Period trajectory from persisted invoices & costs</p>
+          </div>
+          <div className="h-60 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={chartSeries}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={{ backgroundColor: "var(--color-card)", borderColor: "var(--color-border)", borderRadius: 8, fontSize: 12 }} />
+                <Area type="monotone" dataKey="sales" name="Revenue" stroke="#2563EB" fill="#2563EB" fillOpacity={0.12} strokeWidth={2} />
+                <Area type="monotone" dataKey="profit" name="Net Margin" stroke="#16A34A" fill="#16A34A" fillOpacity={0.12} strokeWidth={2} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="card-elevated p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="section-title">Expense Breakdown</h2>
+              <p className="text-xs text-muted-foreground">Top operating cost categories</p>
+            </div>
+            <Link to="/expenses" className="text-xs font-medium text-primary hover:underline">
+              View all
             </Link>
           </div>
-
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="rounded-xl border border-border bg-surface p-3">
-              <div className="text-muted-foreground">Total Products</div>
-              <div className="mt-1 text-lg font-bold tabular">{inventorySummary.totalProducts}</div>
+          {expenseBreakdown.length === 0 ? (
+            <div className="flex h-60 items-center justify-center text-xs text-muted-foreground">
+              No categorized expenses recorded yet.
             </div>
-            <div className="rounded-xl border border-border bg-surface p-3">
-              <div className="text-muted-foreground">Stock Value</div>
-              <div className="mt-1 text-sm font-bold tabular">
-                {formatNepaliNumber(inventorySummary.totalCostValueMinor, currency, 0)}
+          ) : (
+            <div className="grid sm:grid-cols-2 items-center gap-4 h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={expenseBreakdown} dataKey="value" nameKey="name" innerRadius={48} outerRadius={78} paddingAngle={2}>
+                    {expenseBreakdown.map((_, idx) => (
+                      <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip contentStyle={{ backgroundColor: "var(--color-card)", borderColor: "var(--color-border)", borderRadius: 8, fontSize: 12 }} />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="space-y-2 text-xs">
+                {expenseBreakdown.map((item, idx) => (
+                  <div key={item.name} className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 truncate">
+                      <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }} />
+                      <span className="truncate">{item.name}</span>
+                    </span>
+                    <span className="font-mono font-medium">{item.value.toLocaleString()}</span>
+                  </div>
+                ))}
               </div>
             </div>
-          </div>
+          )}
+        </div>
+      </div>
 
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
-              <AlertTriangle className="h-3.5 w-3.5 text-warning" /> Low Stock Alerts (
-              {lowStockProducts.length})
-            </p>
-            {lowStockProducts.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-2">All stocked items are above threshold.</p>
-            ) : (
-              lowStockProducts.map((p) => (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-xs"
-                >
-                  <span className="font-medium truncate">{p.name}</span>
-                  <Badge variant="outline" className="text-warning border-warning/40">
-                    {p.current_stock} {p.unit}
-                  </Badge>
+      {/* Operational Widgets Grid */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Recent Transactions */}
+        <div className="card-elevated p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="section-title">Recent Transactions</h2>
+            <Link to="/sales" className="text-xs font-medium text-primary hover:underline">
+              Sales →
+            </Link>
+          </div>
+          {recentTransactions.length === 0 ? (
+            <p className="py-8 text-center text-xs text-muted-foreground">No recent transactions.</p>
+          ) : (
+            <div className="divide-y divide-border">
+              {recentTransactions.map((tx) => (
+                <div key={tx.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">{tx.title}</div>
+                    <div className="text-muted-foreground">
+                      {tx.kind} · {new Date(tx.date).toLocaleDateString()}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className={`font-mono font-semibold ${tx.amountMinor >= 0 ? "text-success" : "text-destructive"}`}>
+                      {formatNepaliNumber(tx.amountMinor, currency)}
+                    </div>
+                  </div>
                 </div>
-              ))
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Outstanding Payments */}
+        <div className="card-elevated p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="section-title">Outstanding Balances</h2>
+            <Link to="/parties" className="text-xs font-medium text-primary hover:underline">
+              Khata →
+            </Link>
+          </div>
+          {outstandingParties.length === 0 ? (
+            <p className="py-8 text-center text-xs text-muted-foreground">All party accounts are settled.</p>
+          ) : (
+            <div className="divide-y divide-border">
+              {outstandingParties.map((p) => (
+                <div key={p.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">{p.name}</div>
+                    <div className="text-muted-foreground capitalize">{p.type}</div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className={`font-mono font-semibold ${p.current_balance_minor > 0 ? "text-success" : "text-destructive"}`}>
+                      {formatNepaliNumber(Math.abs(p.current_balance_minor), currency)}
+                    </div>
+                    <div className="text-[10px] text-muted-foreground">
+                      {p.current_balance_minor > 0 ? "To collect" : "To pay"}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Account Balances */}
+        <div className="card-elevated p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="section-title flex items-center gap-1.5">
+              <Landmark className="h-4 w-4 text-muted-foreground" /> Account Balances
+            </h2>
+            <Link to="/business-accounts" className="text-xs font-medium text-primary hover:underline">
+              Manage →
+            </Link>
+          </div>
+          {(accountsQuery.data?.accounts ?? []).length === 0 ? (
+            <p className="py-8 text-center text-xs text-muted-foreground">No accounts configured.</p>
+          ) : (
+            <div className="divide-y divide-border">
+              {(accountsQuery.data?.accounts ?? []).map((a) => (
+                <div key={a.id} className="flex items-center justify-between py-2.5 text-xs">
+                  <div>
+                    <div className="font-medium">{a.name}</div>
+                    <div className="text-muted-foreground capitalize">{a.account_type}</div>
+                  </div>
+                  <div className="font-mono font-semibold">
+                    {formatNepaliNumber(a.current_balance_minor, currency)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Low Stock Products */}
+        <div className="card-elevated p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="section-title flex items-center gap-1.5">
+              <AlertTriangle className="h-4 w-4 text-warning" /> Low Stock Products
+            </h2>
+            <Link to="/inventory" className="text-xs font-medium text-primary hover:underline">
+              Inventory →
+            </Link>
+          </div>
+          {dash.lowStockProducts.length === 0 ? (
+            <p className="py-8 text-center text-xs text-muted-foreground">All stocked SKUs are healthy.</p>
+          ) : (
+            <div className="divide-y divide-border">
+              {dash.lowStockProducts.map((p) => (
+                <div key={p.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">{p.name}</div>
+                    <div className="text-muted-foreground">Min threshold: {p.min_stock_threshold}</div>
+                  </div>
+                  <StatusBadge
+                    status={Number(p.current_stock) <= 0 ? "out_of_stock" : "low_stock"}
+                    label={`${p.current_stock} ${p.unit}`}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Top-Selling Products */}
+        <div className="card-elevated p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="section-title flex items-center gap-1.5">
+              <Package className="h-4 w-4 text-muted-foreground" /> Top-Selling Products
+            </h2>
+            <Link to="/reports" className="text-xs font-medium text-primary hover:underline">
+              Reports →
+            </Link>
+          </div>
+          {topSellingProducts.length === 0 ? (
+            <p className="py-8 text-center text-xs text-muted-foreground">No invoiced items yet.</p>
+          ) : (
+            <div className="divide-y divide-border">
+              {topSellingProducts.map((item) => (
+                <div key={item.name} className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">{item.name}</div>
+                    <div className="text-muted-foreground">{item.qty} units sold</div>
+                  </div>
+                  <div className="font-mono font-semibold">
+                    {formatNepaliNumber(item.revenueMinor, currency)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Recent Business Activity */}
+        <div className="card-elevated p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="section-title">Recent Activity</h2>
+            {canManageStaff && (
+              <Link to="/staff" className="text-xs font-medium text-primary hover:underline">
+                Audit log →
+              </Link>
             )}
           </div>
-        </div>
-      </div>
-
-      {/* Recent Transactions & Alerts */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="card-elevated p-5">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-base font-bold">Recent Sales Invoices</h2>
-            <Link to="/sales" className="text-xs font-semibold text-primary hover:underline">
-              All Sales
-            </Link>
-          </div>
-          {recentSales.length === 0 ? (
-            <p className="text-xs text-muted-foreground py-6 text-center">No sales recorded yet.</p>
+          {!canManageStaff ? (
+            <p className="py-8 text-center text-xs text-muted-foreground">
+              Audit logs are visible to Owner / Staff admins.
+            </p>
+          ) : (staffQuery.data?.logs ?? []).length === 0 ? (
+            <p className="py-8 text-center text-xs text-muted-foreground">No logged events yet.</p>
           ) : (
-            <div className="space-y-2">
-              {recentSales.map((s) => (
-                <div
-                  key={s.id}
-                  className="flex items-center justify-between rounded-xl border border-border px-3.5 py-2.5 text-xs"
-                >
-                  <div>
-                    <div className="font-semibold">
-                      {s.invoice_number} · {s.parties?.name || "Walk-in Customer"}
-                    </div>
-                    <div className="text-muted-foreground">
-                      {new Date(s.issued_at).toLocaleDateString()}
-                    </div>
+            <div className="divide-y divide-border">
+              {(staffQuery.data?.logs ?? []).slice(0, 5).map((l: { id: string; action: string; entity_type: string; created_at: string }) => (
+                <div key={l.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-mono font-medium truncate">{l.action}</div>
+                    <div className="text-muted-foreground">{l.entity_type}</div>
                   </div>
-                  <div className="text-right">
-                    <div className="font-bold tabular">
-                      {formatNepaliNumber(s.total_minor, currency)}
-                    </div>
-                    <Badge variant="outline" className="mt-0.5 text-[10px] capitalize">
-                      {s.status}
-                    </Badge>
+                  <div className="text-muted-foreground shrink-0">
+                    {new Date(l.created_at).toLocaleDateString()}
                   </div>
                 </div>
               ))}
             </div>
           )}
         </div>
-
-        <div className="card-elevated p-5">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-base font-bold flex items-center gap-2">
-              <Bell className="h-4 w-4 text-primary" /> Alerts & Recent Expenses
-            </h2>
-            <Link to="/expenses" className="text-xs font-semibold text-primary hover:underline">
-              All Expenses
-            </Link>
-          </div>
-          {unreadNotifications.length > 0 && (
-            <div className="mb-3 space-y-1.5">
-              {unreadNotifications.slice(0, 3).map((n: { id: string; title: string; body: string }) => (
-                <div key={n.id} className="rounded-lg bg-warning/10 border border-warning/30 px-3 py-2 text-xs">
-                  <span className="font-semibold">{n.title}:</span> {n.body}
-                </div>
-              ))}
-            </div>
-          )}
-          {recentExpenses.length === 0 ? (
-            <p className="text-xs text-muted-foreground py-6 text-center">No expenses recorded yet.</p>
-          ) : (
-            <div className="space-y-2">
-              {recentExpenses.map((e) => (
-                <div
-                  key={e.id}
-                  className="flex items-center justify-between rounded-xl border border-border px-3.5 py-2.5 text-xs"
-                >
-                  <div>
-                    <div className="font-semibold">{e.title}</div>
-                    <div className="text-muted-foreground">
-                      {e.expense_categories?.name || "General"} ·{" "}
-                      {new Date(e.occurred_at).toLocaleDateString()}
-                    </div>
-                  </div>
-                  <div className="font-bold tabular text-destructive">
-                    -{formatNepaliNumber(e.amount_minor, currency)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function KpiCard({
-  label,
-  value,
-  icon,
-  highlight,
-}: {
-  label: string;
-  value: string;
-  icon: React.ReactNode;
-  highlight?: boolean;
-}) {
-  return (
-    <div className="card-elevated p-4 flex items-center justify-between gap-3">
-      <div className="min-w-0">
-        <p className="text-xs text-muted-foreground font-medium truncate">{label}</p>
-        <p className={`mt-1 text-lg font-bold tabular truncate ${highlight ? "text-primary" : ""}`}>
-          {value}
-        </p>
-      </div>
-      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface border border-border">
-        {icon}
       </div>
     </div>
   );

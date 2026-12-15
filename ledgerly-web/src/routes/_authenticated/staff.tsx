@@ -2,19 +2,23 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  createCustomRole,
   inviteBusinessMember,
   listBusinessStaff,
+  removeBusinessMember,
   updateBusinessMember,
 } from "@/lib/finance.functions";
+import { BUSINESS_PERMISSIONS } from "@/lib/business-permissions";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
+import { ConfirmDialog, DataColumn, DataTable, StatusBadge } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Plus, ShieldCheck } from "lucide-react";
+import { Check, Minus, Plus, ShieldCheck, Trash2, UserCog } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/staff")({
   component: StaffRoute,
@@ -22,19 +26,33 @@ export const Route = createFileRoute("/_authenticated/staff")({
 
 function StaffRoute() {
   const [open, setOpen] = useState(false);
+  const [roleOpen, setRoleOpen] = useState(false);
 
   return (
     <BusinessPageShell
-      title="Staff & Role Permissions"
-      subtitle="Invite team members, assign roles, restrict sensitive financials, and audit activity logs."
+      title="Staff & Permissions"
+      subtitle="Invite team members, configure custom roles & permission matrices, and review audit logs."
       requiredPermission="staff:manage"
       actions={
-        <Button size="sm" onClick={() => setOpen(true)}>
-          <Plus className="mr-1.5 h-4 w-4" /> Invite Staff
-        </Button>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={() => setRoleOpen(true)}>
+            + Custom Role
+          </Button>
+          <Button size="sm" onClick={() => setOpen(true)}>
+            <Plus className="mr-1.5 h-4 w-4" /> Invite Staff
+          </Button>
+        </div>
       }
     >
-      {({ businessId }) => <StaffContent businessId={businessId} open={open} setOpen={setOpen} />}
+      {({ businessId }) => (
+        <StaffContent
+          businessId={businessId}
+          open={open}
+          setOpen={setOpen}
+          roleOpen={roleOpen}
+          setRoleOpen={setRoleOpen}
+        />
+      )}
     </BusinessPageShell>
   );
 }
@@ -43,17 +61,27 @@ function StaffContent({
   businessId,
   open,
   setOpen,
+  roleOpen,
+  setRoleOpen,
 }: {
   businessId: string;
   open: boolean;
   setOpen: (v: boolean) => void;
+  roleOpen: boolean;
+  setRoleOpen: (v: boolean) => void;
 }) {
   const queryClient = useQueryClient();
+  const [search, setSearch] = useState("");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [roleId, setRoleId] = useState("");
+  const [confirmRemove, setConfirmRemove] = useState<any | null>(null);
 
-  const { data } = useQuery({
+  const [roleName, setRoleName] = useState("");
+  const [roleDesc, setRoleDesc] = useState("");
+  const [selectedPerms, setSelectedPerms] = useState<string[]>(["dashboard:view", "sales:read", "sales:write"]);
+
+  const { data, isLoading } = useQuery({
     queryKey: ["business_staff", businessId],
     queryFn: () => listBusinessStaff({ data: { business_id: businessId } }),
   });
@@ -74,7 +102,7 @@ function StaffContent({
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["business_staff", businessId] });
-      toast.success("Staff member invited!");
+      toast.success("Staff member invited.");
       setOpen(false);
       setEmail("");
       setDisplayName("");
@@ -91,106 +119,208 @@ function StaffContent({
     },
   });
 
+  const removeMutation = useMutation({
+    mutationFn: (memberId: string) =>
+      removeBusinessMember({ data: { business_id: businessId, member_id: memberId } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["business_staff", businessId] });
+      toast.success("Staff member removed.");
+      setConfirmRemove(null);
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Remove failed"),
+  });
+
+  const createRoleMutation = useMutation({
+    mutationFn: () =>
+      createCustomRole({
+        data: {
+          business_id: businessId,
+          name: roleName,
+          description: roleDesc || undefined,
+          permissions: selectedPerms,
+        },
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["business_staff", businessId] });
+      toast.success("Custom role created.");
+      setRoleOpen(false);
+      setRoleName("");
+      setRoleDesc("");
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Role creation failed"),
+  });
+
+  const filteredMembers = members.filter(
+    (m: any) =>
+      !search ||
+      (m.display_name ?? "").toLowerCase().includes(search.toLowerCase()) ||
+      m.invited_email.toLowerCase().includes(search.toLowerCase()),
+  );
+
+  const memberColumns: DataColumn<any>[] = [
+    {
+      key: "name",
+      header: "Member",
+      sortValue: (m) => m.display_name || "",
+      render: (m) => (
+        <div>
+          <div className="font-medium">{m.display_name || "Member"}</div>
+          <div className="text-xs text-muted-foreground">{m.invited_email}</div>
+        </div>
+      ),
+    },
+    {
+      key: "role",
+      header: "Role",
+      render: (m) => (
+        <Select value={m.role_id} onValueChange={(rid) => updateMutation.mutate({ member_id: m.id, role_id: rid })}>
+          <SelectTrigger className="h-8 w-36 text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {roles.map((r: any) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (m) => m.status,
+      render: (m) => <StatusBadge status={m.status} />,
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (m) =>
+        m.roles?.key !== "owner" ? (
+          <div className="inline-flex items-center gap-1">
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs"
+              onClick={() =>
+                updateMutation.mutate({
+                  member_id: m.id,
+                  status: m.status === "disabled" ? "active" : "disabled",
+                })
+              }
+            >
+              {m.status === "disabled" ? "Enable" : "Disable"}
+            </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7"
+              title="Remove Staff"
+              onClick={() => setConfirmRemove(m)}
+            >
+              <Trash2 className="h-3.5 w-3.5 text-destructive" />
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-muted-foreground">Owner</span>
+        ),
+    },
+  ];
+
+  const logColumns: DataColumn<any>[] = [
+    {
+      key: "time",
+      header: "Timestamp",
+      sortValue: (l) => l.created_at,
+      render: (l) => <span className="text-xs text-muted-foreground">{new Date(l.created_at).toLocaleString()}</span>,
+    },
+    {
+      key: "action",
+      header: "Action",
+      sortValue: (l) => l.action,
+      render: (l) => <span className="font-mono text-xs font-semibold">{l.action}</span>,
+    },
+    {
+      key: "entity",
+      header: "Entity",
+      render: (l) => <span className="text-xs">{l.entity_type}</span>,
+    },
+    {
+      key: "meta",
+      header: "Details",
+      render: (l) => <span className="font-mono text-[11px] text-muted-foreground">{JSON.stringify(l.metadata)}</span>,
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      <div className="card-elevated overflow-x-auto">
-        <div className="p-4 border-b border-border font-bold text-sm">Team Members</div>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              <th className="p-3.5">Member</th>
-              <th className="p-3.5">Email</th>
-              <th className="p-3.5">Role</th>
-              <th className="p-3.5">Status</th>
-              <th className="p-3.5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {members.map((m: any) => (
-              <tr key={m.id} className="border-b border-border/60">
-                <td className="p-3.5 font-semibold">{m.display_name || "Member"}</td>
-                <td className="p-3.5 text-xs text-muted-foreground">{m.invited_email}</td>
-                <td className="p-3.5">
-                  <Select
-                    value={m.role_id}
-                    onValueChange={(rid) => updateMutation.mutate({ member_id: m.id, role_id: rid })}
-                  >
-                    <SelectTrigger className="h-8 w-36 text-xs"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {roles.map((r: any) => (
-                        <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </td>
-                <td className="p-3.5">
-                  <Badge variant="outline" className="capitalize text-[11px]">{m.status}</Badge>
-                </td>
-                <td className="p-3.5 text-right">
-                  {m.roles?.key !== "owner" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs"
-                      onClick={() =>
-                        updateMutation.mutate({
-                          member_id: m.id,
-                          status: m.status === "disabled" ? "active" : "disabled",
-                        })
-                      }
-                    >
-                      {m.status === "disabled" ? "Enable" : "Disable"}
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Tabs defaultValue="members">
+        <TabsList>
+          <TabsTrigger value="members">Team Members</TabsTrigger>
+          <TabsTrigger value="matrix">Permission Matrix</TabsTrigger>
+          <TabsTrigger value="activity">Staff Activity</TabsTrigger>
+        </TabsList>
 
-      {/* Role Permissions Reference */}
-      <div className="card-elevated p-5">
-        <h2 className="text-sm font-bold flex items-center gap-2 mb-3">
-          <ShieldCheck className="h-4 w-4 text-primary" /> Role Permissions Overview
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {roles.map((r: any) => (
-            <div key={r.id} className="rounded-xl border border-border bg-surface p-3.5 text-xs">
-              <div className="font-bold text-sm">{r.name}</div>
-              <p className="text-muted-foreground mt-1">{r.description}</p>
-              <p className="mt-2 font-mono text-[11px] text-primary">
-                {(r.role_permissions ?? []).length} permissions
-              </p>
+        <TabsContent value="members" className="mt-4">
+          <DataTable
+            data={filteredMembers}
+            columns={memberColumns}
+            getRowKey={(m) => m.id}
+            loading={isLoading}
+            searchPlaceholder="Search staff name or email..."
+            searchValue={search}
+            onSearchChange={setSearch}
+            emptyIcon={<UserCog className="h-5 w-5" />}
+            emptyTitle="No team members yet"
+            emptyDescription="Invite managers, cashiers, or accountants with least-privilege permissions."
+          />
+        </TabsContent>
+
+        <TabsContent value="matrix" className="mt-4">
+          <div className="card-elevated overflow-x-auto">
+            <div className="p-4 border-b border-border flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-primary" />
+              <span className="section-title">Role Permission Matrix</span>
             </div>
-          ))}
-        </div>
-      </div>
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-border bg-muted/30 text-left text-muted-foreground">
+                  <th className="p-3">Permission</th>
+                  {roles.map((r: any) => (
+                    <th key={r.id} className="p-3 text-center">{r.name}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {BUSINESS_PERMISSIONS.map((perm) => (
+                  <tr key={perm} className="border-b border-border/50">
+                    <td className="p-3 font-mono text-[11px]">{perm}</td>
+                    {roles.map((r: any) => {
+                      const has = (r.role_permissions ?? []).some((rp: any) => rp.permission_code === perm);
+                      return (
+                        <td key={r.id} className="p-3 text-center">
+                          {has ? (
+                            <Check className="h-4 w-4 text-success mx-auto" />
+                          ) : (
+                            <Minus className="h-3.5 w-3.5 text-muted-foreground/40 mx-auto" />
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
 
-      {/* Activity Audit Logs */}
-      <div className="card-elevated overflow-x-auto">
-        <div className="p-4 border-b border-border font-bold text-sm">Activity Audit Log</div>
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="border-b border-border text-left text-muted-foreground">
-              <th className="p-3">Timestamp</th>
-              <th className="p-3">Action</th>
-              <th className="p-3">Entity</th>
-              <th className="p-3">Details</th>
-            </tr>
-          </thead>
-          <tbody>
-            {logs.map((l: any) => (
-              <tr key={l.id} className="border-b border-border/50">
-                <td className="p-3 text-muted-foreground">{new Date(l.created_at).toLocaleString()}</td>
-                <td className="p-3 font-mono font-semibold">{l.action}</td>
-                <td className="p-3">{l.entity_type}</td>
-                <td className="p-3 font-mono text-muted-foreground">{JSON.stringify(l.metadata)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+        <TabsContent value="activity" className="mt-4">
+          <DataTable
+            data={logs}
+            columns={logColumns}
+            getRowKey={(l) => l.id}
+            loading={isLoading}
+            emptyTitle="No activity logged yet"
+            emptyDescription="Sensitive operations (invoices, payments, role updates, settings) appear here."
+          />
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
@@ -202,31 +332,64 @@ function StaffContent({
               inviteMutation.mutate();
             }}
           >
-            <div className="space-y-1">
-              <Label>Staff Name *</Label>
-              <Input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Sita Gurung" />
-            </div>
-            <div className="space-y-1">
-              <Label>Email *</Label>
-              <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="staff@business.com" />
-            </div>
+            <div className="space-y-1"><Label>Staff Name *</Label><Input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Sita Gurung" /></div>
+            <div className="space-y-1"><Label>Email *</Label><Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="staff@business.com" /></div>
             <div className="space-y-1">
               <Label>Role</Label>
               <Select value={roleId || roles[1]?.id || roles[0]?.id || ""} onValueChange={setRoleId}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {roles.map((r: any) => (
-                    <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>
-                  ))}
-                </SelectContent>
+                <SelectContent>{roles.map((r: any) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <Button type="submit" disabled={inviteMutation.isPending} className="w-full">
-              Send Staff Invite
-            </Button>
+            <Button type="submit" disabled={inviteMutation.isPending} className="w-full">Send Staff Invite</Button>
           </form>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={roleOpen} onOpenChange={setRoleOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Create Custom Staff Role</DialogTitle></DialogHeader>
+          <form
+            className="space-y-3 mt-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              createRoleMutation.mutate();
+            }}
+          >
+            <div className="space-y-1"><Label>Role Name *</Label><Input required value={roleName} onChange={(e) => setRoleName(e.target.value)} placeholder="e.g. Store Supervisor" /></div>
+            <div className="space-y-1"><Label>Description</Label><Input value={roleDesc} onChange={(e) => setRoleDesc(e.target.value)} /></div>
+            <div className="space-y-1.5">
+              <Label>Permissions ({selectedPerms.length} selected)</Label>
+              <div className="grid grid-cols-2 gap-2 rounded-xl border border-border p-3 max-h-56 overflow-y-auto text-xs">
+                {BUSINESS_PERMISSIONS.map((perm) => (
+                  <label key={perm} className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={selectedPerms.includes(perm)}
+                      onChange={(e) =>
+                        setSelectedPerms((prev) =>
+                          e.target.checked ? [...prev, perm] : prev.filter((p) => p !== perm),
+                        )
+                      }
+                    />
+                    <span className="font-mono text-[11px]">{perm}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <Button type="submit" disabled={createRoleMutation.isPending || selectedPerms.length === 0} className="w-full">Create Role</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(confirmRemove)}
+        onOpenChange={(o) => !o && setConfirmRemove(null)}
+        title="Remove Staff Member?"
+        description={`Remove ${confirmRemove?.invited_email} from this business workspace? They will immediately lose access.`}
+        confirmLabel="Remove Member"
+        onConfirm={() => confirmRemove && removeMutation.mutate(confirmRemove.id)}
+      />
     </div>
   );
 }

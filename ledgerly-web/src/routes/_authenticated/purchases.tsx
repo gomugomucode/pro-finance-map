@@ -7,19 +7,21 @@ import {
   listParties,
   listProducts,
   listPurchases,
+  recordPartyPayment,
   returnPurchase,
 } from "@/lib/finance.functions";
 import { computeInvoiceTotals, formatNepaliNumber } from "@/lib/business-accounting";
 import { toMinor } from "@/lib/money";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
+import { ConfirmDialog, DataColumn, DataTable, KpiCard, StatusBadge } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Loader2, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { HandCoins, Loader2, Plus, RotateCcw, ShoppingBag, Trash2 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/purchases")({
   component: PurchasesRoute,
@@ -31,7 +33,7 @@ function PurchasesRoute() {
   return (
     <BusinessPageShell
       title="Purchases & Supplier Bills"
-      subtitle="Record stock purchases from suppliers, track partial payments, and process purchase returns."
+      subtitle="Record inventory purchases, track supplier payables, and handle purchase returns."
       requiredPermission="purchases:read"
       actions={
         <Button size="sm" onClick={() => setOpen(true)}>
@@ -66,6 +68,13 @@ function PurchasesContent({
   setOpen: (v: boolean) => void;
 }) {
   const queryClient = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [confirmReturn, setConfirmReturn] = useState<any | null>(null);
+  const [payPurchase, setPayPurchase] = useState<any | null>(null);
+  const [payAmt, setPayAmt] = useState("0");
+  const [payAcc, setPayAcc] = useState("");
+
   const purchasesQuery = useQuery({
     queryKey: ["business_purchases", businessId],
     queryFn: () => listPurchases({ data: { business_id: businessId } }),
@@ -116,6 +125,16 @@ function PurchasesContent({
     }
   }, [lines, discountMajor, paidMajor]);
 
+  const invalidateAll = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["business_purchases", businessId] }),
+      queryClient.invalidateQueries({ queryKey: ["business_dashboard", businessId] }),
+      queryClient.invalidateQueries({ queryKey: ["business_products", businessId] }),
+      queryClient.invalidateQueries({ queryKey: ["business_parties", businessId] }),
+      queryClient.invalidateQueries({ queryKey: ["business_accounts", businessId] }),
+    ]);
+  };
+
   const createMutation = useMutation({
     mutationFn: () =>
       createPurchase({
@@ -137,12 +156,8 @@ function PurchasesContent({
         },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["business_purchases", businessId] });
-      await queryClient.invalidateQueries({ queryKey: ["business_dashboard", businessId] });
-      await queryClient.invalidateQueries({ queryKey: ["business_products", businessId] });
-      await queryClient.invalidateQueries({ queryKey: ["business_parties", businessId] });
-      await queryClient.invalidateQueries({ queryKey: ["business_accounts", businessId] });
-      toast.success("Purchase recorded and inventory increased!");
+      await invalidateAll();
+      toast.success("Purchase recorded and inventory increased.");
       setOpen(false);
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to save purchase"),
@@ -152,89 +167,183 @@ function PurchasesContent({
     mutationFn: (purchaseId: string) =>
       returnPurchase({ data: { business_id: businessId, purchase_id: purchaseId } }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["business_purchases", businessId] });
-      await queryClient.invalidateQueries({ queryKey: ["business_products", businessId] });
-      await queryClient.invalidateQueries({ queryKey: ["business_parties", businessId] });
+      await invalidateAll();
       toast.success("Purchase return processed.");
+      setConfirmReturn(null);
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Return failed"),
   });
 
+  const payMutation = useMutation({
+    mutationFn: () =>
+      recordPartyPayment({
+        data: {
+          business_id: businessId,
+          party_id: payPurchase.party_id,
+          direction: "out",
+          purchase_id: payPurchase.id,
+          amount_minor: toMinor(Number(payAmt) || 0),
+          account_id: payAcc || accounts[0]?.id || null,
+          payment_method: "bank",
+          note: `Payment for ${payPurchase.bill_number}`,
+        },
+      }),
+    onSuccess: async () => {
+      await invalidateAll();
+      toast.success("Supplier payment recorded.");
+      setPayPurchase(null);
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Payment failed"),
+  });
+
+  const valid = purchases.filter((p: any) => p.status !== "returned" && p.status !== "cancelled");
+  const totalPur = valid.reduce((s: number, p: any) => s + Number(p.total_minor), 0);
+  const totalPaid = valid.reduce((s: number, p: any) => s + Number(p.paid_minor), 0);
+  const totalDue = valid.reduce((s: number, p: any) => s + Number(p.due_minor), 0);
+
+  const filtered = purchases.filter((p: any) => {
+    const matchStatus = statusFilter === "all" || p.status === statusFilter;
+    const matchSearch =
+      !search ||
+      p.bill_number.toLowerCase().includes(search.toLowerCase()) ||
+      (p.parties?.name ?? "").toLowerCase().includes(search.toLowerCase());
+    return matchStatus && matchSearch;
+  });
+
+  const columns: DataColumn<any>[] = [
+    {
+      key: "bill_number",
+      header: "Bill #",
+      sortValue: (p) => p.bill_number,
+      render: (p) => <span className="font-mono font-semibold">{p.bill_number}</span>,
+    },
+    {
+      key: "supplier",
+      header: "Supplier",
+      sortValue: (p) => p.parties?.name || "Cash Supplier",
+      render: (p) => p.parties?.name || <span className="text-muted-foreground">Cash Supplier</span>,
+    },
+    {
+      key: "date",
+      header: "Date",
+      sortValue: (p) => p.billed_at,
+      render: (p) => <span className="text-xs text-muted-foreground">{new Date(p.billed_at).toLocaleDateString()}</span>,
+    },
+    {
+      key: "total",
+      header: "Total",
+      align: "right",
+      sortValue: (p) => Number(p.total_minor),
+      render: (p) => <span className="font-mono font-semibold">{formatNepaliNumber(p.total_minor, currency)}</span>,
+    },
+    {
+      key: "paid",
+      header: "Paid",
+      align: "right",
+      sortValue: (p) => Number(p.paid_minor),
+      render: (p) => <span className="font-mono text-success">{formatNepaliNumber(p.paid_minor, currency)}</span>,
+    },
+    {
+      key: "due",
+      header: "Payable",
+      align: "right",
+      sortValue: (p) => Number(p.due_minor),
+      render: (p) => (
+        <span className={`font-mono ${p.due_minor > 0 ? "text-destructive font-medium" : "text-muted-foreground"}`}>
+          {formatNepaliNumber(p.due_minor, currency)}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (p) => p.status,
+      render: (p) => <StatusBadge status={p.status} />,
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (p) => (
+        <div className="inline-flex items-center gap-1">
+          {canWrite && p.party_id && p.due_minor > 0 && p.status !== "returned" && (
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7"
+              title="Pay Supplier"
+              onClick={() => {
+                setPayPurchase(p);
+                setPayAmt((p.due_minor / 100).toString());
+              }}
+            >
+              <HandCoins className="h-3.5 w-3.5 text-primary" />
+            </Button>
+          )}
+          {canWrite && p.status !== "returned" && (
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7"
+              title="Purchase Return"
+              onClick={() => setConfirmReturn(p)}
+            >
+              <RotateCcw className="h-3.5 w-3.5 text-destructive" />
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <div className="space-y-5">
-      <div className="card-elevated overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              <th className="p-3.5">Bill #</th>
-              <th className="p-3.5">Supplier</th>
-              <th className="p-3.5">Date</th>
-              <th className="p-3.5 text-right">Total</th>
-              <th className="p-3.5 text-right">Paid</th>
-              <th className="p-3.5 text-right">Due</th>
-              <th className="p-3.5">Status</th>
-              <th className="p-3.5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {purchases.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="p-8 text-center text-muted-foreground text-xs">
-                  No purchase bills recorded yet.
-                </td>
-              </tr>
-            ) : (
-              purchases.map((p: any) => (
-                <tr key={p.id} className="border-b border-border/60 hover:bg-muted/30">
-                  <td className="p-3.5 font-mono font-semibold">{p.bill_number}</td>
-                  <td className="p-3.5">{p.parties?.name || "Cash Supplier"}</td>
-                  <td className="p-3.5 text-xs text-muted-foreground">
-                    {new Date(p.billed_at).toLocaleDateString()}
-                  </td>
-                  <td className="p-3.5 text-right font-mono font-semibold">
-                    {formatNepaliNumber(p.total_minor, currency)}
-                  </td>
-                  <td className="p-3.5 text-right font-mono text-primary">
-                    {formatNepaliNumber(p.paid_minor, currency)}
-                  </td>
-                  <td className="p-3.5 text-right font-mono text-destructive">
-                    {formatNepaliNumber(p.due_minor, currency)}
-                  </td>
-                  <td className="p-3.5">
-                    <Badge variant="outline" className="capitalize text-[11px]">
-                      {p.status}
-                    </Badge>
-                  </td>
-                  <td className="p-3.5 text-right">
-                    {canWrite && p.status !== "returned" && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        title="Process Purchase Return"
-                        onClick={() => {
-                          if (window.confirm(`Return purchase ${p.bill_number}?`)) {
-                            returnMutation.mutate(p.id);
-                          }
-                        }}
-                      >
-                        <RotateCcw className="h-4 w-4 text-destructive" />
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+    <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard label="Total Purchases" value={formatNepaliNumber(totalPur, currency)} icon={<ShoppingBag className="h-4 w-4" />} />
+        <KpiCard label="Paid to Suppliers" value={formatNepaliNumber(totalPaid, currency)} trendTone="positive" />
+        <KpiCard label="Payable Due" value={formatNepaliNumber(totalDue, currency)} trendTone="negative" />
+        <KpiCard label="Bills Count" value={String(filtered.length)} />
       </div>
 
-      <Dialog open={open && canWrite} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Record Purchase Bill</DialogTitle>
-          </DialogHeader>
+      <DataTable
+        data={filtered}
+        columns={columns}
+        getRowKey={(p) => p.id}
+        loading={purchasesQuery.isLoading}
+        searchPlaceholder="Search bill # or supplier..."
+        searchValue={search}
+        onSearchChange={setSearch}
+        emptyIcon={<ShoppingBag className="h-5 w-5" />}
+        emptyTitle="No purchase bills yet"
+        emptyDescription="Record a supplier purchase to increment inventory stock and track payables."
+        emptyAction={
+          canWrite ? (
+            <Button size="sm" onClick={() => setOpen(true)}>
+              <Plus className="mr-1.5 h-4 w-4" /> Record Purchase
+            </Button>
+          ) : undefined
+        }
+        toolbar={
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="h-9 w-36 text-xs bg-card"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Statuses</SelectItem>
+              <SelectItem value="paid">Paid</SelectItem>
+              <SelectItem value="partial">Partial</SelectItem>
+              <SelectItem value="unpaid">Unpaid</SelectItem>
+              <SelectItem value="returned">Returned</SelectItem>
+            </SelectContent>
+          </Select>
+        }
+      />
+
+      <Sheet open={open && canWrite} onOpenChange={setOpen}>
+        <SheetContent className="w-full sm:max-w-2xl overflow-y-auto">
+          <SheetHeader className="border-b border-border pb-4">
+            <SheetTitle>Record Purchase Bill</SheetTitle>
+          </SheetHeader>
           <form
-            className="space-y-4 mt-2"
+            className="space-y-5 py-4"
             onSubmit={(e) => {
               e.preventDefault();
               createMutation.mutate();
@@ -247,9 +356,7 @@ function PurchasesContent({
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="cash_supplier">Direct / Cash Supplier</SelectItem>
-                    {suppliers.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
-                    ))}
+                    {suppliers.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -258,9 +365,7 @@ function PurchasesContent({
                 <Select value={accountId || accounts[0]?.id || ""} onValueChange={setAccountId}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {accounts.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
-                    ))}
+                    {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -284,8 +389,8 @@ function PurchasesContent({
                 </Button>
               </div>
               {lines.map((line, idx) => (
-                <div key={idx} className="grid grid-cols-12 gap-2 items-end rounded-xl border border-border p-2.5">
-                  <div className="col-span-12 sm:col-span-5 space-y-1">
+                <div key={idx} className="grid grid-cols-12 gap-2 items-end rounded-xl border border-border bg-muted/20 p-3">
+                  <div className="col-span-12 sm:col-span-5 space-y-1.5">
                     <Select
                       value={line.product_id}
                       onValueChange={(val) => {
@@ -293,12 +398,7 @@ function PurchasesContent({
                         setLines((prev) =>
                           prev.map((x, i) =>
                             i === idx && prod
-                              ? {
-                                  ...x,
-                                  product_id: prod.id,
-                                  item_name: prod.name,
-                                  unit_cost: (prod.purchase_price_minor / 100).toString(),
-                                }
+                              ? { ...x, product_id: prod.id, item_name: prod.name, unit_cost: (prod.purchase_price_minor / 100).toString() }
                               : x,
                           ),
                         );
@@ -306,9 +406,7 @@ function PurchasesContent({
                     >
                       <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Pick inventory item" /></SelectTrigger>
                       <SelectContent>
-                        {products.map((p) => (
-                          <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-                        ))}
+                        {products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                       </SelectContent>
                     </Select>
                     <Input
@@ -329,15 +427,13 @@ function PurchasesContent({
                       step="0.001"
                       value={line.quantity}
                       onChange={(e) =>
-                        setLines((prev) =>
-                          prev.map((x, i) => (i === idx ? { ...x, quantity: Number(e.target.value) } : x)),
-                        )
+                        setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, quantity: Number(e.target.value) } : x)))
                       }
                       className="h-8 text-xs"
                     />
                   </div>
                   <div className="col-span-4 sm:col-span-2 space-y-1">
-                    <span className="text-[11px] text-muted-foreground">Unit Cost</span>
+                    <span className="text-[11px] text-muted-foreground">Cost</span>
                     <Input
                       type="number"
                       min="0"
@@ -349,7 +445,7 @@ function PurchasesContent({
                       className="h-8 text-xs"
                     />
                   </div>
-                  <div className="col-span-2 space-y-1">
+                  <div className="col-span-3 sm:col-span-2 space-y-1">
                     <span className="text-[11px] text-muted-foreground">Tax %</span>
                     <Input
                       type="number"
@@ -362,15 +458,16 @@ function PurchasesContent({
                       className="h-8 text-xs"
                     />
                   </div>
-                  <div className="col-span-2 flex justify-end">
+                  <div className="col-span-1 flex justify-end">
                     {lines.length > 1 && (
                       <Button
                         type="button"
                         size="icon"
                         variant="ghost"
+                        className="h-8 w-8"
                         onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
                       >
-                        <Trash2 className="h-4 w-4 text-destructive" />
+                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
                       </Button>
                     )}
                   </div>
@@ -401,7 +498,7 @@ function PurchasesContent({
             </div>
 
             {preview && (
-              <div className="rounded-xl border border-border bg-surface p-3 text-xs flex justify-between">
+              <div className="rounded-xl border border-border bg-muted/30 p-3 text-xs flex justify-between">
                 <span>Total Bill: <strong className="font-mono">{formatNepaliNumber(preview.totalMinor, currency)}</strong></span>
                 <span>Payable Due: <strong className="font-mono text-destructive">{formatNepaliNumber(preview.dueMinor, currency)}</strong></span>
               </div>
@@ -412,8 +509,47 @@ function PurchasesContent({
               Save Purchase Bill
             </Button>
           </form>
+        </SheetContent>
+      </Sheet>
+
+      <Dialog open={Boolean(payPurchase)} onOpenChange={(o) => !o && setPayPurchase(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Pay Supplier — {payPurchase?.bill_number}</DialogTitle>
+          </DialogHeader>
+          <form
+            className="space-y-3 mt-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              payMutation.mutate();
+            }}
+          >
+            <div className="space-y-1">
+              <Label>Amount Paid *</Label>
+              <Input type="number" step="0.01" min="0.01" required value={payAmt} onChange={(e) => setPayAmt(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label>Paid From</Label>
+              <Select value={payAcc || accounts[0]?.id || ""} onValueChange={setPayAcc}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button type="submit" disabled={payMutation.isPending} className="w-full">Record Payment</Button>
+          </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(confirmReturn)}
+        onOpenChange={(o) => !o && setConfirmReturn(null)}
+        title="Process Purchase Return?"
+        description={`This will deduct purchased quantities from stock and adjust supplier balance for ${confirmReturn?.bill_number}.`}
+        confirmLabel="Process Return"
+        onConfirm={() => confirmReturn && returnMutation.mutate(confirmReturn.id)}
+      />
     </div>
   );
 }

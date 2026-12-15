@@ -1,19 +1,26 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { adjustProductStock, createProduct, listProducts } from "@/lib/finance.functions";
+import {
+  adjustProductStock,
+  createProduct,
+  createProductCategory,
+  listProducts,
+  updateProduct,
+} from "@/lib/finance.functions";
 import { computeInventoryValuation, formatNepaliNumber } from "@/lib/business-accounting";
 import { toMinor } from "@/lib/money";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
+import { DataColumn, DataTable, KpiCard, StatusBadge } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ArrowUpDown, Loader2, Plus } from "lucide-react";
+import { ArrowUpDown, Loader2, Package, Pencil, Plus } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/inventory")({
   component: InventoryRoute,
@@ -25,7 +32,7 @@ function InventoryRoute() {
   return (
     <BusinessPageShell
       title="Inventory & Stock"
-      subtitle="Manage products, SKU/barcodes, pricing tiers, stock thresholds, and movement history."
+      subtitle="Manage products, SKU/barcodes, stock valuation, adjustments, and movement history."
       requiredPermission="inventory:read"
       actions={
         <Button size="sm" onClick={() => setAddOpen(true)}>
@@ -61,13 +68,15 @@ function InventoryContent({
 }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
+  const [catFilter, setCatFilter] = useState("all");
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [adjustProd, setAdjustProd] = useState<any | null>(null);
+  const [editProd, setEditProd] = useState<any | null>(null);
+  const [newCatName, setNewCatName] = useState("");
   const [adjDir, setAdjDir] = useState<"in" | "out">("in");
   const [adjQty, setAdjQty] = useState("1");
   const [adjNote, setAdjNote] = useState("");
 
-  // New product form
   const [name, setName] = useState("");
   const [sku, setSku] = useState("");
   const [barcode, setBarcode] = useState("");
@@ -78,7 +87,7 @@ function InventoryContent({
   const [stock, setStock] = useState("0");
   const [minThreshold, setMinThreshold] = useState("5");
 
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["business_products", businessId],
     queryFn: () => listProducts({ data: { business_id: businessId } }),
   });
@@ -118,13 +127,37 @@ function InventoryContent({
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["business_products", businessId] });
-      toast.success("Product added to inventory!");
+      toast.success("Product added to inventory.");
       setAddOpen(false);
       setName("");
       setSku("");
       setBarcode("");
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to create product"),
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: () =>
+      updateProduct({
+        data: {
+          business_id: businessId,
+          product_id: editProd.id,
+          category_id: editProd.category_id === "none" ? null : editProd.category_id,
+          name: editProd.name,
+          sku: editProd.sku || null,
+          barcode: editProd.barcode || null,
+          unit: editProd.unit,
+          purchase_price_minor: toMinor(Number(editProd.purchaseMajor) || 0),
+          selling_price_minor: toMinor(Number(editProd.sellingMajor) || 0),
+          min_stock_threshold: Number(editProd.min_stock_threshold) || 0,
+        },
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["business_products", businessId] });
+      toast.success("Product updated.");
+      setEditProd(null);
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Update failed"),
   });
 
   const adjustMutation = useMutation({
@@ -147,41 +180,157 @@ function InventoryContent({
     onError: (err) => toast.error(err instanceof Error ? err.message : "Adjustment failed"),
   });
 
+  const catMutation = useMutation({
+    mutationFn: () => createProductCategory({ data: { business_id: businessId, name: newCatName } }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["business_products", businessId] });
+      toast.success("Category created.");
+      setNewCatName("");
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Failed"),
+  });
+
   const filtered = products.filter((p) => {
     const matchText =
       !search ||
       p.name.toLowerCase().includes(search.toLowerCase()) ||
       (p.sku ?? "").toLowerCase().includes(search.toLowerCase()) ||
       (p.barcode ?? "").toLowerCase().includes(search.toLowerCase());
+    const matchCat = catFilter === "all" || p.category_id === catFilter;
     const isLow = Number(p.current_stock) <= Number(p.min_stock_threshold);
-    return matchText && (!lowStockOnly || isLow);
+    return matchText && matchCat && (!lowStockOnly || isLow);
   });
 
+  const productColumns: DataColumn<any>[] = [
+    {
+      key: "name",
+      header: "Product",
+      sortValue: (p) => p.name,
+      render: (p) => (
+        <div className="flex items-center gap-3">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-border bg-muted/50 text-xs font-semibold text-muted-foreground">
+            {p.name.slice(0, 2).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="font-medium truncate">{p.name}</div>
+            <div className="text-[11px] text-muted-foreground">
+              {p.product_categories?.name || "Uncategorized"}
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "sku",
+      header: "SKU / Barcode",
+      sortValue: (p) => p.sku || "",
+      render: (p) => (
+        <span className="font-mono text-xs text-muted-foreground">
+          {p.sku || "—"} {p.barcode ? `· ${p.barcode}` : ""}
+        </span>
+      ),
+    },
+    {
+      key: "purchase",
+      header: "Cost Price",
+      align: "right",
+      sortValue: (p) => p.purchase_price_minor,
+      render: (p) => <span className="font-mono">{formatNepaliNumber(p.purchase_price_minor, currency)}</span>,
+    },
+    {
+      key: "selling",
+      header: "Selling Price",
+      align: "right",
+      sortValue: (p) => p.selling_price_minor,
+      render: (p) => <span className="font-mono font-semibold">{formatNepaliNumber(p.selling_price_minor, currency)}</span>,
+    },
+    {
+      key: "stock",
+      header: "Stock Status",
+      align: "right",
+      sortValue: (p) => Number(p.current_stock),
+      render: (p) => {
+        const qty = Number(p.current_stock);
+        const status = qty <= 0 ? "out_of_stock" : qty <= Number(p.min_stock_threshold) ? "low_stock" : "in_stock";
+        return <StatusBadge status={status} label={`${qty} ${p.unit}`} />;
+      },
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (p) =>
+        canWrite ? (
+          <div className="inline-flex items-center gap-1">
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7"
+              title="Edit Product"
+              onClick={() =>
+                setEditProd({
+                  ...p,
+                  category_id: p.category_id ?? "none",
+                  purchaseMajor: (p.purchase_price_minor / 100).toString(),
+                  sellingMajor: (p.selling_price_minor / 100).toString(),
+                })
+              }
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setAdjustProd(p)}>
+              <ArrowUpDown className="mr-1 h-3 w-3" /> Adjust
+            </Button>
+          </div>
+        ) : null,
+    },
+  ];
+
+  const movementColumns: DataColumn<any>[] = [
+    {
+      key: "date",
+      header: "Date",
+      sortValue: (m) => m.created_at,
+      render: (m) => <span className="text-xs text-muted-foreground">{new Date(m.created_at).toLocaleString()}</span>,
+    },
+    {
+      key: "product",
+      header: "Product",
+      sortValue: (m) => m.products?.name || "",
+      render: (m) => <span className="font-medium">{m.products?.name || "—"}</span>,
+    },
+    {
+      key: "type",
+      header: "Type",
+      sortValue: (m) => m.movement_type,
+      render: (m) => <StatusBadge status={m.movement_type.includes("in") ? "in_stock" : "returned"} label={m.movement_type} />,
+    },
+    {
+      key: "qty",
+      header: "Quantity",
+      align: "right",
+      sortValue: (m) => Number(m.quantity),
+      render: (m) => <span className="font-mono font-semibold">{m.quantity} {m.products?.unit || ""}</span>,
+    },
+    {
+      key: "note",
+      header: "Note",
+      render: (m) => <span className="text-xs text-muted-foreground">{m.note || "—"}</span>,
+    },
+  ];
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="card-elevated p-4">
-          <div className="text-xs text-muted-foreground">Total Products</div>
-          <div className="mt-1 text-xl font-bold tabular">{valuation.totalProducts}</div>
-        </div>
-        <div className="card-elevated p-4">
-          <div className="text-xs text-muted-foreground">Cost Valuation</div>
-          <div className="mt-1 text-xl font-bold tabular">
-            {formatNepaliNumber(valuation.totalCostValueMinor, currency)}
-          </div>
-        </div>
-        <div className="card-elevated p-4">
-          <div className="text-xs text-muted-foreground">Retail Value</div>
-          <div className="mt-1 text-xl font-bold tabular text-primary">
-            {formatNepaliNumber(valuation.totalRetailValueMinor, currency)}
-          </div>
-        </div>
-        <div className="card-elevated p-4">
-          <div className="text-xs text-muted-foreground">Low / Out of Stock</div>
-          <div className="mt-1 text-xl font-bold tabular text-warning">
-            {valuation.lowStockCount + valuation.outOfStockCount}
-          </div>
-        </div>
+        <KpiCard label="Total Products" value={String(valuation.totalProducts)} icon={<Package className="h-4 w-4" />} />
+        <KpiCard label="Cost Valuation" value={formatNepaliNumber(valuation.totalCostValueMinor, currency)} />
+        <KpiCard label="Retail Valuation" value={formatNepaliNumber(valuation.totalRetailValueMinor, currency)} trendTone="positive" />
+        <KpiCard
+          label="Low / Out of Stock"
+          value={String(valuation.lowStockCount + valuation.outOfStockCount)}
+          comparison={`${valuation.outOfStockCount} out of stock`}
+          trendTone={valuation.lowStockCount + valuation.outOfStockCount > 0 ? "negative" : "neutral"}
+        />
       </div>
 
       <Tabs defaultValue="products">
@@ -190,185 +339,113 @@ function InventoryContent({
           <TabsTrigger value="movements">Stock Movements</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="products" className="space-y-4 mt-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <Input
-              placeholder="Search name, SKU, or barcode..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="max-w-xs"
-            />
-            <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
-              <input
-                type="checkbox"
-                checked={lowStockOnly}
-                onChange={(e) => setLowStockOnly(e.target.checked)}
-              />
-              Low-stock items only
-            </label>
-          </div>
-
-          <div className="card-elevated overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                  <th className="p-3.5">Product</th>
-                  <th className="p-3.5">SKU / Barcode</th>
-                  <th className="p-3.5 text-right">Purchase Price</th>
-                  <th className="p-3.5 text-right">Selling Price</th>
-                  <th className="p-3.5 text-right">Stock</th>
-                  <th className="p-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="p-8 text-center text-xs text-muted-foreground">
-                      No products found.
-                    </td>
-                  </tr>
-                ) : (
-                  filtered.map((p) => {
-                    const isLow = Number(p.current_stock) <= Number(p.min_stock_threshold);
-                    return (
-                      <tr key={p.id} className="border-b border-border/60 hover:bg-muted/30">
-                        <td className="p-3.5">
-                          <div className="font-semibold">{p.name}</div>
-                          <div className="text-[11px] text-muted-foreground">
-                            {p.product_categories?.name || "Uncategorized"}
-                          </div>
-                        </td>
-                        <td className="p-3.5 text-xs font-mono text-muted-foreground">
-                          {p.sku || "—"} {p.barcode ? `/ ${p.barcode}` : ""}
-                        </td>
-                        <td className="p-3.5 text-right font-mono">
-                          {formatNepaliNumber(p.purchase_price_minor, currency)}
-                        </td>
-                        <td className="p-3.5 text-right font-mono font-semibold">
-                          {formatNepaliNumber(p.selling_price_minor, currency)}
-                        </td>
-                        <td className="p-3.5 text-right">
-                          <Badge
-                            variant="outline"
-                            className={isLow ? "border-warning/50 text-warning" : "border-primary/40 text-primary"}
-                          >
-                            {p.current_stock} {p.unit}
-                          </Badge>
-                        </td>
-                        <td className="p-3.5 text-right">
-                          {canWrite && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => setAdjustProd(p)}
-                              className="text-xs h-7"
-                            >
-                              <ArrowUpDown className="mr-1 h-3 w-3" /> Adjust
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
+        <TabsContent value="products" className="mt-4">
+          <DataTable
+            data={filtered}
+            columns={productColumns}
+            getRowKey={(p) => p.id}
+            loading={isLoading}
+            searchPlaceholder="Search name, SKU, or barcode..."
+            searchValue={search}
+            onSearchChange={setSearch}
+            emptyIcon={<Package className="h-5 w-5" />}
+            emptyTitle="No products in catalog"
+            emptyDescription="Add your first product with SKU, pricing, and opening stock threshold."
+            emptyAction={
+              canWrite ? (
+                <Button size="sm" onClick={() => setAddOpen(true)}>
+                  <Plus className="mr-1.5 h-4 w-4" /> Add Product
+                </Button>
+              ) : undefined
+            }
+            toolbar={
+              <>
+                <Select value={catFilter} onValueChange={setCatFilter}>
+                  <SelectTrigger className="h-9 w-40 text-xs bg-card"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Categories</SelectItem>
+                    {categories.map((c: any) => (
+                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <label className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 h-9 text-xs font-medium cursor-pointer">
+                  <input type="checkbox" checked={lowStockOnly} onChange={(e) => setLowStockOnly(e.target.checked)} />
+                  Low stock only
+                </label>
+                {canWrite && (
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      placeholder="New category..."
+                      value={newCatName}
+                      onChange={(e) => setNewCatName(e.target.value)}
+                      className="w-36 h-9 text-xs bg-card"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-9 text-xs"
+                      disabled={!newCatName.trim() || catMutation.isPending}
+                      onClick={() => catMutation.mutate()}
+                    >
+                      + Category
+                    </Button>
+                  </div>
                 )}
-              </tbody>
-            </table>
-          </div>
+              </>
+            }
+          />
         </TabsContent>
 
         <TabsContent value="movements" className="mt-4">
-          <div className="card-elevated overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                  <th className="p-3.5">Date</th>
-                  <th className="p-3.5">Product</th>
-                  <th className="p-3.5">Type</th>
-                  <th className="p-3.5 text-right">Qty</th>
-                  <th className="p-3.5">Note</th>
-                </tr>
-              </thead>
-              <tbody>
-                {movements.map((m: any) => (
-                  <tr key={m.id} className="border-b border-border/60">
-                    <td className="p-3.5 text-xs text-muted-foreground">
-                      {new Date(m.created_at).toLocaleString()}
-                    </td>
-                    <td className="p-3.5 font-medium">{m.products?.name || "—"}</td>
-                    <td className="p-3.5">
-                      <Badge variant="outline" className="text-[11px]">{m.movement_type}</Badge>
-                    </td>
-                    <td className="p-3.5 text-right font-mono font-semibold">
-                      {m.quantity} {m.products?.unit || ""}
-                    </td>
-                    <td className="p-3.5 text-xs text-muted-foreground">{m.note || "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            data={movements}
+            columns={movementColumns}
+            getRowKey={(m) => m.id}
+            loading={isLoading}
+            emptyTitle="No stock movements yet"
+            emptyDescription="Sales, purchases, and manual adjustments will appear here automatically."
+          />
         </TabsContent>
       </Tabs>
 
-      {/* Add Product Dialog */}
-      <Dialog open={addOpen && canWrite} onOpenChange={setAddOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Add Inventory Product</DialogTitle>
-          </DialogHeader>
+      {/* Add / Edit Product Slide-Over Drawer */}
+      <Sheet open={addOpen && canWrite} onOpenChange={setAddOpen}>
+        <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+          <SheetHeader className="border-b border-border pb-4">
+            <SheetTitle>Add Inventory Product</SheetTitle>
+          </SheetHeader>
           <form
-            className="space-y-3 mt-2"
+            className="space-y-4 py-4"
             onSubmit={(e) => {
               e.preventDefault();
               createMutation.mutate();
             }}
           >
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <Label>Product Name *</Label>
               <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Basmati Rice 25kg" />
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <div className="space-y-1">
-                <Label>SKU</Label>
-                <Input value={sku} onChange={(e) => setSku(e.target.value)} placeholder="RICE-25" />
-              </div>
-              <div className="space-y-1">
-                <Label>Barcode</Label>
-                <Input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="890..." />
-              </div>
-              <div className="space-y-1">
-                <Label>Unit</Label>
-                <Input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="pcs / kg / box" />
-              </div>
+              <div className="space-y-1.5"><Label>SKU</Label><Input value={sku} onChange={(e) => setSku(e.target.value)} placeholder="RICE-25" /></div>
+              <div className="space-y-1.5"><Label>Barcode</Label><Input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="890..." /></div>
+              <div className="space-y-1.5"><Label>Unit</Label><Input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="pcs" /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label>Purchase Price</Label>
-                <Input type="number" step="0.01" min="0" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label>Selling Price</Label>
-                <Input type="number" step="0.01" min="0" value={sellingPrice} onChange={(e) => setSellingPrice(e.target.value)} />
-              </div>
+              <div className="space-y-1.5"><Label>Purchase Price</Label><Input type="number" step="0.01" min="0" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} /></div>
+              <div className="space-y-1.5"><Label>Selling Price</Label><Input type="number" step="0.01" min="0" value={sellingPrice} onChange={(e) => setSellingPrice(e.target.value)} /></div>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <div className="space-y-1">
-                <Label>Opening Stock</Label>
-                <Input type="number" step="0.001" min="0" value={stock} onChange={(e) => setStock(e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label>Low Stock Alert</Label>
-                <Input type="number" step="0.001" min="0" value={minThreshold} onChange={(e) => setMinThreshold(e.target.value)} />
-              </div>
-              <div className="space-y-1">
+              <div className="space-y-1.5"><Label>Opening Stock</Label><Input type="number" step="0.001" min="0" value={stock} onChange={(e) => setStock(e.target.value)} /></div>
+              <div className="space-y-1.5"><Label>Min Threshold</Label><Input type="number" step="0.001" min="0" value={minThreshold} onChange={(e) => setMinThreshold(e.target.value)} /></div>
+              <div className="space-y-1.5">
                 <Label>Category</Label>
                 <Select value={categoryId} onValueChange={setCategoryId}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Uncategorized</SelectItem>
-                    {categories.map((c: any) => (
-                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                    ))}
+                    {categories.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -378,15 +455,54 @@ function InventoryContent({
               Save Product
             </Button>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
-      {/* Adjust Stock Dialog */}
+      <Sheet open={Boolean(editProd)} onOpenChange={(o) => !o && setEditProd(null)}>
+        <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+          <SheetHeader className="border-b border-border pb-4">
+            <SheetTitle>Edit Product</SheetTitle>
+          </SheetHeader>
+          {editProd && (
+            <form
+              className="space-y-4 py-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                updateMutation.mutate();
+              }}
+            >
+              <div className="space-y-1.5"><Label>Product Name *</Label><Input required value={editProd.name} onChange={(e) => setEditProd({ ...editProd, name: e.target.value })} /></div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-1.5"><Label>SKU</Label><Input value={editProd.sku ?? ""} onChange={(e) => setEditProd({ ...editProd, sku: e.target.value })} /></div>
+                <div className="space-y-1.5"><Label>Barcode</Label><Input value={editProd.barcode ?? ""} onChange={(e) => setEditProd({ ...editProd, barcode: e.target.value })} /></div>
+                <div className="space-y-1.5"><Label>Unit</Label><Input value={editProd.unit} onChange={(e) => setEditProd({ ...editProd, unit: e.target.value })} /></div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5"><Label>Purchase Price</Label><Input type="number" step="0.01" value={editProd.purchaseMajor} onChange={(e) => setEditProd({ ...editProd, purchaseMajor: e.target.value })} /></div>
+                <div className="space-y-1.5"><Label>Selling Price</Label><Input type="number" step="0.01" value={editProd.sellingMajor} onChange={(e) => setEditProd({ ...editProd, sellingMajor: e.target.value })} /></div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5"><Label>Min Threshold</Label><Input type="number" step="0.001" value={editProd.min_stock_threshold} onChange={(e) => setEditProd({ ...editProd, min_stock_threshold: e.target.value })} /></div>
+                <div className="space-y-1.5">
+                  <Label>Category</Label>
+                  <Select value={editProd.category_id} onValueChange={(v) => setEditProd({ ...editProd, category_id: v })}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Uncategorized</SelectItem>
+                      {categories.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <Button type="submit" disabled={updateMutation.isPending} className="w-full">Save Changes</Button>
+            </form>
+          )}
+        </SheetContent>
+      </Sheet>
+
       <Dialog open={Boolean(adjustProd)} onOpenChange={(o) => !o && setAdjustProd(null)}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Adjust Stock: {adjustProd?.name}</DialogTitle>
-          </DialogHeader>
+          <DialogHeader><DialogTitle>Adjust Stock — {adjustProd?.name}</DialogTitle></DialogHeader>
           <form
             className="space-y-3 mt-2"
             onSubmit={(e) => {
@@ -405,18 +521,10 @@ function InventoryContent({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1">
-                <Label>Quantity</Label>
-                <Input type="number" step="0.001" min="0.001" value={adjQty} onChange={(e) => setAdjQty(e.target.value)} />
-              </div>
+              <div className="space-y-1"><Label>Quantity</Label><Input type="number" step="0.001" min="0.001" value={adjQty} onChange={(e) => setAdjQty(e.target.value)} /></div>
             </div>
-            <div className="space-y-1">
-              <Label>Reason / Note</Label>
-              <Input value={adjNote} onChange={(e) => setAdjNote(e.target.value)} placeholder="Damaged, physical recount, etc." />
-            </div>
-            <Button type="submit" disabled={adjustMutation.isPending} className="w-full">
-              Apply Adjustment
-            </Button>
+            <div className="space-y-1"><Label>Reason / Note</Label><Input value={adjNote} onChange={(e) => setAdjNote(e.target.value)} placeholder="Damaged, recount, etc." /></div>
+            <Button type="submit" disabled={adjustMutation.isPending} className="w-full">Apply Adjustment</Button>
           </form>
         </DialogContent>
       </Dialog>

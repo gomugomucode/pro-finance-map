@@ -1,22 +1,24 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { useTheme } from "@/hooks/useTheme";
+import { Button } from "@/components/ui/button";
 import {
   ArrowRight,
   BarChart3,
   Bell,
   Building2,
   Check,
-  ChevronDown,
-  CreditCard,
   FileSpreadsheet,
   FileText,
   Landmark,
   Menu,
+  Moon,
   Package,
   Plus,
   Receipt,
   ShieldCheck,
   Store,
+  Sun,
   TrendingUp,
   Users,
   X,
@@ -26,119 +28,94 @@ export const Route = createFileRoute("/")({
   component: MarketingLanding,
 });
 
-const INDUSTRIES = [
-  "Kirana & General Store",
-  "Electronics & Mobile",
-  "Hardware & Sanitary",
-  "Clothing & Apparel",
-  "Pharmacy & Healthcare",
-  "Food & Beverages",
-  "Auto Parts & Garage",
-  "Stationery & Books",
-  "Cosmetics & Salon",
-  "Furniture & Decor",
-  "Agriculture & Agrovet",
-  "Wholesale & Distribution",
-  "Printing & Press",
-  "IT & Computer Services",
-];
-
 const CORE_FEATURES = [
   {
     icon: Receipt,
-    title: "Sales & GST/VAT Billing",
-    desc: "Create multi-item invoices, quotations, and returns with automatic tax, discount, and partial payment math.",
+    title: "Sales & Tax Invoicing",
+    desc: "Multi-item invoices, quotations, discounts, tax rates, partial payments, and PDF printing.",
   },
   {
     icon: Users,
     title: "Customer & Supplier Khata",
-    desc: "Track credit & debit ledgers, opening balances, payment collections, and printable account statements.",
+    desc: "Credit/debit running ledgers, opening balances, payment collection, and printable statements.",
   },
   {
     icon: Package,
     title: "Real-Time Inventory",
-    desc: "SKU & barcode catalog, purchase/selling/wholesale prices, stock adjustments, and automatic low-stock alerts.",
+    desc: "SKU & barcode catalog, purchase/selling pricing, stock adjustments, and low-stock alerts.",
   },
   {
     icon: BarChart3,
-    title: "20+ Business Reports",
-    desc: "Live Profit & Loss, cash flow, inventory valuation, stock movements, and party balances from DB records.",
+    title: "Financial Reports & P&L",
+    desc: "Live Profit & Loss, cash flow, inventory valuation, and CSV/PDF export from persisted rows.",
   },
   {
     icon: Landmark,
     title: "Cash & Bank Accounts",
-    desc: "Monitor cash-in-hand, multiple bank accounts, digital wallets, inter-account transfers, and reconciliation.",
+    desc: "Track cash-in-hand, bank accounts, digital wallets, transfers, and reconciliation.",
   },
   {
     icon: ShieldCheck,
-    title: "Multi-Staff RBAC",
-    desc: "Invite Managers, Cashiers, and Accountants with role-based permissions and activity audit trails.",
+    title: "Staff RBAC & Audit Logs",
+    desc: "Owner, Manager, Cashier, Accountant, and custom roles with PostgreSQL Row-Level Security.",
   },
   {
     icon: FileText,
-    title: "Receipts & Document Vault",
-    desc: "Upload supplier bills and expense receipts, attach them to entries, and preview securely anytime.",
+    title: "Bills & Receipt Vault",
+    desc: "Upload supplier bills and expense receipts to encrypted storage with signed previews.",
   },
   {
     icon: Bell,
-    title: "Smart Payment Reminders",
-    desc: "In-app overdue alerts plus shareable reminder workflows with honest provider status tracking.",
+    title: "Operational Alerts",
+    desc: "In-app low-stock notifications and due reminders with honest external provider status.",
   },
 ];
 
 const EXTRA_FEATURES = [
   {
     icon: Building2,
-    title: "Multi-Business Switching",
-    desc: "Manage multiple shops or branches under a single login with strict tenant data isolation.",
+    title: "Multi-Business Isolation",
+    desc: "Manage multiple shops or branches under one login with strict tenant boundaries.",
   },
   {
     icon: FileSpreadsheet,
-    title: "PDF & CSV/Excel Export",
-    desc: "Print thermal/A4 invoices and export any ledger or financial report for your accountant.",
-  },
-  {
-    icon: CreditCard,
-    title: "Partial Payments & Dues",
-    desc: "Track paid, partial, and unpaid statuses on every invoice and supplier bill automatically.",
+    title: "CSV & Print Exports",
+    desc: "Export any financial report or party statement cleanly for audits and filing.",
   },
   {
     icon: TrendingUp,
-    title: "Expense Categorization",
-    desc: "Log rent, salaries, transport, and utilities with category filtering and monthly comparisons.",
+    title: "Expense Tracking",
+    desc: "Categorized operating expenses with date/category filtering and account deductions.",
+  },
+  {
+    icon: Store,
+    title: "Sales & Purchase Returns",
+    desc: "Atomically reverse stock movements, party balances, and account refunds.",
   },
 ];
 
 const FAQS = [
   {
-    q: "Do I need formal accounting knowledge to use KhataFlow?",
-    a: "No. Recording a sale, purchase, expense, or customer payment automatically updates stock levels, party ledger balances, cash/bank accounts, and Profit & Loss reports.",
+    q: "Do I need accounting expertise to run KhataFlow?",
+    a: "No. Recording sales, purchases, expenses, or payments automatically updates stock quantities, party ledgers, cash/bank accounts, and Profit & Loss statements.",
   },
   {
-    q: "How does multi-staff permission control work?",
-    a: "Business owners can invite team members as Managers, Cashiers, or Accountants. Cashiers can bill customers without seeing sensitive profit margins or altering business settings.",
+    q: "How are staff permissions enforced?",
+    a: "Role permissions are checked both in the UI and in PostgreSQL RLS / server functions. Cashiers can issue invoices without viewing profit margins or changing settings.",
   },
   {
-    q: "Are inventory and party ledgers updated atomically?",
-    a: "Yes. Sales, returns, purchases, and payments run inside PostgreSQL database transactions so stock counts, customer dues, and cash balances always stay consistent.",
+    q: "Are inventory and ledger updates atomic?",
+    a: "Yes. Multi-table writes execute inside PostgreSQL transactions so stock counts, customer balances, and cash accounts cannot drift out of sync.",
   },
   {
-    q: "Can I export invoices and reports?",
-    a: "Yes. Every invoice supports print/PDF layout and every report supports CSV export and printable statements.",
-  },
-  {
-    q: "How are multiple businesses isolated?",
-    a: "Every record is scoped to a business ID and protected by PostgreSQL Row-Level Security (RLS) policies and server-side RBAC checks.",
-  },
-  {
-    q: "Is personal finance tracking also supported?",
-    a: "Yes. You can switch workspace modes anytime between Business Operations and Personal Finance inside the authenticated app.",
+    q: "Does it support both Light and Dark mode?",
+    a: "Yes. Both light and dark themes are tuned for long daily operational sessions with accessible contrast.",
   },
 ];
 
 function MarketingLanding() {
+  const { theme, setTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [resourcesOpen, setResourcesOpen] = useState(false);
   const [showAllFeatures, setShowAllFeatures] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
@@ -146,366 +123,233 @@ function MarketingLanding() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      {/* Sticky 80px Header */}
-      <header className="sticky top-0 z-40 h-20 bg-background/95 backdrop-blur border-b border-border">
-        <div className="mx-auto flex h-full w-[92%] xl:max-w-[1200px] items-center justify-between">
+      {/* Header */}
+      <header className="sticky top-0 z-40 h-16 glass">
+        <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2.5">
-            <div className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-foreground">
-              <Store className="h-5 w-5" />
+            <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground">
+              <Store className="h-4 w-4" />
             </div>
-            <span className="text-xl font-bold tracking-tight">KhataFlow</span>
+            <span className="text-base font-semibold tracking-tight">KhataFlow</span>
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-8 text-sm font-medium text-muted-foreground">
-            <a href="#top" className="text-foreground hover:text-primary transition">
-              Home
-            </a>
-            <a href="#features" className="hover:text-primary transition">
-              Features
-            </a>
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setResourcesOpen((v) => !v)}
-                className="inline-flex items-center gap-1 hover:text-primary transition"
-              >
-                Resources <ChevronDown className="h-4 w-4" />
-              </button>
-              {resourcesOpen && (
-                <div
-                  onMouseLeave={() => setResourcesOpen(false)}
-                  className="absolute left-0 top-9 w-64 rounded-2xl border border-border bg-card p-2 shadow-lg"
-                >
-                  <a
-                    href="#workflow"
-                    onClick={() => setResourcesOpen(false)}
-                    className="block rounded-lg px-3 py-2 hover:bg-muted"
-                  >
-                    <div className="text-sm font-semibold text-foreground">Workflows</div>
-                    <div className="text-xs text-muted-foreground">Billing, stock & khata guides</div>
-                  </a>
-                  <a
-                    href="#pricing"
-                    onClick={() => setResourcesOpen(false)}
-                    className="block rounded-lg px-3 py-2 hover:bg-muted"
-                  >
-                    <div className="text-sm font-semibold text-foreground">Plans & Tiers</div>
-                    <div className="text-xs text-muted-foreground">Compare Starter & Pro</div>
-                  </a>
-                  <a
-                    href="#faqs"
-                    onClick={() => setResourcesOpen(false)}
-                    className="block rounded-lg px-3 py-2 hover:bg-muted"
-                  >
-                    <div className="text-sm font-semibold text-foreground">FAQs</div>
-                    <div className="text-xs text-muted-foreground">Frequently asked questions</div>
-                  </a>
-                </div>
-              )}
-            </div>
-            <a href="#pricing" className="hover:text-primary transition">
-              Pricing
-            </a>
-            <a href="#faqs" className="hover:text-primary transition">
-              FAQs
-            </a>
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-muted-foreground">
+            <a href="#features" className="hover:text-foreground transition-colors">Features</a>
+            <a href="#workflow" className="hover:text-foreground transition-colors">Architecture</a>
+            <a href="#pricing" className="hover:text-foreground transition-colors">Pricing</a>
+            <a href="#faqs" className="hover:text-foreground transition-colors">FAQs</a>
           </nav>
 
-          <div className="hidden lg:flex items-center gap-3">
-            <Link
-              to="/auth"
-              className="rounded-lg border border-border px-4 py-2 text-sm font-semibold hover:bg-muted transition"
+          <div className="hidden md:flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              aria-label="Toggle theme"
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             >
-              Sign In
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </Button>
+            <Link to="/auth">
+              <Button variant="outline" size="sm" className="h-8 text-xs">Sign in</Button>
             </Link>
-            <Link
-              to="/auth"
-              search={{ mode: "signup" }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary-action px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 transition"
-            >
-              Get Started <ArrowRight className="h-4 w-4" />
+            <Link to="/auth" search={{ mode: "signup" }}>
+              <Button size="sm" className="h-8 text-xs">
+                Get Started <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+              </Button>
             </Link>
           </div>
 
           <button
             type="button"
-            aria-label="Toggle Menu"
+            aria-label="Toggle menu"
             onClick={() => setMobileMenuOpen((v) => !v)}
-            className="lg:hidden rounded-lg border border-border p-2"
+            className="md:hidden rounded-lg border border-border p-1.5"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
 
-        {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-b border-border bg-card px-5 py-4 space-y-3">
-            <a href="#features" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-medium">
-              Features
-            </a>
-            <a href="#pricing" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-medium">
-              Pricing
-            </a>
-            <a href="#faqs" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-medium">
-              FAQs
-            </a>
-            <div className="pt-2 flex flex-col gap-2">
-              <Link
-                to="/auth"
-                className="w-full text-center rounded-lg border border-border py-2.5 text-sm font-semibold"
-              >
-                Sign In
-              </Link>
-              <Link
-                to="/auth"
-                search={{ mode: "signup" }}
-                className="w-full text-center rounded-lg bg-primary-action py-2.5 text-sm font-semibold text-white"
-              >
-                Get Started Free
-              </Link>
+          <div className="md:hidden border-b border-border bg-card px-4 py-4 space-y-3">
+            <a href="#features" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-medium">Features</a>
+            <a href="#pricing" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-medium">Pricing</a>
+            <a href="#faqs" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-medium">FAQs</a>
+            <div className="flex gap-2 pt-2">
+              <Link to="/auth" className="flex-1"><Button variant="outline" className="w-full" size="sm">Sign in</Button></Link>
+              <Link to="/auth" search={{ mode: "signup" }} className="flex-1"><Button className="w-full" size="sm">Get Started</Button></Link>
             </div>
           </div>
         )}
       </header>
 
-      <main id="top">
+      <main>
         {/* Hero */}
-        <section className="mx-auto w-[92%] xl:max-w-[1200px] py-14 lg:py-20">
+        <section className="mx-auto max-w-6xl px-4 sm:px-6 pt-14 pb-16 lg:pt-20 lg:pb-20">
           <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
-            <div className="lg:col-span-6 text-center lg:text-left">
-              <span className="inline-flex items-center gap-2 rounded-full bg-accent px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-primary">
-                <ShieldCheck className="h-4 w-4" /> Built for Modern SMEs & Shops
-              </span>
-              <h1 className="mt-5 text-[28px] leading-[40px] sm:text-4xl lg:text-[40px] lg:leading-[54px] font-bold tracking-[-0.5px]">
-                Manage Your Business Anytime, Anywhere
+            <div className="lg:col-span-6 space-y-5">
+              <div className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                <ShieldCheck className="h-3.5 w-3.5 text-primary" /> Multi-tenant SME accounting & inventory
+              </div>
+              <h1 className="text-3xl sm:text-4xl lg:text-[42px] lg:leading-[1.15] font-semibold tracking-tight">
+                Financial clarity for modern shops and growing teams.
               </h1>
-              <p className="mt-4 text-sm sm:text-base text-muted-foreground leading-relaxed max-w-xl mx-auto lg:mx-0">
-                KhataFlow brings billing, real-time inventory, customer & supplier ledgers, cash/bank
-                accounts, and profit reports into one fast workspace—without accounting complexity.
+              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-xl">
+                Unify GST/VAT invoicing, real-time stock control, customer & supplier ledgers, cash & bank
+                reconciliation, and role-based permissions in one fast workspace.
               </p>
-              <div className="mt-7 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3">
-                <Link
-                  to="/auth"
-                  search={{ mode: "signup" }}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-primary-action px-6 py-3 text-sm font-semibold text-white hover:opacity-95 transition"
-                >
-                  Launch Web Workspace <ArrowRight className="h-4 w-4" />
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Link to="/auth" search={{ mode: "signup" }}>
+                  <Button size="default">
+                    Create Business Workspace <ArrowRight className="ml-2 h-4 w-4" />
+                  </Button>
                 </Link>
-                <a
-                  href="#features"
-                  className="w-full sm:w-auto inline-flex items-center justify-center rounded-lg border border-border px-6 py-3 text-sm font-semibold hover:bg-muted transition"
-                >
-                  Explore All Modules
+                <a href="#features">
+                  <Button variant="outline" size="default">Explore Capabilities</Button>
                 </a>
               </div>
             </div>
 
-            {/* Original Interactive-Style Dashboard Preview Card */}
             <div className="lg:col-span-6">
-              <div className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+              <div className="card-elevated p-5 space-y-4">
                 <div className="flex items-center justify-between border-b border-border pb-3">
                   <div>
-                    <p className="text-xs text-muted-foreground">Live Business Snapshot</p>
-                    <p className="text-sm font-bold">Himalayan Traders Pvt. Ltd.</p>
+                    <div className="text-xs text-muted-foreground">Workspace Preview</div>
+                    <div className="text-sm font-semibold">Himalayan Traders Pvt. Ltd.</div>
                   </div>
-                  <span className="rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-primary">
-                    Active FY 2083/84
+                  <span className="rounded-md border border-success/30 bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">
+                    Synced · RLS Active
                   </span>
                 </div>
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-border bg-card p-3.5">
-                    <p className="text-xs text-muted-foreground">Monthly Sales</p>
-                    <p className="mt-1 text-lg font-bold tabular text-primary">रू 4,82,500</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-lg border border-border p-3.5">
+                    <div className="text-xs text-muted-foreground">Monthly Sales</div>
+                    <div className="mt-1 text-xl font-semibold tabular-nums">रू 4,82,500</div>
                   </div>
-                  <div className="rounded-xl border border-border bg-card p-3.5">
-                    <p className="text-xs text-muted-foreground">Net Profit</p>
-                    <p className="mt-1 text-lg font-bold tabular">रू 1,14,200</p>
+                  <div className="rounded-lg border border-border p-3.5">
+                    <div className="text-xs text-muted-foreground">Net Profit</div>
+                    <div className="mt-1 text-xl font-semibold tabular-nums text-success">रू 1,14,200</div>
                   </div>
-                  <div className="rounded-xl border border-border bg-card p-3.5">
-                    <p className="text-xs text-muted-foreground">To Collect (Receivable)</p>
-                    <p className="mt-1 text-base font-bold tabular text-primary">रू 68,400</p>
+                  <div className="rounded-lg border border-border p-3.5">
+                    <div className="text-xs text-muted-foreground">Receivables</div>
+                    <div className="mt-1 text-base font-semibold tabular-nums">रू 68,400</div>
                   </div>
-                  <div className="rounded-xl border border-border bg-card p-3.5">
-                    <p className="text-xs text-muted-foreground">Low Stock Items</p>
-                    <p className="mt-1 text-base font-bold tabular text-warning">4 SKUs Alert</p>
+                  <div className="rounded-lg border border-border p-3.5">
+                    <div className="text-xs text-muted-foreground">Inventory Alert</div>
+                    <div className="mt-1 text-base font-semibold tabular-nums text-warning">4 Low Stock</div>
                   </div>
                 </div>
-                <div className="mt-4 rounded-xl border border-border bg-card p-3.5 flex items-center justify-between text-xs">
+                <div className="rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 flex items-center justify-between text-xs">
                   <span className="font-medium">INV-1048 · Aarav Kirana (Partial)</span>
-                  <span className="font-mono font-semibold text-primary">Due रू 4,500</span>
+                  <span className="font-mono font-semibold text-destructive">Due रू 4,500</span>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Industry Marquee */}
-        <section className="border-y border-border bg-surface py-8 overflow-hidden">
-          <p className="text-center text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-5">
-            Built for Every Growing Business
-          </p>
-          <div className="animate-marquee gap-3">
-            {[...INDUSTRIES, ...INDUSTRIES].map((ind, idx) => (
-              <div
-                key={`${ind}-${idx}`}
-                className="shrink-0 rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-semibold text-foreground"
-              >
-                {ind}
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Paper vs Digital Comparison */}
-        <section id="workflow" className="mx-auto w-[92%] xl:max-w-[1200px] py-16">
-          <div className="text-center max-w-2xl mx-auto">
-            <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-              Why KhataFlow?
-            </span>
-            <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight">
-              The simplest way to modernize your business books
-            </h2>
-          </div>
-          <div className="mt-10 grid gap-6 md:grid-cols-2">
-            <div className="rounded-2xl border border-border bg-surface p-6">
-              <h3 className="text-lg font-bold text-destructive">Traditional Paper Khata</h3>
-              <ul className="mt-4 space-y-2.5 text-sm text-muted-foreground">
-                <li>• Risk of damaged, lost, or mismatched registers</li>
-                <li>• Manual stock counting & unexpected stock-outs</li>
-                <li>• Hours spent calculating monthly profit & customer dues</li>
-                <li>• No staff permission control or remote access</li>
+        {/* Architecture Pillars */}
+        <section id="workflow" className="border-y border-border bg-card/50 py-14">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 grid gap-6 md:grid-cols-2">
+            <div className="card-elevated p-6 space-y-3">
+              <h2 className="section-title text-destructive">Paper Khata Bottlenecks</h2>
+              <ul className="space-y-2 text-sm text-muted-foreground">
+                <li>• Lost registers and manual arithmetic errors</li>
+                <li>• Unexpected stock-outs with no threshold alerts</li>
+                <li>• Hours reconciling customer dues at month-end</li>
+                <li>• Zero audit trail when multiple staff handle cash</li>
               </ul>
             </div>
-            <div className="rounded-2xl border border-primary/40 bg-accent/40 p-6">
-              <h3 className="text-lg font-bold text-primary">KhataFlow Cloud Platform</h3>
-              <ul className="mt-4 space-y-2.5 text-sm text-foreground">
-                <li className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-primary" /> Real-time cloud sync with Row-Level Security
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-primary" /> Automatic stock deduction & low-stock alerts
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-primary" /> Instant customer/supplier ledgers & PDF invoices
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-primary" /> Staff RBAC roles & immutable audit logs
-                </li>
+            <div className="card-elevated p-6 space-y-3 border-primary/30">
+              <h2 className="section-title text-primary">KhataFlow Operational Guarantees</h2>
+              <ul className="space-y-2 text-sm text-foreground">
+                <li className="flex items-center gap-2"><Check className="h-4 w-4 text-success" /> Integer minor-unit accounting (zero float drift)</li>
+                <li className="flex items-center gap-2"><Check className="h-4 w-4 text-success" /> Atomic Postgres RPCs for sales, returns & stock</li>
+                <li className="flex items-center gap-2"><Check className="h-4 w-4 text-success" /> Role-based permissions & activity audit logs</li>
+                <li className="flex items-center gap-2"><Check className="h-4 w-4 text-success" /> Multi-tenant Row-Level Security per business</li>
               </ul>
             </div>
           </div>
         </section>
 
-        {/* Features Grid */}
-        <section id="features" className="mx-auto w-[92%] xl:max-w-[1200px] py-14">
-          <div className="text-center max-w-2xl mx-auto">
-            <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-              Key Features
-            </span>
-            <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight">
-              All-in-One Business Management Suite
-            </h2>
-            <p className="mt-2 text-sm sm:text-base text-muted-foreground">
-              Everything required to run billing, inventory, accounts, and team permissions in one place.
+        {/* Features */}
+        <section id="features" className="mx-auto max-w-6xl px-4 sm:px-6 py-16">
+          <div className="max-w-2xl">
+            <h2 className="page-title">Complete operational suite</h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              Every module connects to a single relational ledger—no disconnected spreadsheets.
             </p>
           </div>
-
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {visibleFeatures.map((f) => (
-              <div key={f.title} className="rounded-2xl border border-border bg-card p-6 transition hover:border-primary/50">
-                <div className="grid h-10 w-10 place-items-center rounded-xl bg-accent text-primary">
-                  <f.icon className="h-5 w-5" />
+              <div key={f.title} className="card-elevated p-5 space-y-2.5">
+                <div className="grid h-9 w-9 place-items-center rounded-lg border border-border bg-muted/60 text-primary">
+                  <f.icon className="h-4 w-4" />
                 </div>
-                <h3 className="mt-4 text-base font-bold">{f.title}</h3>
-                <p className="mt-1.5 text-sm text-muted-foreground leading-relaxed">{f.desc}</p>
+                <h3 className="text-sm font-semibold">{f.title}</h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">{f.desc}</p>
               </div>
             ))}
           </div>
-
-          <div className="mt-8 text-center">
-            <button
-              type="button"
-              onClick={() => setShowAllFeatures((v) => !v)}
-              className="rounded-lg border border-border px-5 py-2.5 text-sm font-semibold hover:bg-muted transition"
-            >
-              {showAllFeatures ? "View Less Features" : "View All Features"}
-            </button>
+          <div className="mt-6">
+            <Button variant="outline" size="sm" onClick={() => setShowAllFeatures((v) => !v)}>
+              {showAllFeatures ? "Show Fewer Modules" : "View All Modules"}
+            </Button>
           </div>
         </section>
 
         {/* Pricing */}
-        <section id="pricing" className="bg-surface border-y border-border py-16">
-          <div className="mx-auto w-[92%] xl:max-w-[1200px]">
-            <div className="text-center max-w-2xl mx-auto">
-              <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-                Transparent Plans
-              </span>
-              <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight">
-                Start Free, Scale With Your Team
-              </h2>
-            </div>
-
-            <div className="mt-10 grid gap-6 md:grid-cols-3">
+        <section id="pricing" className="border-y border-border bg-card/50 py-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <h2 className="page-title">Simple, transparent plans</h2>
+            <div className="mt-8 grid gap-5 md:grid-cols-3">
               {[
                 {
                   name: "Starter",
                   price: "Free",
-                  desc: "For solo shopkeepers getting off paper ledgers.",
-                  items: ["1 Business", "Sales, Purchases & Expenses", "Customer & Supplier Khata", "Basic Inventory"],
-                  cta: "Start Free",
+                  desc: "Solo shopkeepers digitizing daily records.",
+                  items: ["1 Business", "Sales, Purchases & Expenses", "Party Khata", "Basic Inventory"],
                   featured: false,
                 },
                 {
                   name: "Growth",
                   price: "रू 2,300 / yr",
-                  desc: "For growing retail shops with staff & receipts.",
-                  items: ["Everything in Starter", "Up to 3 Staff Roles", "Receipt & Bill Vault", "Custom Invoice Branding"],
-                  cta: "Get Started",
+                  desc: "Growing shops with staff & document storage.",
+                  items: ["Everything in Starter", "Staff RBAC Roles", "Receipt Vault", "Custom Invoice Branding"],
                   featured: false,
                 },
                 {
                   name: "Business Pro",
                   price: "रू 5,999 / yr",
-                  desc: "Full multi-business web & team command center.",
-                  items: ["Up to 5 Businesses + Staff RBAC", "Full P&L & Valuation Reports", "PDF & CSV/Excel Exports", "Audit Logs & Alerts"],
-                  cta: "Launch Pro Trial",
+                  desc: "Multi-business operations & full analytics.",
+                  items: ["Multi-Business Switching", "Custom Role Builder", "Full P&L & Valuation", "CSV & PDF Exports"],
                   featured: true,
                 },
               ].map((plan) => (
-                <div
-                  key={plan.name}
-                  className={`rounded-2xl border p-6 bg-card flex flex-col ${
-                    plan.featured ? "border-primary ring-2 ring-primary/15" : "border-border"
-                  }`}
-                >
+                <div key={plan.name} className={`card-elevated p-6 flex flex-col ${plan.featured ? "border-primary ring-1 ring-primary/20" : ""}`}>
                   <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-bold">{plan.name}</h3>
+                    <h3 className="text-base font-semibold">{plan.name}</h3>
                     {plan.featured && (
-                      <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-primary">
-                        Popular
+                      <span className="rounded-md bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
+                        Recommended
                       </span>
                     )}
                   </div>
-                  <p className="mt-3 text-2xl font-bold tabular">{plan.price}</p>
+                  <div className="mt-3 text-2xl font-semibold tabular-nums">{plan.price}</div>
                   <p className="mt-1 text-xs text-muted-foreground">{plan.desc}</p>
-                  <ul className="mt-5 space-y-2 text-sm flex-1">
+                  <ul className="mt-5 space-y-2 text-xs flex-1">
                     {plan.items.map((item) => (
                       <li key={item} className="flex items-center gap-2">
-                        <Check className="h-4 w-4 text-primary shrink-0" />
+                        <Check className="h-3.5 w-3.5 text-success shrink-0" />
                         <span>{item}</span>
                       </li>
                     ))}
                   </ul>
-                  <Link
-                    to="/auth"
-                    search={{ mode: "signup" }}
-                    className={`mt-6 w-full text-center rounded-lg py-2.5 text-sm font-semibold transition ${
-                      plan.featured
-                        ? "bg-primary-action text-white hover:opacity-95"
-                        : "border border-border hover:bg-muted"
-                    }`}
-                  >
-                    {plan.cta}
+                  <Link to="/auth" search={{ mode: "signup" }} className="mt-6">
+                    <Button variant={plan.featured ? "default" : "outline"} className="w-full" size="sm">
+                      Get Started
+                    </Button>
                   </Link>
                 </div>
               ))}
@@ -514,97 +358,36 @@ function MarketingLanding() {
         </section>
 
         {/* FAQs */}
-        <section id="faqs" className="mx-auto w-[92%] xl:max-w-[1200px] py-16">
-          <div className="text-center max-w-2xl mx-auto">
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Frequently Asked Questions
-            </h2>
-          </div>
-          <div className="mt-10 grid gap-4 md:grid-cols-2">
+        <section id="faqs" className="mx-auto max-w-6xl px-4 sm:px-6 py-16">
+          <h2 className="page-title">Frequently Asked Questions</h2>
+          <div className="mt-6 grid gap-3 md:grid-cols-2">
             {FAQS.map((faq, idx) => {
               const isOpen = openFaq === idx;
               return (
-                <div key={faq.q} className="rounded-2xl border border-border bg-card p-5">
+                <div key={faq.q} className="card-elevated p-4">
                   <button
                     type="button"
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="flex w-full items-center justify-between gap-3 text-left font-semibold text-sm sm:text-base"
+                    className="flex w-full items-center justify-between gap-3 text-left text-sm font-medium"
                   >
                     <span>{faq.q}</span>
-                    <Plus
-                      className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "rotate-45 text-primary" : ""}`}
-                    />
+                    <Plus className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "rotate-45 text-primary" : ""}`} />
                   </button>
-                  {isOpen && <p className="mt-3 text-sm text-muted-foreground leading-relaxed">{faq.a}</p>}
+                  {isOpen && <p className="mt-2.5 text-xs text-muted-foreground leading-relaxed">{faq.a}</p>}
                 </div>
               );
             })}
           </div>
         </section>
-
-        {/* Bottom CTA Banner */}
-        <section className="mx-auto w-[92%] xl:max-w-[1200px] pb-16">
-          <div className="rounded-2xl bg-primary-action px-6 py-10 sm:px-12 text-white flex flex-col md:flex-row items-center justify-between gap-6">
-            <div>
-              <h2 className="text-2xl sm:text-3xl font-bold">Start Managing Your Business Today</h2>
-              <p className="mt-2 text-sm sm:text-base text-white/90 max-w-xl">
-                Create your business workspace in under 60 seconds with pre-configured accounts, tax rules, and reports.
-              </p>
-            </div>
-            <Link
-              to="/auth"
-              search={{ mode: "signup" }}
-              className="shrink-0 rounded-lg bg-white px-6 py-3 text-sm font-bold text-primary hover:bg-white/90 transition"
-            >
-              Create Free Business Account
-            </Link>
-          </div>
-        </section>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-border bg-surface py-12">
-        <div className="mx-auto w-[92%] xl:max-w-[1200px] grid gap-8 sm:grid-cols-2 lg:grid-cols-4 text-sm">
-          <div>
-            <div className="flex items-center gap-2 font-bold text-base">
-              <Store className="h-5 w-5 text-primary" /> KhataFlow
-            </div>
-            <p className="mt-3 text-xs text-muted-foreground leading-relaxed">
-              Modern business bookkeeping, invoicing, party khata, and inventory management built on
-              ACID-safe PostgreSQL accounting.
-            </p>
+      <footer className="border-t border-border py-8">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+          <span>© {new Date().getFullYear()} KhataFlow Business Platform</span>
+          <div className="flex items-center gap-4">
+            <Link to="/auth" className="hover:text-foreground">Sign in</Link>
+            <Link to="/auth" search={{ mode: "signup" }} className="hover:text-foreground">Create account</Link>
           </div>
-          <div>
-            <p className="font-semibold mb-3">Platform</p>
-            <ul className="space-y-2 text-xs text-muted-foreground">
-              <li><a href="#features" className="hover:text-foreground">Sales & Billing</a></li>
-              <li><a href="#features" className="hover:text-foreground">Inventory Tracking</a></li>
-              <li><a href="#features" className="hover:text-foreground">Party Ledgers</a></li>
-              <li><a href="#pricing" className="hover:text-foreground">Pricing Plans</a></li>
-            </ul>
-          </div>
-          <div>
-            <p className="font-semibold mb-3">Resources</p>
-            <ul className="space-y-2 text-xs text-muted-foreground">
-              <li><a href="#workflow" className="hover:text-foreground">Workflows</a></li>
-              <li><a href="#faqs" className="hover:text-foreground">FAQs</a></li>
-              <li><Link to="/auth" className="hover:text-foreground">Web Portal Login</Link></li>
-            </ul>
-          </div>
-          <div>
-            <p className="font-semibold mb-3">Get Started</p>
-            <Link
-              to="/auth"
-              search={{ mode: "signup" }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary-action px-4 py-2 text-xs font-semibold text-white"
-            >
-              Open Web App <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </div>
-        <div className="mx-auto w-[92%] xl:max-w-[1200px] mt-10 pt-6 border-t border-border text-xs text-muted-foreground flex flex-wrap justify-between gap-2">
-          <span>© {new Date().getFullYear()} KhataFlow Business Suite.</span>
-          <span>Powered by Ledgerly Architecture (TanStack Start + Supabase RLS)</span>
         </div>
       </footer>
     </div>
