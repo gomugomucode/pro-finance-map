@@ -1,6 +1,6 @@
 import React from "react";
 import { Tabs } from "expo-router";
-import { LayoutDashboard, ArrowLeftRight, Wallet, FileText, User } from "lucide-react-native";
+import { LayoutDashboard, ArrowLeftRight, Wallet, FileText, User, BriefcaseBusiness } from "lucide-react-native";
 import { View, StyleSheet } from "react-native";
 
 export default function TabsLayout() {
@@ -50,6 +50,13 @@ export default function TabsLayout() {
         options={{
           title: "Vault",
           tabBarIcon: ({ color, size }) => <FileText size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="business"
+        options={{
+          title: "Business",
+          tabBarIcon: ({ color, size }) => <BriefcaseBusiness size={size} color={color} />,
         }}
       />
       <Tabs.Screen

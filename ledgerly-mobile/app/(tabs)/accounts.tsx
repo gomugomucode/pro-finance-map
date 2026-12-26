@@ -14,7 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { formatMoney, toMinor } from "@/lib/money";
 import { Wallet, Plus, Building2, CreditCard, PiggyBank, Lock } from "lucide-react-native";
-import { queueOfflineMutation } from "@/lib/offline-sync";
+import { newMutationId, queueOfflineMutation } from "@/lib/offline-sync";
 
 export default function AccountsScreen() {
   const [modalOpen, setModalOpen] = useState(false);
@@ -52,6 +52,7 @@ export default function AccountsScreen() {
     const balanceMinor = toMinor(balanceNum);
 
     const payload = {
+      id: newMutationId(),
       user_id: userData.user.id,
       name: name.trim(),
       type: "bank" as const,
@@ -65,7 +66,7 @@ export default function AccountsScreen() {
       const { error } = await supabase.from("accounts").insert(payload);
       if (error) throw error;
     } catch {
-      await queueOfflineMutation("accounts", "INSERT", payload);
+      try { await queueOfflineMutation("accounts", "INSERT", payload); } catch { Alert.alert("Not saved", "Could not store the offline change. Try again."); return; }
       Alert.alert("Saved Offline", "Account queued for sync.");
     }
 

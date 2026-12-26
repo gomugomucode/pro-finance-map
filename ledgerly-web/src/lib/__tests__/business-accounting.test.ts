@@ -134,6 +134,25 @@ describe("Business Accounting Engine", () => {
     expect(pnl.netProfitMinor).toBe(150000);
   });
 
+  it("uses zero COGS as a real cost and excludes sales tax from profit", () => {
+    const p = computeProfitAndLoss({
+      sales: [{ totalMinor: 11300, taxMinor: 1300, cogsMinor: 0, status: "paid" }],
+      purchases: [{ totalMinor: 5000, status: "paid" }],
+      expenses: [],
+    });
+    expect(p.grossProfitMinor).toBe(10000);
+    expect(p.totalCogsMinor).toBe(0);
+  });
+
+  it("does not substitute purchases for missing cost snapshots", () => {
+    const p = computeProfitAndLoss({
+      sales: [{ totalMinor: 10000, status: "paid" }],
+      purchases: [{ totalMinor: 5000, status: "paid" }],
+      expenses: [],
+    });
+    expect(p.netProfitMinor).toBeNull();
+  });
+
   it("formats Nepali rupee amounts with South Asian lakh/crore grouping", () => {
     expect(formatNepaliNumber(123456700, "NPR")).toBe("रू 12,34,567.00");
   });

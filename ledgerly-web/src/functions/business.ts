@@ -231,11 +231,14 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
       { data: accounts },
       { data: products },
       { data: notifications },
-      { data: manualInflows },
     ] = await Promise.all([
       client
         .from("sales")
-        .select("*, parties(name, phone)")
+        .select(
+          canViewProfits
+            ? "*, parties(name, phone), sales_items(quantity,cost_price_minor)"
+            : "*, parties(name, phone)",
+        )
         .eq("business_id", data.business_id)
         .order("issued_at", { ascending: false }),
       client
@@ -270,12 +273,6 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
         .eq("is_read", false)
         .order("created_at", { ascending: false })
         .limit(10),
-      client
-        .from("account_transactions")
-        .select("amount_minor")
-        .eq("business_id", data.business_id)
-        .eq("tx_type", "inflow")
-        .eq("reference_type", "manual"),
     ]);
 
     const salesRows = (sales ?? []) as SaleRecord[];
@@ -286,7 +283,23 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
     const productRows = (products ?? []) as ProductRecord[];
 
     const pnl = computeProfitAndLoss({
-      sales: salesRows.map((s) => ({ totalMinor: s.total_minor, status: s.status })),
+      sales: salesRows.map((s) => {
+        const items = (
+          s as SaleRecord & { sales_items?: { quantity: number; cost_price_minor: number }[] }
+        ).sales_items;
+        return {
+          totalMinor: Number(s.total_minor),
+          taxMinor: Number(s.tax_minor),
+          status: s.status,
+          cogsMinor: items?.length
+            ? items.reduce(
+                (sum, item) =>
+                  sum + Math.round(Number(item.quantity) * Number(item.cost_price_minor)),
+                0,
+              )
+            : undefined,
+        };
+      }),
       purchases: purchaseRows.map((p) => ({ totalMinor: p.total_minor, status: p.status })),
       expenses: expenseRows.map((e) => ({ amountMinor: e.amount_minor })),
     });
@@ -359,19 +372,14 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
       if (y) y.expenses += e.amount_minor / 100;
     }
 
-    const otherInflowMinor = (manualInflows ?? []).reduce(
-      (sum: number, r: { amount_minor: number }) => sum + Number(r.amount_minor ?? 0),
-      0,
-    );
-
     return {
       canViewProfits,
       kpis: {
         totalSalesMinor: pnl.totalSalesMinor,
-        totalIncomeMinor: pnl.totalSalesMinor + otherInflowMinor,
+        totalIncomeMinor: pnl.totalSalesMinor,
         totalPurchasesMinor: canViewProfits ? pnl.totalPurchasesMinor : null,
         totalExpensesMinor: pnl.totalExpensesMinor,
-        netProfitMinor: canViewProfits ? pnl.netProfitMinor + otherInflowMinor : null,
+        netProfitMinor: canViewProfits ? pnl.netProfitMinor : null,
         receivableMinor,
         payableMinor,
         cashBalanceMinor,
@@ -1172,34 +1180,14 @@ export const recordAccountManualTx = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "accounts:write");
     const client = db(context.supabase);
-    const { data: acc } = await client
-      .from("business_accounts")
-      .select("current_balance_minor")
-      .eq("id", data.account_id)
-      .eq("business_id", data.business_id)
-      .single();
-    if (!acc) throw new Error("Account not found.");
-
-    const delta = data.tx_type === "inflow" ? data.amount_minor : -data.amount_minor;
-    const { error: updErr } = await client
-      .from("business_accounts")
-      .update({
-        current_balance_minor: Number(acc.current_balance_minor) + delta,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", data.account_id);
-    if (updErr) throw new Error(updErr.message);
-
-    const { error: txErr } = await client.from("account_transactions").insert({
-      business_id: data.business_id,
-      account_id: data.account_id,
-      tx_type: data.tx_type,
-      amount_minor: data.amount_minor,
-      reference_type: "manual",
-      note: data.note || (data.tx_type === "inflow" ? "Direct cash inflow" : "Direct cash outflow"),
-      created_by: context.userId,
+    const { error } = await client.rpc("record_business_manual_tx", {
+      _business_id: data.business_id,
+      _account_id: data.account_id,
+      _tx_type: data.tx_type,
+      _amount_minor: data.amount_minor,
+      _note: data.note ?? null,
     });
-    if (txErr) throw new Error(txErr.message);
+    if (error) throw new Error(error.message);
     return { ok: true };
   });
 
@@ -1520,7 +1508,11 @@ export const getBusinessReports = createServerFn({ method: "GET" })
 
     let salesQ = client
       .from("sales")
-      .select("*, parties(name)")
+      .select(
+        canViewProfits
+          ? "*, parties(name), sales_items(quantity,cost_price_minor)"
+          : "*, parties(name)",
+      )
       .eq("business_id", data.business_id)
       .order("issued_at", { ascending: false });
     let purQ = client
@@ -1588,7 +1580,23 @@ export const getBusinessReports = createServerFn({ method: "GET" })
     const partyRows = (parties ?? []) as PartyRecord[];
 
     const pnl = computeProfitAndLoss({
-      sales: salesRows.map((s) => ({ totalMinor: s.total_minor, status: s.status })),
+      sales: salesRows.map((s) => {
+        const items = (
+          s as SaleRecord & { sales_items?: { quantity: number; cost_price_minor: number }[] }
+        ).sales_items;
+        return {
+          totalMinor: Number(s.total_minor),
+          taxMinor: Number(s.tax_minor),
+          status: s.status,
+          cogsMinor: items?.length
+            ? items.reduce(
+                (sum, item) =>
+                  sum + Math.round(Number(item.quantity) * Number(item.cost_price_minor)),
+                0,
+              )
+            : undefined,
+        };
+      }),
       purchases: purRows.map((p) => ({ totalMinor: p.total_minor, status: p.status })),
       expenses: expRows.map((e) => ({ amountMinor: e.amount_minor })),
     });
@@ -1607,7 +1615,13 @@ export const getBusinessReports = createServerFn({ method: "GET" })
       canViewProfits,
       pnl: canViewProfits
         ? pnl
-        : { ...pnl, totalPurchasesMinor: null, grossProfitMinor: null, netProfitMinor: null },
+        : {
+            ...pnl,
+            totalPurchasesMinor: null,
+            totalCogsMinor: null,
+            grossProfitMinor: null,
+            netProfitMinor: null,
+          },
       valuation,
       sales: salesRows,
       purchases: purRows,

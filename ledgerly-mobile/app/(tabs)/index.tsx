@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   View,
+  Alert,
   Text,
   ScrollView,
   StyleSheet,
@@ -67,7 +68,7 @@ export default function MobileDashboard() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await processOfflineSyncQueue();
+    try { await processOfflineSyncQueue(); } catch { Alert.alert("Sync unavailable", "The queue could not be read. Your records have been retained."); }
     await refetch();
     setRefreshing(false);
   };
