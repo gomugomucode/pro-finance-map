@@ -13,6 +13,7 @@ interface BusinessPageShellProps {
   subtitle?: string;
   requiredPermission?: BusinessPermission;
   actions?: ReactNode;
+  actionPermission?: BusinessPermission;
   children: (ctx: {
     businessId: string;
     currency: string;
@@ -26,11 +27,46 @@ export function BusinessPageShell({
   subtitle,
   requiredPermission,
   actions,
+  actionPermission,
   children,
 }: BusinessPageShellProps) {
-  const { activeBusinessId, business, currency, roleName, can, isLoading, switchBusiness } =
-    useBusiness();
+  const {
+    activeBusinessId,
+    business,
+    currency,
+    roleName,
+    can,
+    isLoading,
+    switchBusiness,
+    supportsBusinessModules,
+    error,
+    retry,
+  } = useBusiness();
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+
+  if (!supportsBusinessModules) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16">
+        <EmptyState
+          icon={<Store className="h-6 w-6 text-primary" />}
+          title="Business module unavailable"
+          description="This module requires the Supabase business workspace. Your Neon ledger remains available from the dashboard."
+        />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16">
+        <EmptyState
+          title="Could not load business"
+          description="Check your connection and try again."
+          action={<Button onClick={retry}>Try again</Button>}
+        />
+      </div>
+    );
+  }
 
   if (isLoading) {
     return (
@@ -96,7 +132,7 @@ export function BusinessPageShell({
             {business.name} · {roleName}
           </Badge>
         }
-        actions={actions}
+        actions={!actionPermission || can(actionPermission) ? actions : undefined}
       />
 
       {children({

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { validateCreateSearch } from "@/lib/business-workflows";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -29,17 +30,24 @@ import { toast } from "sonner";
 import { Eye, Loader2, Plus, Wallet } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/expenses")({
+  validateSearch: validateCreateSearch,
   component: ExpensesRoute,
 });
 
 function ExpensesRoute() {
-  const [open, setOpen] = useState(false);
+  const { create } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const open = create === true;
+  const setOpen = (value: boolean) => {
+    void navigate({ search: value ? { create: true } : {}, replace: true });
+  };
 
   return (
     <BusinessPageShell
       title="Business Expenses"
       subtitle="Track operating expenses by category, filter by date, and attach receipt documents."
       requiredPermission="expenses:read"
+      actionPermission="expenses:write"
       actions={
         <Button size="sm" onClick={() => setOpen(true)}>
           <Plus className="mr-1.5 h-4 w-4" /> Add Expense
