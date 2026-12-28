@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { validateCreateSearch } from "@/lib/business-workflows";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -30,17 +31,24 @@ import { toast } from "sonner";
 import { HandCoins, Loader2, Plus, RotateCcw, ShoppingBag, Trash2 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/purchases")({
+  validateSearch: validateCreateSearch,
   component: PurchasesRoute,
 });
 
 function PurchasesRoute() {
-  const [open, setOpen] = useState(false);
+  const { create } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const open = create === true;
+  const setOpen = (value: boolean) => {
+    void navigate({ search: value ? { create: true } : {}, replace: true });
+  };
 
   return (
     <BusinessPageShell
       title="Purchases & Supplier Bills"
       subtitle="Record inventory purchases, track supplier payables, and handle purchase returns."
       requiredPermission="purchases:read"
+      actionPermission="purchases:write"
       actions={
         <Button size="sm" onClick={() => setOpen(true)}>
           <Plus className="mr-1.5 h-4 w-4" /> Record Purchase

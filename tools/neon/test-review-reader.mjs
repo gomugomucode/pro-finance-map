@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {createNeonReviewReader} from '../../ledgerly-mobile/lib/neon-review.ts';
+const url='https://ep-review.apirest.c-6.ap-southeast-1.aws.neon.tech/neondb/rest/v1';
+assert.throws(()=>createNeonReviewReader({enabled:false,url,getToken:async()=>null}),/disabled/);
+assert.throws(()=>createNeonReviewReader({enabled:true,url:'https://evil.example/neondb/rest/v1',getToken:async()=>null}),/Invalid/);
+let calls=0; const getToken=async()=>null;
+const reader=createNeonReviewReader({enabled:true,url,getToken,fetcher:async()=>{calls++;throw Error('Should not fetch')}});
+await assert.rejects(reader.read('accounts'),/session required/); assert.equal(calls,0);
+const mock=createNeonReviewReader({enabled:true,url,getToken:async()=> 'test.value.signature',fetcher:async(input,init)=>{calls++;assert.equal(new URL(input).hostname,'ep-review.apirest.c-6.ap-southeast-1.aws.neon.tech');assert.equal(new URL(input).pathname,'/neondb/rest/v1/accounts');assert.equal(init.headers.Authorization,'Bearer test.value.signature');assert.equal(init.redirect,'error');return new Response('[]',{status:200})}});
+assert.deepEqual(await mock.read('accounts'),[]);assert.equal(calls,1);await assert.rejects(mock.read('audit_logs'),/Invalid/);await assert.rejects(mock.read('accounts',101),/Invalid/);
+console.log('PASS native review transport: allowlist, no missing-token request, HTTPS, bounded read-only requests');

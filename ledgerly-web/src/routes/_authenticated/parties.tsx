@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { validateCreateSearch } from "@/lib/business-workflows";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -31,17 +32,24 @@ import { toast } from "sonner";
 import { Bell, BookOpen, HandCoins, Loader2, Pencil, Plus, Printer, Users } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/parties")({
+  validateSearch: validateCreateSearch,
   component: PartiesRoute,
 });
 
 function PartiesRoute() {
-  const [addOpen, setAddOpen] = useState(false);
+  const { create } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const addOpen = create === true;
+  const setAddOpen = (value: boolean) => {
+    void navigate({ search: value ? { create: true } : {}, replace: true });
+  };
 
   return (
     <BusinessPageShell
       title="Customers & Suppliers"
       subtitle="Track credit/debit ledgers, opening balances, payment collections, and printable statements."
       requiredPermission="parties:read"
+      actionPermission="parties:write"
       actions={
         <Button size="sm" onClick={() => setAddOpen(true)}>
           <Plus className="mr-1.5 h-4 w-4" /> Add Party

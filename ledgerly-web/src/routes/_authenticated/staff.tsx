@@ -98,6 +98,7 @@ function StaffContent({
 
   const members = data?.members ?? [];
   const roles = data?.roles ?? [];
+  const assignableRoles = roles.filter((r: { key: string }) => r.key !== "owner");
   const logs = data?.logs ?? [];
 
   const inviteMutation = useMutation({
@@ -107,7 +108,7 @@ function StaffContent({
           business_id: businessId,
           email,
           display_name: displayName,
-          role_id: roleId || roles[0]?.id,
+          role_id: roleId || assignableRoles[0]?.id,
         },
       }),
     onSuccess: async () => {
@@ -194,7 +195,7 @@ function StaffContent({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {roles.map((r: any) => (
+            {assignableRoles.map((r: any) => (
               <SelectItem key={r.id} value={r.id}>
                 {r.name}
               </SelectItem>
@@ -311,6 +312,7 @@ function StaffContent({
                 <div className="space-y-2 border-t border-border pt-2">
                   <Select
                     value={m.role_id}
+                    disabled={m.roles?.key === "owner"}
                     onValueChange={(rid) =>
                       updateMutation.mutate({ member_id: m.id, role_id: rid })
                     }
@@ -319,7 +321,7 @@ function StaffContent({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {roles.map((r: any) => (
+                      {assignableRoles.map((r: any) => (
                         <SelectItem key={r.id} value={r.id}>
                           {r.name}
                         </SelectItem>
@@ -494,15 +496,12 @@ function StaffContent({
             </div>
             <div className="space-y-1">
               <Label>Role</Label>
-              <Select
-                value={roleId || roles[1]?.id || roles[0]?.id || ""}
-                onValueChange={setRoleId}
-              >
+              <Select value={roleId || assignableRoles[0]?.id || ""} onValueChange={setRoleId}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {roles.map((r: any) => (
+                  {assignableRoles.map((r: any) => (
                     <SelectItem key={r.id} value={r.id}>
                       {r.name}
                     </SelectItem>

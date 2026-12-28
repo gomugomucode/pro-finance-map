@@ -28,7 +28,9 @@ export const businessSettingsInput = z.object({
   allow_negative_stock: z.boolean().optional(),
   invoice_footer_note: z.string().max(300).optional().nullable(),
   show_platform_branding: z.boolean().optional(),
-  notification_prefs: z.record(z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
+  notification_prefs: z
+    .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+    .optional(),
 });
 
 export const partyInput = z.object({
@@ -84,7 +86,7 @@ export const createSaleInput = z.object({
   business_id: z.string().uuid(),
   party_id: z.string().uuid().optional().nullable(),
   sale_type: z.enum(["invoice", "quotation"]).default("invoice"),
-  items: z.array(saleItemInput).min(1, "Add at least one item"),
+  items: z.array(saleItemInput).min(1, "Add at least one item").max(250),
   discount_minor: z.number().int().min(0).default(0),
   paid_minor: z.number().int().min(0).default(0),
   payment_method: z.string().max(40).default("cash"),
@@ -106,7 +108,7 @@ export const purchaseItemInput = z.object({
 export const createPurchaseInput = z.object({
   business_id: z.string().uuid(),
   party_id: z.string().uuid().optional().nullable(),
-  items: z.array(purchaseItemInput).min(1, "Add at least one item"),
+  items: z.array(purchaseItemInput).min(1, "Add at least one item").max(250),
   discount_minor: z.number().int().min(0).default(0),
   paid_minor: z.number().int().min(0).default(0),
   payment_method: z.string().max(40).default("cash"),

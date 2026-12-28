@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { validateCreateSearch } from "@/lib/business-workflows";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -29,17 +30,24 @@ import { toast } from "sonner";
 import { ArrowUpDown, Loader2, Package, Pencil, Plus } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/inventory")({
+  validateSearch: validateCreateSearch,
   component: InventoryRoute,
 });
 
 function InventoryRoute() {
-  const [addOpen, setAddOpen] = useState(false);
+  const { create } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const addOpen = create === true;
+  const setAddOpen = (value: boolean) => {
+    void navigate({ search: value ? { create: true } : {}, replace: true });
+  };
 
   return (
     <BusinessPageShell
       title="Inventory & Stock"
       subtitle="Manage products, SKU/barcodes, stock valuation, adjustments, and movement history."
       requiredPermission="inventory:read"
+      actionPermission="inventory:write"
       actions={
         <Button size="sm" onClick={() => setAddOpen(true)}>
           <Plus className="mr-1.5 h-4 w-4" /> Add Product

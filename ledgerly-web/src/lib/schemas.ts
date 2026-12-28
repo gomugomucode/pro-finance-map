@@ -87,7 +87,7 @@ export const importProfileInput = z.object({
   name: z.string().trim().min(1).max(60),
   date_format: z.string().default("YYYY-MM-DD"),
   delimiter: z.string().default(","),
-  column_mapping: z.record(z.string()),
+  column_mapping: z.record(z.string(), z.string()),
 });
 export type ImportProfileInput = z.infer<typeof importProfileInput>;
 

@@ -9,8 +9,6 @@ import {
 } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { neonAuthClient } from "@/integrations/neon/auth";
-import { getNeonSessionProfile } from "@/functions/neon";
 import { listBusinessNotifications, markBusinessNotificationRead } from "@/lib/finance.functions";
 import { QuickAddTransaction } from "@/features/transactions/QuickAddTransaction";
 import { CommandPaletteModal } from "@/components/CommandPaletteModal";
@@ -62,9 +60,9 @@ import {
   UserCog,
   Users,
   Wallet,
-  Database,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { availableBusinessWorkflows, canOpenBusinessRoute } from "@/lib/business-workflows";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -72,22 +70,17 @@ export const Route = createFileRoute("/_authenticated")({
     const supabaseConfigured = Boolean(
       import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
     );
-    if (supabaseConfigured) {
-      const { data, error } = await supabase.auth.getUser();
-      if (error || !data.user) {
-        throw redirect({
-          to: "/auth",
-          search: { redirect: location.href },
-        });
-      }
-      return;
-    }
-
-    const neonUser = await getNeonSessionProfile();
-    if (!neonUser) {
+    if (!supabaseConfigured) {
       throw redirect({
         to: "/auth",
-        search: { redirect: location.href },
+        search: { redirect: location.pathname + location.searchStr + location.hash },
+      });
+    }
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user) {
+      throw redirect({
+        to: "/auth",
+        search: { redirect: location.pathname + location.searchStr + location.hash },
       });
     }
   },
@@ -119,10 +112,7 @@ interface NavGroupDef {
 const BUSINESS_NAV_GROUPS: NavGroupDef[] = [
   {
     heading: "OVERVIEW",
-    items: [
-      { label: "Dashboard", to: "/business", icon: LayoutDashboard },
-      { label: "Neon Hub", to: "/neon-hub", icon: Database },
-    ],
+    items: [{ label: "Dashboard", to: "/business", icon: LayoutDashboard }],
   },
   {
     heading: "TRANSACTIONS",
@@ -156,7 +146,6 @@ const BUSINESS_NAV_GROUPS: NavGroupDef[] = [
 
 const ROUTE_LABELS: Record<string, string> = {
   "/business": "Dashboard",
-  "/neon-hub": "Neon Hub",
   "/sales": "Sales",
   "/purchases": "Purchases",
   "/expenses": "Expenses",
@@ -177,8 +166,23 @@ function AppLayout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const queryClient = useQueryClient();
   const { profile, updateProfile } = useProfile();
-  const { businesses, activeBusinessId, business, roleName, switchBusiness } = useBusiness();
+  const {
+    businesses,
+    activeBusinessId,
+    business,
+    roleName,
+    switchBusiness,
+    can,
+    isLoading,
+    supportsBusinessModules,
+  } = useBusiness();
   const { theme, setTheme } = useTheme();
+
+  const quickActions = availableBusinessWorkflows(
+    can,
+    supportsBusinessModules && Boolean(business) && !isLoading,
+  );
+  const canCreateSale = quickActions.some((action) => action.to === "/sales");
 
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
@@ -208,24 +212,34 @@ function AppLayout() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const isInput = ["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement)?.tagName);
+      const isInput = (e.target as HTMLElement | null)?.closest?.(
+        "input, textarea, select, [contenteditable], [role=dialog]",
+      );
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCmdOpen((prev) => !prev);
         return;
       }
-      if (!isInput && e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        e.preventDefault();
-        if (profile?.workspaceType === "personal") {
+      if (
+        !isInput &&
+        !e.repeat &&
+        e.key.toLowerCase() === "n" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        if ((profile?.workspaceType ?? "business") !== "business") {
+          e.preventDefault();
           setQuickAddOpen(true);
-        } else {
-          router.navigate({ to: "/sales" });
+        } else if (canCreateSale) {
+          e.preventDefault();
+          void router.navigate({ to: "/sales", search: { create: true } });
         }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [profile?.workspaceType, router]);
+  }, [profile?.workspaceType, router, canCreateSale]);
 
   const supabaseConfigured = Boolean(
     import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
@@ -234,7 +248,7 @@ function AppLayout() {
   const notificationsQuery = useQuery({
     queryKey: ["business_notifications", activeBusinessId],
     queryFn: () => listBusinessNotifications({ data: { business_id: activeBusinessId! } }),
-    enabled: Boolean(activeBusinessId && supabaseConfigured),
+    enabled: Boolean(activeBusinessId && supabaseConfigured && can("notifications:manage")),
   });
   const unreadAlerts = (notificationsQuery.data ?? []).filter(
     (n: { is_read: boolean }) => !n.is_read,
@@ -252,11 +266,8 @@ function AppLayout() {
   const onSignOut = async () => {
     await queryClient.cancelQueries();
     queryClient.clear();
-    if (supabaseConfigured) {
-      await supabase.auth.signOut();
-    } else {
-      await neonAuthClient.signOut();
-    }
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
     router.navigate({ to: "/auth", replace: true });
   };
 
@@ -287,7 +298,12 @@ function AppLayout() {
             .map((m) => ({ label: m.shortName || m.name, to: m.route, icon: m.icon })),
         }))
         .filter((g) => g.items.length > 0)
-    : BUSINESS_NAV_GROUPS;
+    : BUSINESS_NAV_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) =>
+          canOpenBusinessRoute(item.to, can, supportsBusinessModules, Boolean(business)),
+        ),
+      })).filter((group) => group.items.length > 0);
 
   const currentPageLabel = ROUTE_LABELS[pathname] || "Workspace";
 
@@ -373,22 +389,26 @@ function AppLayout() {
                   {b.id === activeBusinessId && <Check className="h-3.5 w-3.5 text-primary" />}
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => setNewBizOpen(true)}
-                className="text-xs cursor-pointer"
-              >
-                <Plus className="mr-2 h-3.5 w-3.5 text-primary" /> Create New Business
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() =>
-                  updateProfile({ workspaceType: isPersonalMode ? "business" : "personal" })
-                }
-                className="text-xs text-muted-foreground cursor-pointer"
-              >
-                Switch to {isPersonalMode ? "Business Mode" : "Personal Finance Mode"}
-              </DropdownMenuItem>
+              {supportsBusinessModules && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => setNewBizOpen(true)}
+                    className="text-xs cursor-pointer"
+                  >
+                    <Plus className="mr-2 h-3.5 w-3.5 text-primary" /> Create New Business
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() =>
+                      updateProfile({ workspaceType: isPersonalMode ? "business" : "personal" })
+                    }
+                    className="text-xs text-muted-foreground cursor-pointer"
+                  >
+                    Switch to {isPersonalMode ? "Business Mode" : "Personal Finance Mode"}
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -588,51 +608,30 @@ function AppLayout() {
                 </kbd>
               </button>
 
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    size="sm"
-                    className="h-11 sm:h-8 min-w-11 sm:min-w-0 gap-1.5 text-xs font-medium"
-                    aria-label="Quick Create"
-                  >
-                    <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                    <span className="hidden sm:inline">Quick Create</span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
-                  <DropdownMenuItem
-                    onClick={() => router.navigate({ to: "/sales" })}
-                    className="text-xs cursor-pointer"
-                  >
-                    <Receipt className="mr-2 h-3.5 w-3.5 text-primary" /> New Sales Invoice
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => router.navigate({ to: "/purchases" })}
-                    className="text-xs cursor-pointer"
-                  >
-                    <ShoppingBag className="mr-2 h-3.5 w-3.5 text-info" /> Record Purchase
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => router.navigate({ to: "/expenses" })}
-                    className="text-xs cursor-pointer"
-                  >
-                    <Wallet className="mr-2 h-3.5 w-3.5 text-destructive" /> Add Expense
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => router.navigate({ to: "/parties" })}
-                    className="text-xs cursor-pointer"
-                  >
-                    <Users className="mr-2 h-3.5 w-3.5 text-muted-foreground" /> Add Customer /
-                    Supplier
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => router.navigate({ to: "/inventory" })}
-                    className="text-xs cursor-pointer"
-                  >
-                    <Package className="mr-2 h-3.5 w-3.5 text-muted-foreground" /> Add Product
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {!isPersonalMode && quickActions.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      size="sm"
+                      className="h-11 sm:h-8 min-w-11 sm:min-w-0 gap-1.5 text-xs font-medium"
+                      aria-label="Quick Create"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span className="hidden sm:inline">Quick Create</span>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-48">
+                    {quickActions.map((action) => (
+                      <DropdownMenuItem
+                        key={action.to}
+                        onClick={() => router.navigate({ to: action.to, search: { create: true } })}
+                      >
+                        {action.label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
 
               <Popover>
                 <PopoverTrigger asChild>
@@ -726,12 +725,14 @@ function AppLayout() {
                   >
                     <User className="mr-2 h-3.5 w-3.5" /> User Profile
                   </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => router.navigate({ to: "/business-settings" })}
-                    className="text-xs cursor-pointer"
-                  >
-                    <Settings className="mr-2 h-3.5 w-3.5" /> Business Settings
-                  </DropdownMenuItem>
+                  {can("settings:manage") && (
+                    <DropdownMenuItem
+                      onClick={() => router.navigate({ to: "/business-settings" })}
+                      className="text-xs cursor-pointer"
+                    >
+                      <Settings className="mr-2 h-3.5 w-3.5" /> Business Settings
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem
                     onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
                     className="text-xs cursor-pointer"
@@ -756,7 +757,7 @@ function AppLayout() {
           </header>
 
           <main className="flex-1 overflow-y-auto">
-            <Outlet />
+            <Outlet key={activeBusinessId ?? "no-business"} />
           </main>
 
           <QuickAddTransaction open={quickAddOpen} onOpenChange={setQuickAddOpen} />

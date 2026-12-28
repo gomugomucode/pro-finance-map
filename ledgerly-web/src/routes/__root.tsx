@@ -144,10 +144,20 @@ function RootComponent() {
       return undefined;
     }
     try {
-      const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      let userId: string | undefined;
+      const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+        const nextUser = session?.user.id;
+        if (event === "SIGNED_OUT" || (userId && userId !== nextUser)) {
+          void queryClient.cancelQueries();
+          queryClient.clear();
+        }
+        userId = nextUser;
         if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-        router.invalidate();
-        if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+        // Defer auth client work until the auth callback has returned.
+        setTimeout(() => {
+          void router.invalidate();
+          if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();
+        }, 0);
       });
       return () => sub.subscription.unsubscribe();
     } catch {

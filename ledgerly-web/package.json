@@ -25,6 +25,7 @@
     "@hookform/resolvers": "^5.2.2",
     "@lovable.dev/cloud-auth-js": "^1.1.2",
     "@neon/auth": "^0.8.2",
+    "@neon/neon-js": "0.10.4",
     "@neon/realtime": "^0.2.3",
     "@neon/realtime-react": "^0.2.0",
     "@radix-ui/react-accordion": "^1.2.12",
@@ -83,7 +84,7 @@
     "vaul": "^1.1.2",
     "vite-tsconfig-paths": "^6.0.2",
     "ws": "^8.23.2",
-    "zod": "^3.24.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",

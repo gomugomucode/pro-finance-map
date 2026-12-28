@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { validateCreateSearch } from "@/lib/business-workflows";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -32,17 +33,24 @@ import { toast } from "sonner";
 import { Ban, HandCoins, Loader2, Plus, Printer, Receipt, RotateCcw, Trash2 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/sales")({
+  validateSearch: validateCreateSearch,
   component: SalesRoute,
 });
 
 function SalesRoute() {
-  const [createOpen, setCreateOpen] = useState(false);
+  const { create } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const createOpen = create === true;
+  const setCreateOpen = (value: boolean) => {
+    void navigate({ search: value ? { create: true } : {}, replace: true });
+  };
 
   return (
     <BusinessPageShell
       title="Sales & Invoices"
       subtitle="Create GST/VAT invoices, track collections, print PDFs, and process returns."
       requiredPermission="sales:read"
+      actionPermission="sales:write"
       actions={
         <Button size="sm" onClick={() => setCreateOpen(true)}>
           <Plus className="mr-1.5 h-4 w-4" /> New Invoice

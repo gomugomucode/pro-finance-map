@@ -11,7 +11,7 @@ import {
 } from "@/lib/finance.functions";
 import { formatNepaliNumber } from "@/lib/business-accounting";
 import { useBusiness } from "@/hooks/useBusiness";
-import { NeonWorkspacePanel } from "@/components/NeonWorkspacePanel";
+import { BusinessQuickActions } from "@/components/BusinessQuickActions";
 import { KpiCard, PageHeader, EmptyState, StatusBadge } from "@/components/ds";
 import { BusinessOnboardingModal } from "@/components/BusinessOnboardingModal";
 import { Button } from "@/components/ui/button";
@@ -90,19 +90,21 @@ function formatPctComparison(
 const PIE_COLORS = ["#2563EB", "#16A34A", "#D97706", "#64748B", "#DC2626"];
 
 function BusinessDashboardRoute() {
-  const supabaseConfigured = Boolean(
-    import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-  );
-  if (!supabaseConfigured) {
-    return <NeonWorkspacePanel />;
-  }
-  return <SupabaseBusinessDashboardRoute />;
-}
-
-function SupabaseBusinessDashboardRoute() {
-  const { activeBusinessId, business, currency, can, isLoading, switchBusiness } = useBusiness();
+  const { activeBusinessId, business, currency, can, isLoading, switchBusiness, error, retry } =
+    useBusiness();
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [preset, setPreset] = useState<DatePreset>("6m");
+
+  if (error)
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16">
+        <EmptyState
+          title="Could not load business"
+          description="Check your connection and try again."
+          action={<Button onClick={retry}>Try again</Button>}
+        />
+      </div>
+    );
 
   if (isLoading) {
     return (
@@ -143,8 +145,19 @@ function SupabaseBusinessDashboardRoute() {
     );
   }
 
+  if (!can("dashboard:view"))
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16">
+        <EmptyState
+          title="Access restricted"
+          description="Your role does not have dashboard access. Use the modules available in the navigation."
+        />
+      </div>
+    );
+
   return (
     <DashboardContent
+      key={activeBusinessId}
       businessId={activeBusinessId}
       businessName={business.name}
       currency={currency}
@@ -152,6 +165,8 @@ function SupabaseBusinessDashboardRoute() {
       canViewReports={can("reports:view")}
       canViewSales={can("sales:read")}
       canViewParties={can("parties:read")}
+      canViewAccounts={can("accounts:read")}
+      canExportReports={can("reports:export") && can("reports:view")}
       preset={preset}
       setPreset={setPreset}
     />
@@ -166,6 +181,8 @@ function DashboardContent({
   canViewReports,
   canViewSales,
   canViewParties,
+  canViewAccounts,
+  canExportReports,
   preset,
   setPreset,
 }: {
@@ -176,6 +193,8 @@ function DashboardContent({
   canViewReports: boolean;
   canViewSales: boolean;
   canViewParties: boolean;
+  canViewAccounts: boolean;
+  canExportReports: boolean;
   preset: DatePreset;
   setPreset: (p: DatePreset) => void;
 }) {
@@ -204,6 +223,7 @@ function DashboardContent({
   const accountsQuery = useQuery({
     queryKey: ["business_accounts", businessId],
     queryFn: () => listBusinessAccounts({ data: { business_id: businessId } }),
+    enabled: canViewAccounts,
   });
 
   const partiesQuery = useQuery({
@@ -225,10 +245,7 @@ function DashboardContent({
   const chartSeries = useMemo(() => {
     if (!dash) return [];
     const base = preset === "12m" || preset === "all" ? dash.yearlyChart : dash.monthlyChart;
-    return base.map((m) => ({
-      ...m,
-      profit: Number((m.sales - m.purchases - m.expenses).toFixed(2)),
-    }));
+    return base;
   }, [dash, preset]);
 
   const expenseBreakdown = useMemo(() => {
@@ -319,6 +336,17 @@ function DashboardContent({
     URL.revokeObjectURL(url);
   };
 
+  if (dashQuery.isError)
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16">
+        <EmptyState
+          title="Dashboard could not load"
+          description="Check your connection and try again."
+          action={<Button onClick={() => void dashQuery.refetch()}>Try again</Button>}
+        />
+      </div>
+    );
+
   if (dashQuery.isLoading || !dash) {
     return (
       <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 space-y-6">
@@ -351,8 +379,6 @@ function DashboardContent({
       : { text: "Current period", trend: "neutral" as const };
 
   const activeSalesMinor = rep ? rep.pnl.totalSalesMinor : dash.kpis.totalSalesMinor;
-  const activeIncomeMinor =
-    rep && preset !== "all" ? rep.pnl.totalSalesMinor : dash.kpis.totalIncomeMinor;
   const activePurchasesMinor = rep ? rep.pnl.totalPurchasesMinor : dash.kpis.totalPurchasesMinor;
   const activeExpensesMinor = rep ? rep.pnl.totalExpensesMinor : dash.kpis.totalExpensesMinor;
   const activeProfitMinor = rep ? rep.pnl.netProfitMinor : dash.kpis.netProfitMinor;
@@ -383,28 +409,36 @@ function DashboardContent({
                 <SelectItem value="all">All time</SelectItem>
               </SelectContent>
             </Select>
-            <Button variant="outline" size="sm" onClick={exportSummaryCsv} className="h-9 text-xs">
-              <Download className="mr-1.5 h-3.5 w-3.5" /> Export
-            </Button>
+            {canExportReports && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={exportSummaryCsv}
+                className="h-9 text-xs"
+              >
+                <Download className="mr-1.5 h-3.5 w-3.5" /> Export
+              </Button>
+            )}
           </div>
         }
       />
 
+      <BusinessQuickActions />
+
       {/* 6 Primary Financial KPIs */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <KpiCard
-          label="Total Income"
-          value={formatNepaliNumber(activeIncomeMinor, currency)}
-          icon={<TrendingUp className="h-4 w-4 text-success" />}
-          comparison={salesCmp.text}
-          trend={salesCmp.trend}
-          trendTone={
-            salesCmp.trend === "up"
-              ? "positive"
-              : salesCmp.trend === "down"
-                ? "negative"
-                : "neutral"
+          label="Cash & Bank"
+          value={
+            canViewAccounts
+              ? formatNepaliNumber(
+                  dash.kpis.cashBalanceMinor + dash.kpis.bankBalanceMinor,
+                  currency,
+                )
+              : "Restricted"
           }
+          icon={<Landmark className="h-4 w-4 text-primary" />}
+          comparison={canViewAccounts ? "Current balance" : "Role restricted"}
         />
         <KpiCard
           label="Total Sales"
@@ -563,10 +597,8 @@ function DashboardContent({
 
         <div className="min-w-0 card-elevated p-5">
           <div className="mb-4">
-            <h2 className="section-title">Revenue & Net Profit Trend</h2>
-            <p className="text-xs text-muted-foreground">
-              Period trajectory from persisted invoices & costs
-            </p>
+            <h2 className="section-title">Revenue Trend</h2>
+            <p className="text-xs text-muted-foreground">Monthly invoice revenue</p>
           </div>
           <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -601,15 +633,6 @@ function DashboardContent({
                   name="Revenue"
                   stroke="#2563EB"
                   fill="#2563EB"
-                  fillOpacity={0.12}
-                  strokeWidth={2}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="profit"
-                  name="Net Margin"
-                  stroke="#16A34A"
-                  fill="#16A34A"
                   fillOpacity={0.12}
                   strokeWidth={2}
                 />
@@ -685,9 +708,11 @@ function DashboardContent({
         <div className="min-w-0 card-elevated p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="section-title">Recent Transactions</h2>
-            <Link to="/sales" className="text-xs font-medium text-primary hover:underline">
-              Sales →
-            </Link>
+            {canViewSales && (
+              <Link to="/sales" className="text-xs font-medium text-primary hover:underline">
+                Sales →
+              </Link>
+            )}
           </div>
           {recentTransactions.length === 0 ? (
             <p className="py-8 text-center text-xs text-muted-foreground">
@@ -720,13 +745,21 @@ function DashboardContent({
         <div className="min-w-0 card-elevated p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="section-title">Outstanding Balances</h2>
-            <Link to="/parties" className="text-xs font-medium text-primary hover:underline">
-              Khata →
-            </Link>
+            {canViewParties && (
+              <Link to="/parties" className="text-xs font-medium text-primary hover:underline">
+                Khata →
+              </Link>
+            )}
           </div>
           {outstandingParties.length === 0 ? (
             <p className="py-8 text-center text-xs text-muted-foreground">
-              All party accounts are settled.
+              {canViewParties
+                ? partiesQuery.isPending
+                  ? "Loading balances…"
+                  : partiesQuery.isError
+                    ? "Could not load balances."
+                    : "All party accounts are settled."
+                : "Party ledger access is restricted."}
             </p>
           ) : (
             <div className="divide-y divide-border">
@@ -758,16 +791,24 @@ function DashboardContent({
             <h2 className="section-title flex items-center gap-1.5">
               <Landmark className="h-4 w-4 text-muted-foreground" /> Account Balances
             </h2>
-            <Link
-              to="/business-accounts"
-              className="text-xs font-medium text-primary hover:underline"
-            >
-              Manage →
-            </Link>
+            {canViewAccounts && (
+              <Link
+                to="/business-accounts"
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                Manage →
+              </Link>
+            )}
           </div>
           {(accountsQuery.data?.accounts ?? []).length === 0 ? (
             <p className="py-8 text-center text-xs text-muted-foreground">
-              No accounts configured.
+              {canViewAccounts
+                ? accountsQuery.isPending
+                  ? "Loading accounts…"
+                  : accountsQuery.isError
+                    ? "Could not load accounts."
+                    : "No accounts configured."
+                : "Account access is restricted."}
             </p>
           ) : (
             <div className="divide-y divide-border">
@@ -826,12 +867,22 @@ function DashboardContent({
             <h2 className="section-title flex items-center gap-1.5">
               <Package className="h-4 w-4 text-muted-foreground" /> Top-Selling Products
             </h2>
-            <Link to="/reports" className="text-xs font-medium text-primary hover:underline">
-              Reports →
-            </Link>
+            {canViewReports && (
+              <Link to="/reports" className="text-xs font-medium text-primary hover:underline">
+                Reports →
+              </Link>
+            )}
           </div>
           {topSellingProducts.length === 0 ? (
-            <p className="py-8 text-center text-xs text-muted-foreground">No invoiced items yet.</p>
+            <p className="py-8 text-center text-xs text-muted-foreground">
+              {canViewSales
+                ? salesQuery.isPending
+                  ? "Loading sales…"
+                  : salesQuery.isError
+                    ? "Could not load sales."
+                    : "No invoiced items yet."
+                : "Sales access is restricted."}
+            </p>
           ) : (
             <div className="divide-y divide-border">
               {topSellingProducts.map((item) => (

@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "@tanstack/react-router";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useBusiness } from "@/hooks/useBusiness";
+import { availableBusinessWorkflows, canOpenBusinessRoute } from "@/lib/business-workflows";
 import { useProfile } from "@/hooks/useProfile";
 import { getVisibleModules } from "@/lib/modules";
 import { Search, Plus, ArrowRight } from "lucide-react";
@@ -16,6 +18,7 @@ export function CommandPaletteModal({ open, onOpenChange, onOpenQuickAdd }: Comm
   const [query, setQuery] = useState("");
   const router = useRouter();
   const { profile } = useProfile();
+  const { can, business, supportsBusinessModules, isLoading } = useBusiness();
 
   useEffect(() => {
     if (!open) setQuery("");
@@ -29,13 +32,23 @@ export function CommandPaletteModal({ open, onOpenChange, onOpenQuickAdd }: Comm
     profile?.enabledModules || [],
   );
 
-  const navItems = visibleModules.map((mod) => ({
-    label: mod.name,
-    href: mod.route,
-    group: mod.navigationGroup,
-    icon: mod.icon,
-  }));
+  const navItems = visibleModules
+    .filter(
+      (mod) =>
+        workspaceType !== "business" ||
+        canOpenBusinessRoute(mod.route, can, supportsBusinessModules, Boolean(business)),
+    )
+    .map((mod) => ({
+      label: mod.name,
+      href: mod.route,
+      group: mod.navigationGroup,
+      icon: mod.icon,
+    }));
 
+  const canCreate = availableBusinessWorkflows(
+    can,
+    supportsBusinessModules && Boolean(business) && !isLoading,
+  ).some((action) => action.to === "/sales");
   const filtered = navItems.filter(
     (item) =>
       item.label.toLowerCase().includes(query.toLowerCase()) ||
@@ -50,6 +63,7 @@ export function CommandPaletteModal({ open, onOpenChange, onOpenQuickAdd }: Comm
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg p-0 overflow-hidden border-border bg-popover shadow-xl">
+        <DialogTitle className="sr-only">Search workspace</DialogTitle>
         <div className="flex items-center px-4 border-b border-border bg-muted/30">
           <Search className="h-4 w-4 text-muted-foreground mr-2 shrink-0" />
           <Input
@@ -64,28 +78,30 @@ export function CommandPaletteModal({ open, onOpenChange, onOpenQuickAdd }: Comm
         </div>
 
         <div className="max-h-80 overflow-y-auto p-2 space-y-1">
-          <button
-            type="button"
-            onClick={() => {
-              onOpenChange(false);
-              if (workspaceType === "business") {
-                handleNavigate("/sales");
-              } else {
-                onOpenQuickAdd?.();
-              }
-            }}
-            className="w-full flex items-center justify-between p-2.5 rounded-lg hover:bg-accent hover:text-accent-foreground transition text-left text-sm font-medium text-foreground"
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="p-1.5 rounded-md bg-primary/10 text-primary">
-                <Plus className="h-4 w-4" />
+          {(workspaceType !== "business" || canCreate) && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenChange(false);
+                if (workspaceType === "business") {
+                  void router.navigate({ to: "/sales", search: { create: true } });
+                } else {
+                  onOpenQuickAdd?.();
+                }
+              }}
+              className="w-full flex items-center justify-between p-2.5 rounded-lg hover:bg-accent hover:text-accent-foreground transition text-left text-sm font-medium text-foreground"
+            >
+              <div className="flex items-center gap-2.5">
+                <div className="p-1.5 rounded-md bg-primary/10 text-primary">
+                  <Plus className="h-4 w-4" />
+                </div>
+                <span>{workspaceType === "business" ? "Create Sales Invoice" : "Quick Entry"}</span>
               </div>
-              <span>{workspaceType === "business" ? "Create Sales Invoice" : "Quick Entry"}</span>
-            </div>
-            <kbd className="h-5 inline-flex items-center rounded border border-border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">
-              N
-            </kbd>
-          </button>
+              <kbd className="h-5 inline-flex items-center rounded border border-border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">
+                N
+              </kbd>
+            </button>
+          )}
 
           <div className="px-2 py-1.5 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
             Navigation
