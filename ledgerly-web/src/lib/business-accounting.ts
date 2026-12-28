@@ -168,7 +168,7 @@ export function computeInventoryValuation(products: StockValuationItem[]) {
 }
 
 export interface ProfitAndLossInput {
-  sales: { totalMinor: number; status: string; cogsMinor?: number }[];
+  sales: { totalMinor: number; status: string; cogsMinor?: number; taxMinor?: number }[];
   purchases: { totalMinor: number; status: string }[];
   expenses: { amountMinor: number }[];
 }
@@ -183,17 +183,24 @@ export function computeProfitAndLoss(input: ProfitAndLossInput) {
 
   const totalSalesMinor = validSales.reduce((s, x) => s + x.totalMinor, 0);
   const totalPurchasesMinor = validPurchases.reduce((s, x) => s + x.totalMinor, 0);
-  const totalCogsMinor = validSales.reduce((s, x) => s + (x.cogsMinor ?? 0), 0);
+  const costsComplete = validSales.every((s) => s.cogsMinor !== undefined);
+  const totalCogsMinor = costsComplete
+    ? validSales.reduce((sum, x) => sum + (x.cogsMinor ?? 0), 0)
+    : null;
+  const totalSalesTaxMinor = validSales.reduce((sum, x) => sum + (x.taxMinor ?? 0), 0);
   const totalExpensesMinor = input.expenses.reduce((s, x) => s + x.amountMinor, 0);
 
+  // Purchasing inventory is not the same as consuming it. Missing cost
+  // snapshots make profit unknown, rather than zero or purchase-based.
   const grossProfitMinor =
-    totalSalesMinor - (totalCogsMinor > 0 ? totalCogsMinor : totalPurchasesMinor);
-  const netProfitMinor = grossProfitMinor - totalExpensesMinor;
+    totalCogsMinor === null ? null : totalSalesMinor - totalSalesTaxMinor - totalCogsMinor;
+  const netProfitMinor = grossProfitMinor === null ? null : grossProfitMinor - totalExpensesMinor;
 
   return {
     totalSalesMinor,
     totalPurchasesMinor,
     totalCogsMinor,
+    totalSalesTaxMinor,
     totalExpensesMinor,
     grossProfitMinor,
     netProfitMinor,

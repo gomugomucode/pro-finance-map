@@ -46,7 +46,8 @@ export default function RootLayout() {
       checkBiometrics(session);
     });
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT" || event === "SIGNED_IN") queryClient.clear();
       setSession(session);
       setIsLoading(false);
     });
@@ -56,7 +57,7 @@ export default function RootLayout() {
       if (res.synced > 0) {
         queryClient.invalidateQueries();
       }
-    });
+    }).catch(() => { console.warn("Offline queue unavailable; retained for recovery."); });
 
     return () => {
       linkSub.remove();

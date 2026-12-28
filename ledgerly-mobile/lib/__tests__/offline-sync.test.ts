@@ -1,10 +1,16 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   queueOfflineMutation,
   getOfflineQueue,
   saveOfflineQueue,
   QueueItem,
 } from "../offline-sync";
+
+let user = "user-a";
+vi.mock("../supabase", () => ({
+  supabase: { auth: { getSession: async () => ({ data: { session: { user: { id: user } } }, error: null }) } }
+}));
+vi.mock("expo-crypto", () => ({ randomUUID: () => globalThis.crypto.randomUUID() }));
 
 // Mock localStorage for test environment
 const mockStorage: Record<string, string> = {};
@@ -25,6 +31,8 @@ global.localStorage = {
 
 describe("Mobile Offline Sync & CRUD Queue", () => {
   beforeEach(async () => {
+    user = "user-a";
+    localStorage.clear();
     await saveOfflineQueue([]);
   });
 
@@ -63,6 +71,18 @@ describe("Mobile Offline Sync & CRUD Queue", () => {
     expect(queue).toHaveLength(1);
     expect(queue[0].table).toBe("accounts");
     expect(queue[0].payload.type).toBe("wallet");
+  });
+
+  it("serializes simultaneous writes and isolates users", async () => {
+    await Promise.all([
+      queueOfflineMutation("accounts", "INSERT", { name: "Cash" }),
+      queueOfflineMutation("accounts", "INSERT", { name: "Bank" }),
+    ]);
+    expect(await getOfflineQueue()).toHaveLength(2);
+    user = "user-b";
+    expect(await getOfflineQueue()).toEqual([]);
+    user = "user-a";
+    expect(await getOfflineQueue()).toHaveLength(2);
   });
 
   it("queues account deletion mutation", async () => {

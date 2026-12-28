@@ -15,7 +15,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { formatMoney, toMinor } from "@/lib/money";
 import { Plus, Search, Trash2, ArrowDownRight, ArrowUpRight } from "lucide-react-native";
-import { queueOfflineMutation, processOfflineSyncQueue } from "@/lib/offline-sync";
+import { newMutationId, queueOfflineMutation, processOfflineSyncQueue } from "@/lib/offline-sync";
 
 export default function TransactionsScreen() {
   const [search, setSearch] = useState("");
@@ -71,6 +71,7 @@ export default function TransactionsScreen() {
     const amountMinor = toMinor(amountNum);
 
     const payload = {
+      id: newMutationId(),
       user_id: userData.user.id,
       account_id: firstAccount.id,
       merchant: merchant.trim(),
@@ -88,7 +89,7 @@ export default function TransactionsScreen() {
       if (error) throw error;
     } catch {
       // Fallback to Offline Queue
-      await queueOfflineMutation("transactions", "INSERT", payload);
+      try { await queueOfflineMutation("transactions", "INSERT", payload); } catch { Alert.alert("Not saved", "Could not store the offline change. Try again."); return; }
       Alert.alert("Saved Offline", "Transaction queued and will sync when online.");
     }
 
@@ -104,7 +105,7 @@ export default function TransactionsScreen() {
       const { error } = await supabase.from("transactions").delete().eq("id", id);
       if (error) throw error;
     } catch {
-      await queueOfflineMutation("transactions", "DELETE", { id });
+      try { await queueOfflineMutation("transactions", "DELETE", { id }); } catch { Alert.alert("Not saved", "Could not queue deletion."); return; }
     }
     queryClient.invalidateQueries({ queryKey: ["mobile_transactions"] });
     queryClient.invalidateQueries({ queryKey: ["mobile_dashboard"] });
@@ -143,7 +144,7 @@ export default function TransactionsScreen() {
           <RefreshControl
             refreshing={isRefetching}
             onRefresh={async () => {
-              await processOfflineSyncQueue();
+              try { await processOfflineSyncQueue(); } catch { Alert.alert("Sync unavailable", "The queue could not be read. Your records have been retained."); }
               refetch();
             }}
             tintColor="#2563EB"

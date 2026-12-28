@@ -90,6 +90,7 @@ function SalesContent({
   const queryClient = useQueryClient();
   const { business, settings } = useBusiness();
   const [search, setSearch] = useState("");
+  const [quickCode, setQuickCode] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [customerFilter, setCustomerFilter] = useState("all");
   const [fromDate, setFromDate] = useState("");
@@ -300,6 +301,50 @@ function SalesContent({
           : l,
       ),
     );
+  };
+
+  const addByCode = () => {
+    const code = quickCode.trim().toLowerCase();
+    if (!code) return;
+    const matches = products.filter((p) =>
+      [p.sku, p.barcode].some((value) => value?.toLowerCase() === code),
+    );
+    if (matches.length !== 1) {
+      toast.error(
+        matches.length
+          ? "Multiple matching products; select manually."
+          : "No matching SKU or barcode.",
+      );
+      return;
+    }
+    const product = matches[0];
+    const quantity = lines
+      .filter((l) => l.product_id === product.id)
+      .reduce((n, l) => n + l.quantity, 0);
+    if (
+      saleType === "invoice" &&
+      product.track_inventory &&
+      !settings?.allow_negative_stock &&
+      quantity + 1 > Number(product.current_stock)
+    ) {
+      toast.error("Not enough stock for this product.");
+      return;
+    }
+    const newLine: DraftLine = {
+      product_id: product.id,
+      item_name: product.name,
+      quantity: 1,
+      unit_price: (product.selling_price_minor / 100).toString(),
+      discount: "0",
+      tax_pct: (product.tax_rate_bps / 100).toString(),
+    };
+    setLines((previous) => {
+      const blank = previous.findIndex((l) => !l.product_id && !l.item_name.trim());
+      return blank === -1
+        ? [...previous, newLine]
+        : previous.map((l, i) => (i === blank ? newLine : l));
+    });
+    setQuickCode("");
   };
 
   const columns: DataColumn<any>[] = [
@@ -599,6 +644,15 @@ function SalesContent({
             className="space-y-5 py-4"
             onSubmit={(e) => {
               e.preventDefault();
+              if (!preview || createMutation.isPending) return;
+              if (saleType === "invoice" && partyId === "walkin" && preview.dueMinor > 0) {
+                toast.error("Select a customer for credit sales or collect the full amount.");
+                return;
+              }
+              if (saleType === "quotation" && preview.paidMinor > 0) {
+                toast.error("Quotations cannot record payments.");
+                return;
+              }
               createMutation.mutate();
             }}
           >
@@ -652,6 +706,31 @@ function SalesContent({
             </div>
 
             <div className="space-y-2.5">
+              <div className="rounded-lg border border-border p-3 space-y-2">
+                <Label htmlFor="quick-code">Quick billing · SKU or barcode</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="quick-code"
+                    value={quickCode}
+                    onChange={(e) => setQuickCode(e.target.value)}
+                    placeholder="Scan or enter code"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addByCode();
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={addByCode}
+                    disabled={!quickCode.trim() || productsQuery.isLoading}
+                  >
+                    Add item
+                  </Button>
+                </div>
+              </div>
               <div className="flex items-center justify-between">
                 <Label>Line Items</Label>
                 <Button
@@ -851,7 +930,11 @@ function SalesContent({
               />
             </div>
 
-            <Button type="submit" disabled={createMutation.isPending} className="w-full">
+            <Button
+              type="submit"
+              disabled={createMutation.isPending || !preview}
+              className="w-full"
+            >
               {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Save {saleType === "quotation" ? "Quotation" : "Sales Invoice"}
             </Button>

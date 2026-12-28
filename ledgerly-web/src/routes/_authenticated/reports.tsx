@@ -362,17 +362,23 @@ function ReportsContent({
           <div className="min-w-0 lg:col-span-5 card-elevated p-4 sm:p-6 space-y-3 text-sm">
             <h2 className="section-title">Profit & Loss Statement</h2>
             <div className="flex justify-between py-2 border-b border-border">
-              <span>Total Sales Revenue</span>
+              <span>Total Sales (incl. tax)</span>
               <span className="font-mono font-semibold text-success">
                 {formatNepaliNumber(data.pnl.totalSalesMinor, currency)}
               </span>
             </div>
             <div className="flex justify-between py-2 border-b border-border">
-              <span>Purchases / Cost of Goods</span>
+              <span>Sales tax</span>
               <span className="font-mono">
-                {data.pnl.totalPurchasesMinor !== null
-                  ? formatNepaliNumber(data.pnl.totalPurchasesMinor, currency)
-                  : "Restricted"}
+                {formatNepaliNumber(data.pnl.totalSalesTaxMinor, currency)}
+              </span>
+            </div>
+            <div className="flex justify-between py-2 border-b border-border">
+              <span>Cost of Goods Sold</span>
+              <span className="font-mono">
+                {data.pnl.totalCogsMinor !== null
+                  ? formatNepaliNumber(data.pnl.totalCogsMinor, currency)
+                  : "Unavailable"}
               </span>
             </div>
             <div className="flex justify-between py-2 border-b border-border">
