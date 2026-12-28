@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getBusinessContext, listMyBusinesses } from "@/lib/finance.functions";
-import { getNeonBusinessWorkspace } from "@/functions/neon";
 import { BusinessPermission } from "@/lib/business-permissions";
 
 const ACTIVE_BIZ_KEY = "khataflow_active_business_id";
@@ -31,29 +30,12 @@ export function useBusiness() {
     () => null,
   );
 
-  const neonWorkspaceQuery = useQuery({
-    queryKey: ["neon_business_workspace"],
-    queryFn: () => getNeonBusinessWorkspace(),
-    enabled: !supabaseConfigured,
-  });
-
   const businessesQuery = useQuery({
     queryKey: ["my_businesses"],
     queryFn: () => listMyBusinesses(),
     enabled: supabaseConfigured,
   });
-
-  const businesses = supabaseConfigured
-    ? (businessesQuery.data ?? [])
-    : neonWorkspaceQuery.data?.business
-      ? [
-          {
-            id: neonWorkspaceQuery.data.business.id,
-            name: neonWorkspaceQuery.data.business.name,
-            currency: neonWorkspaceQuery.data.business.currency,
-          },
-        ]
-      : [];
+  const businesses = businessesQuery.data ?? [];
 
   const activeBusinessId =
     selectedId && businesses.some((b) => b.id === selectedId)
@@ -77,40 +59,23 @@ export function useBusiness() {
   const permissions = supabaseConfigured ? (contextQuery.data?.permissions ?? []) : [];
   const can = (perm: BusinessPermission) => permissions.includes(perm);
 
-  const neonBusiness = neonWorkspaceQuery.data?.business
-    ? {
-        ...neonWorkspaceQuery.data.business,
-        logo_url: null as string | null,
-        address: null as string | null,
-        phone: null as string | null,
-        tax_id: null as string | null,
-      }
-    : null;
-
   return {
     supportsBusinessModules: supabaseConfigured,
     businesses,
     activeBusinessId,
-    business: supabaseConfigured ? (contextQuery.data?.business ?? null) : neonBusiness,
+    business: contextQuery.data?.business ?? null,
     settings: contextQuery.data?.settings ?? null,
-    roleKey: contextQuery.data?.roleKey ?? "owner",
-    roleName: contextQuery.data?.roleName ?? "Owner",
+    roleKey: contextQuery.data?.roleKey ?? "none",
+    roleName: contextQuery.data?.roleName ?? "No access",
     permissions,
     can,
-    currency: supabaseConfigured
-      ? (contextQuery.data?.settings?.currency ?? "NPR")
-      : (neonWorkspaceQuery.data?.business.currency ?? "NPR"),
-    isLoading: supabaseConfigured
-      ? businessesQuery.isLoading || (Boolean(activeBusinessId) && contextQuery.isLoading)
-      : neonWorkspaceQuery.isLoading,
-    error: supabaseConfigured
-      ? (businessesQuery.error ?? contextQuery.error)
-      : neonWorkspaceQuery.error,
+    currency: contextQuery.data?.settings?.currency ?? "NPR",
+    isLoading: businessesQuery.isLoading || (Boolean(activeBusinessId) && contextQuery.isLoading),
+    error: businessesQuery.error ?? contextQuery.error,
     retry: () => {
-      if (supabaseConfigured) {
-        void businessesQuery.refetch();
-        if (activeBusinessId) void contextQuery.refetch();
-      } else void neonWorkspaceQuery.refetch();
+      if (!supabaseConfigured) return;
+      void businessesQuery.refetch();
+      if (activeBusinessId) void contextQuery.refetch();
     },
     switchBusiness,
   };

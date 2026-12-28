@@ -25,6 +25,15 @@ jobs:
       - name: Run Schema Drift Test Suite
         run: node tests/database/supabase-sync.test.mjs
 
+      - name: Install database test dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Run isolated PostgreSQL business and authorization tests
+        run: npm run test:business
+
+      - name: Audit root dependencies
+        run: npm audit --audit-level=low
+
   web-ci:
     name: Ledgerly Web - Lint, Typecheck, Test & Build
     needs: [ database-sync-ci ]
@@ -54,6 +63,12 @@ jobs:
         run: |
           cd ledgerly-web
           npm run lint
+
+      - name: Typecheck web
+        run: cd ledgerly-web && npx tsc --noEmit
+
+      - name: Audit web dependencies
+        run: cd ledgerly-web && npm audit --audit-level=low
 
       - name: Run Web Tests
         run: |

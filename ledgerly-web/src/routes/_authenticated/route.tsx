@@ -9,8 +9,6 @@ import {
 } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { neonAuthClient } from "@/integrations/neon/auth";
-import { getNeonSessionProfile } from "@/functions/neon";
 import { listBusinessNotifications, markBusinessNotificationRead } from "@/lib/finance.functions";
 import { QuickAddTransaction } from "@/features/transactions/QuickAddTransaction";
 import { CommandPaletteModal } from "@/components/CommandPaletteModal";
@@ -62,7 +60,6 @@ import {
   UserCog,
   Users,
   Wallet,
-  Database,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { availableBusinessWorkflows, canOpenBusinessRoute } from "@/lib/business-workflows";
@@ -73,22 +70,17 @@ export const Route = createFileRoute("/_authenticated")({
     const supabaseConfigured = Boolean(
       import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
     );
-    if (supabaseConfigured) {
-      const { data, error } = await supabase.auth.getUser();
-      if (error || !data.user) {
-        throw redirect({
-          to: "/auth",
-          search: { redirect: location.href },
-        });
-      }
-      return;
-    }
-
-    const neonUser = await getNeonSessionProfile();
-    if (!neonUser) {
+    if (!supabaseConfigured) {
       throw redirect({
         to: "/auth",
-        search: { redirect: location.href },
+        search: { redirect: location.pathname + location.searchStr + location.hash },
+      });
+    }
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user) {
+      throw redirect({
+        to: "/auth",
+        search: { redirect: location.pathname + location.searchStr + location.hash },
       });
     }
   },
@@ -120,10 +112,7 @@ interface NavGroupDef {
 const BUSINESS_NAV_GROUPS: NavGroupDef[] = [
   {
     heading: "OVERVIEW",
-    items: [
-      { label: "Dashboard", to: "/business", icon: LayoutDashboard },
-      { label: "Neon Hub", to: "/neon-hub", icon: Database },
-    ],
+    items: [{ label: "Dashboard", to: "/business", icon: LayoutDashboard }],
   },
   {
     heading: "TRANSACTIONS",
@@ -157,7 +146,6 @@ const BUSINESS_NAV_GROUPS: NavGroupDef[] = [
 
 const ROUTE_LABELS: Record<string, string> = {
   "/business": "Dashboard",
-  "/neon-hub": "Neon Hub",
   "/sales": "Sales",
   "/purchases": "Purchases",
   "/expenses": "Expenses",
@@ -278,11 +266,8 @@ function AppLayout() {
   const onSignOut = async () => {
     await queryClient.cancelQueries();
     queryClient.clear();
-    if (supabaseConfigured) {
-      await supabase.auth.signOut();
-    } else {
-      await neonAuthClient.signOut();
-    }
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
     router.navigate({ to: "/auth", replace: true });
   };
 

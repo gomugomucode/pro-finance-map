@@ -35,36 +35,15 @@ const db = (supabase: unknown): any => supabase;
 async function assertPermission(
   supabase: unknown,
   businessId: string,
-  userId: string,
+  _userId: string,
   perm: BusinessPermission,
 ): Promise<void> {
   const client = db(supabase);
-  const { data: biz } = await client
-    .from("businesses")
-    .select("owner_id")
-    .eq("id", businessId)
-    .maybeSingle();
-  if (!biz) throw new Error("Business not found.");
-  if (biz.owner_id === userId) return;
-
-  const { data: member } = await client
-    .from("business_members")
-    .select("status, role_id")
-    .eq("business_id", businessId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (!member || member.status !== "active") {
-    throw new Error("Forbidden: not an active member of this business.");
-  }
-  const { data: rp } = await client
-    .from("role_permissions")
-    .select("permission_code")
-    .eq("role_id", member.role_id)
-    .eq("permission_code", perm)
-    .maybeSingle();
-  if (!rp) {
-    throw new Error(`Forbidden: missing ${perm} permission.`);
-  }
+  const { data: allowed, error } = await client.rpc("has_business_permission", {
+    _business_id: businessId,
+    _perm: perm,
+  });
+  if (error || allowed !== true) throw new Error(`Forbidden: missing ${perm} permission.`);
 }
 
 async function resolveUserPermissions(
@@ -92,7 +71,7 @@ async function resolveUserPermissions(
     .eq("business_id", businessId)
     .eq("user_id", userId)
     .maybeSingle();
-  if (!member || member.status !== "active" || !member.roles) {
+  if (!member || member.status !== "active" || !member.roles || member.roles.key === "owner") {
     return { roleKey: "none", roleName: "No Access", permissions: [] };
   }
 
@@ -104,7 +83,9 @@ async function resolveUserPermissions(
   return {
     roleKey: member.roles.key,
     roleName: member.roles.name,
-    permissions: (perms ?? []).map((p: { permission_code: string }) => p.permission_code),
+    permissions: (perms ?? [])
+      .map((p: { permission_code: string }) => p.permission_code)
+      .filter((p: string) => p !== "staff:manage"),
   };
 }
 
@@ -438,18 +419,6 @@ export const createParty = createServerFn({ method: "POST" })
       .single();
     if (error) throw new Error(error.message);
 
-    if (signedOpening !== 0) {
-      await client.from("ledger_entries").insert({
-        business_id: data.business_id,
-        party_id: row.id,
-        entry_type: "opening",
-        debit_minor: signedOpening > 0 ? signedOpening : 0,
-        credit_minor: signedOpening < 0 ? Math.abs(signedOpening) : 0,
-        running_balance_minor: signedOpening,
-        note: "Opening balance",
-        created_by: context.userId,
-      });
-    }
     return row as PartyRecord;
   });
 
@@ -593,18 +562,6 @@ export const createProduct = createServerFn({ method: "POST" })
       .single();
     if (error) throw new Error(error.message);
 
-    if (data.track_inventory && data.current_stock > 0) {
-      await client.from("stock_movements").insert({
-        business_id: data.business_id,
-        product_id: prod.id,
-        movement_type: "opening",
-        quantity: data.current_stock,
-        unit_cost_minor: data.purchase_price_minor,
-        reference_type: "opening",
-        note: "Opening stock",
-        created_by: context.userId,
-      });
-    }
     return prod as ProductRecord;
   });
 
@@ -667,53 +624,15 @@ export const adjustProductStock = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "inventory:write");
     const client = db(context.supabase);
-    const { data: prod } = await client
-      .from("products")
-      .select("*")
-      .eq("id", data.product_id)
-      .eq("business_id", data.business_id)
-      .single();
-    if (!prod) throw new Error("Product not found.");
-
-    const nextStock =
-      data.direction === "in"
-        ? Number(prod.current_stock) + data.quantity
-        : Number(prod.current_stock) - data.quantity;
-    if (nextStock < 0) {
-      throw new Error("Stock adjustment cannot reduce quantity below 0.");
-    }
-
-    const { error: updErr } = await client
-      .from("products")
-      .update({ current_stock: nextStock, updated_at: new Date().toISOString() })
-      .eq("id", prod.id);
-    if (updErr) throw new Error(updErr.message);
-
-    await client.from("stock_movements").insert({
-      business_id: data.business_id,
-      product_id: prod.id,
-      movement_type: data.direction === "in" ? "adjustment_in" : "adjustment_out",
-      quantity: data.quantity,
-      unit_cost_minor: data.unit_cost_minor ?? prod.purchase_price_minor,
-      reference_type: "adjustment",
-      note: data.note ?? "Manual stock adjustment",
-      created_by: context.userId,
+    const { data: nextStock, error } = await client.rpc("adjust_business_stock_atomic", {
+      _business_id: data.business_id,
+      _product_id: data.product_id,
+      _direction: data.direction,
+      _quantity: data.quantity,
+      _unit_cost_minor: data.unit_cost_minor ?? null,
+      _note: data.note ?? null,
     });
-
-    if (nextStock <= Number(prod.min_stock_threshold)) {
-      await client.from("business_notifications").insert({
-        business_id: data.business_id,
-        recipient_user_id: context.userId,
-        type: "low_stock",
-        channel: "in_app",
-        delivery_status: "delivered",
-        title: `Low Stock: ${prod.name}`,
-        body: `Remaining stock is ${nextStock} ${prod.unit}`,
-        entity_type: "product",
-        entity_id: prod.id,
-      });
-    }
-
+    if (error) throw new Error(error.message);
     return { ok: true, current_stock: nextStock };
   });
 
@@ -770,9 +689,11 @@ export const returnSale = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "sales:return");
     const client = db(context.supabase);
-    const { error } = await client.rpc("record_sale_return", {
+    const { error } = await client.rpc("reverse_business_document", {
       _business_id: data.business_id,
-      _sale_id: data.sale_id,
+      _document_id: data.sale_id,
+      _kind: "sale",
+      _cancel: false,
       _note: data.note ?? null,
     });
     if (error) throw new Error(error.message);
@@ -793,37 +714,14 @@ export const cancelSale = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "sales:return");
     const client = db(context.supabase);
-    const { data: orig } = await client
-      .from("sales")
-      .select("*")
-      .eq("id", data.sale_id)
-      .eq("business_id", data.business_id)
-      .single();
-    if (!orig) throw new Error("Sale not found.");
-    if (orig.status === "returned" || orig.status === "cancelled") {
-      throw new Error("Sale is already returned or cancelled.");
-    }
-    if (orig.sale_type === "invoice") {
-      const { error } = await client.rpc("record_sale_return", {
-        _business_id: data.business_id,
-        _sale_id: data.sale_id,
-        _note: data.reason ?? `Cancelled ${orig.invoice_number}`,
-      });
-      if (error) throw new Error(error.message);
-    }
-    await client
-      .from("sales")
-      .update({ status: "cancelled", updated_at: new Date().toISOString() })
-      .eq("id", data.sale_id)
-      .eq("business_id", data.business_id);
-    await client.from("activity_logs").insert({
-      business_id: data.business_id,
-      actor_user_id: context.userId,
-      action: "sale.cancelled",
-      entity_type: "sale",
-      entity_id: data.sale_id,
-      metadata: { invoice_number: orig.invoice_number, reason: data.reason ?? null },
+    const { error } = await client.rpc("reverse_business_document", {
+      _business_id: data.business_id,
+      _document_id: data.sale_id,
+      _kind: "sale",
+      _cancel: true,
+      _note: data.reason ?? null,
     });
+    if (error) throw new Error(error.message);
     return { ok: true };
   });
 
@@ -872,104 +770,14 @@ export const returnPurchase = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "purchases:write");
     const client = db(context.supabase);
-    const { data: orig } = await client
-      .from("purchases")
-      .select("*, purchase_items(*)")
-      .eq("id", data.purchase_id)
-      .eq("business_id", data.business_id)
-      .single();
-    if (!orig) throw new Error("Purchase not found.");
-    if (orig.status === "returned" || orig.status === "cancelled") {
-      throw new Error("Purchase already returned.");
-    }
-
-    await client
-      .from("purchases")
-      .update({ status: "returned", updated_at: new Date().toISOString() })
-      .eq("id", orig.id);
-
-    for (const item of orig.purchase_items ?? []) {
-      if (item.product_id) {
-        const { data: prod } = await client
-          .from("products")
-          .select("current_stock")
-          .eq("id", item.product_id)
-          .single();
-        if (prod) {
-          const nextStock = Math.max(0, Number(prod.current_stock) - Number(item.quantity));
-          await client
-            .from("products")
-            .update({ current_stock: nextStock })
-            .eq("id", item.product_id);
-          await client.from("stock_movements").insert({
-            business_id: data.business_id,
-            product_id: item.product_id,
-            movement_type: "purchase_return_out",
-            quantity: item.quantity,
-            unit_cost_minor: item.unit_cost_minor,
-            reference_type: "purchase_return",
-            reference_id: orig.id,
-            note: `Purchase Return ${orig.bill_number}`,
-            created_by: context.userId,
-          });
-        }
-      }
-    }
-
-    if (orig.party_id) {
-      const { data: party } = await client
-        .from("parties")
-        .select("current_balance_minor")
-        .eq("id", orig.party_id)
-        .single();
-      if (party) {
-        const nextBal =
-          Number(party.current_balance_minor) + Number(orig.total_minor) - Number(orig.paid_minor);
-        await client
-          .from("parties")
-          .update({ current_balance_minor: nextBal })
-          .eq("id", orig.party_id);
-        await client.from("ledger_entries").insert({
-          business_id: data.business_id,
-          party_id: orig.party_id,
-          entry_type: "purchase_return",
-          reference_id: orig.id,
-          reference_number: orig.bill_number,
-          debit_minor: orig.total_minor,
-          credit_minor: orig.paid_minor,
-          running_balance_minor: nextBal,
-          note: `Purchase Return ${orig.bill_number}`,
-          created_by: context.userId,
-        });
-      }
-    }
-
-    if (orig.paid_minor > 0 && orig.account_id) {
-      const { data: acc } = await client
-        .from("business_accounts")
-        .select("current_balance_minor")
-        .eq("id", orig.account_id)
-        .single();
-      if (acc) {
-        await client
-          .from("business_accounts")
-          .update({
-            current_balance_minor: Number(acc.current_balance_minor) + Number(orig.paid_minor),
-          })
-          .eq("id", orig.account_id);
-        await client.from("account_transactions").insert({
-          business_id: data.business_id,
-          account_id: orig.account_id,
-          tx_type: "inflow",
-          amount_minor: orig.paid_minor,
-          reference_type: "purchase_return",
-          reference_id: orig.id,
-          note: `Supplier refund ${orig.bill_number}`,
-          created_by: context.userId,
-        });
-      }
-    }
-
+    const { error } = await client.rpc("reverse_business_document", {
+      _business_id: data.business_id,
+      _document_id: data.purchase_id,
+      _kind: "purchase",
+      _cancel: false,
+      _note: null,
+    });
+    if (error) throw new Error(error.message);
     return { ok: true };
   });
 
@@ -1025,54 +833,22 @@ export const createBusinessExpense = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "expenses:write");
     const client = db(context.supabase);
-    const { data: row, error } = await client
-      .from("business_expenses")
-      .insert({
-        ...data,
-        category_id: data.category_id || null,
-        account_id: data.account_id || null,
-        occurred_at: data.occurred_at ?? new Date().toISOString(),
-        created_by: context.userId,
-      })
-      .select()
-      .single();
-    if (error) throw new Error(error.message);
-
-    if (data.account_id) {
-      const { data: acc } = await client
-        .from("business_accounts")
-        .select("current_balance_minor")
-        .eq("id", data.account_id)
-        .single();
-      if (acc) {
-        await client
-          .from("business_accounts")
-          .update({ current_balance_minor: Number(acc.current_balance_minor) - data.amount_minor })
-          .eq("id", data.account_id);
-        await client.from("account_transactions").insert({
-          business_id: data.business_id,
-          account_id: data.account_id,
-          tx_type: "outflow",
-          amount_minor: data.amount_minor,
-          reference_type: "expense",
-          reference_id: row.id,
-          note: data.title,
-          occurred_at: row.occurred_at,
-          created_by: context.userId,
-        });
-      }
-    }
-
-    await client.from("activity_logs").insert({
-      business_id: data.business_id,
-      actor_user_id: context.userId,
-      action: "expense.created",
-      entity_type: "business_expense",
-      entity_id: row.id,
-      metadata: { title: data.title, amount_minor: data.amount_minor },
+    const { data: row, error } = await client.rpc("record_business_expense_atomic", {
+      _business_id: data.business_id,
+      _title: data.title,
+      _amount_minor: data.amount_minor,
+      _account_id: data.account_id ?? null,
+      _category_id: data.category_id ?? null,
+      _payment_method: data.payment_method,
+      _vendor_name: data.vendor_name ?? null,
+      _reference_number: data.reference_number ?? null,
+      _occurred_at: data.occurred_at ?? new Date().toISOString(),
+      _notes: data.notes ?? null,
     });
-
-    return row as BusinessExpenseRecord;
+    if (error) throw new Error(error.message);
+    const expense = Array.isArray(row) ? row[0] : row;
+    if (!expense) throw new Error("Expense response missing.");
+    return expense as BusinessExpenseRecord;
   });
 
 // ============ ACCOUNTS & TRANSFERS ============
@@ -1114,16 +890,6 @@ export const createBusinessAccount = createServerFn({ method: "POST" })
       .select()
       .single();
     if (error) throw new Error(error.message);
-    if (data.opening_balance_minor !== 0) {
-      await client.from("account_transactions").insert({
-        business_id: data.business_id,
-        account_id: acc.id,
-        tx_type: "opening",
-        amount_minor: Math.abs(data.opening_balance_minor),
-        note: "Opening account balance",
-        created_by: context.userId,
-      });
-    }
     return acc as BusinessAccountRecord;
   });
 
@@ -1307,7 +1073,7 @@ export const createCustomRole = createServerFn({ method: "POST" })
         business_id: z.string().uuid(),
         name: z.string().trim().min(2).max(50),
         description: z.string().max(160).optional(),
-        permissions: z.array(z.string()).min(1),
+        permissions: z.array(z.enum(BUSINESS_PERMISSIONS)).min(1).max(BUSINESS_PERMISSIONS.length),
       })
       .parse(v),
   )
@@ -1332,9 +1098,12 @@ export const createCustomRole = createServerFn({ method: "POST" })
       (BUSINESS_PERMISSIONS as readonly string[]).includes(p),
     );
     if (validCodes.length > 0) {
-      await client
+      const { error: permissionError } = await client
         .from("role_permissions")
-        .insert(validCodes.map((code) => ({ role_id: role.id, permission_code: code })));
+        .insert(
+          [...new Set(validCodes)].map((code) => ({ role_id: role.id, permission_code: code })),
+        );
+      if (permissionError) throw new Error(permissionError.message);
     }
     return role;
   });
@@ -1650,7 +1419,7 @@ export const seedBusinessSampleData = createServerFn({ method: "POST" })
       (accounts ?? []).find((a: BusinessAccountRecord) => a.account_type === "cash") ??
       accounts?.[0];
 
-    const { data: cust } = await client
+    const { data: cust, error: custError } = await client
       .from("parties")
       .insert({
         business_id: data.business_id,
@@ -1664,7 +1433,9 @@ export const seedBusinessSampleData = createServerFn({ method: "POST" })
       .select()
       .single();
 
-    const { data: sup } = await client
+    if (custError) throw new Error(custError.message);
+
+    const { data: sup, error: supError } = await client
       .from("parties")
       .insert({
         business_id: data.business_id,
@@ -1678,7 +1449,9 @@ export const seedBusinessSampleData = createServerFn({ method: "POST" })
       .select()
       .single();
 
-    const { data: prod1 } = await client
+    if (supError) throw new Error(supError.message);
+
+    const { data: prod1, error: prod1Error } = await client
       .from("products")
       .insert({
         business_id: data.business_id,
@@ -1693,7 +1466,9 @@ export const seedBusinessSampleData = createServerFn({ method: "POST" })
       .select()
       .single();
 
-    const { data: prod2 } = await client
+    if (prod1Error) throw new Error(prod1Error.message);
+
+    const { data: prod2, error: prod2Error } = await client
       .from("products")
       .insert({
         business_id: data.business_id,
@@ -1708,8 +1483,10 @@ export const seedBusinessSampleData = createServerFn({ method: "POST" })
       .select()
       .single();
 
+    if (prod2Error) throw new Error(prod2Error.message);
+
     if (sup && prod1) {
-      await client.rpc("record_business_purchase", {
+      const { error: purchaseError } = await client.rpc("record_business_purchase", {
         _business_id: data.business_id,
         _party_id: sup.id,
         _items: [
@@ -1727,10 +1504,11 @@ export const seedBusinessSampleData = createServerFn({ method: "POST" })
         _payment_method: "bank",
         _account_id: cashAcc?.id ?? null,
       });
+      if (purchaseError) throw new Error(purchaseError.message);
     }
 
     if (cust && prod1 && prod2) {
-      await client.rpc("record_business_sale", {
+      const { error: saleError } = await client.rpc("record_business_sale", {
         _business_id: data.business_id,
         _party_id: cust.id,
         _items: [
@@ -1756,17 +1534,18 @@ export const seedBusinessSampleData = createServerFn({ method: "POST" })
         _payment_method: "cash",
         _account_id: cashAcc?.id ?? null,
       });
+      if (saleError) throw new Error(saleError.message);
     }
 
-    await client.from("business_expenses").insert({
-      business_id: data.business_id,
-      account_id: cashAcc?.id ?? null,
-      title: "Shop Electricity & Internet",
-      amount_minor: 450000,
-      payment_method: "cash",
-      vendor_name: "NEA / ISP",
-      created_by: context.userId,
+    const { error: expenseError } = await client.rpc("record_business_expense_atomic", {
+      _business_id: data.business_id,
+      _account_id: cashAcc?.id ?? null,
+      _title: "Shop Electricity & Internet",
+      _amount_minor: 450000,
+      _payment_method: "cash",
+      _vendor_name: "NEA / ISP",
     });
+    if (expenseError) throw new Error(expenseError.message);
 
     return { ok: true };
   });

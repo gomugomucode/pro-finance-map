@@ -23,9 +23,9 @@ describe("business workflow navigation", () => {
       "/expenses",
     ]);
   });
-  it("keeps Neon-only sessions away from Supabase business modules", () => {
+  it("keeps unconfigured sessions away from business modules", () => {
     expect(canOpenBusinessRoute("/sales", can("owner"), false, true)).toBe(false);
-    expect(canOpenBusinessRoute("/business", can("owner"), false, true)).toBe(true);
+    expect(canOpenBusinessRoute("/business", can("owner"), false, true)).toBe(false);
     expect(canOpenBusinessRoute("/neon-hub", can("owner"), true, true)).toBe(false);
   });
   it("does not expose restricted navigation and supports onboarding", () => {

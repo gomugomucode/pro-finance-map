@@ -1,10 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { NeonWorkspacePanel } from "@/components/NeonWorkspacePanel";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_authenticated/neon-hub")({
-  component: NeonHubRoute,
+  beforeLoad: () => {
+    throw redirect({ to: "/business", replace: true });
+  },
 });
-
-function NeonHubRoute() {
-  return <NeonWorkspacePanel />;
-}

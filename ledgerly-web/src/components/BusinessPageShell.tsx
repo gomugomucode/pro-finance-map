@@ -50,7 +50,7 @@ export function BusinessPageShell({
         <EmptyState
           icon={<Store className="h-6 w-6 text-primary" />}
           title="Business module unavailable"
-          description="This module requires the Supabase business workspace. Your Neon ledger remains available from the dashboard."
+          description="Configure the Supabase business workspace to continue."
         />
       </div>
     );

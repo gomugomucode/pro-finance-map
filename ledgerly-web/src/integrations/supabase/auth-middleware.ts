@@ -57,49 +57,34 @@ export const requireSupabaseAuth = createMiddleware({ type: "function" }).server
     // 1. Try Cookie-based authentication via @supabase/ssr
     const cookieHeader = request.headers.get("cookie") || "";
     const authHeader = request.headers.get("authorization");
+    const token = authHeader?.match(/^Bearer ([^\s]+)$/i)?.[1];
+    if (authHeader && !token) throw new Error("Unauthorized: Invalid authorization header");
 
-    let token = "";
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      token = authHeader.replace("Bearer ", "");
-    }
-
-    const supabase = createServerClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-      cookies: {
-        getAll() {
-          return parseCookieHeader(cookieHeader);
-        },
-        setAll() {
-          // Response cookies handled at HTTP layer
-        },
-      },
-      global: {
-        fetch: createSupabaseFetch(SUPABASE_PUBLISHABLE_KEY),
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      },
-    });
-
+    // Explicit bearer authentication must verify the same token used by RLS.
+    // A different cookie must never determine the user ID for a bearer-authenticated query.
+    const supabase = token
+      ? createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+          global: {
+            fetch: createSupabaseFetch(SUPABASE_PUBLISHABLE_KEY),
+            headers: { Authorization: `Bearer ${token}` },
+          },
+        })
+      : createServerClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+          cookieOptions: { name: "sb-auth-token" },
+          cookies: {
+            getAll: () => parseCookieHeader(cookieHeader),
+            setAll: () => {
+              /* Browser session management refreshes cookies. */
+            },
+          },
+          global: { fetch: createSupabaseFetch(SUPABASE_PUBLISHABLE_KEY) },
+        });
     const {
       data: { user },
       error,
-    } = await supabase.auth.getUser();
-
-    if (error || !user) {
-      // Fallback: check claims if token was passed explicitly
-      if (token && token.split(".").length === 3) {
-        const { data: claimsData } = await supabase.auth.getClaims(token);
-        if (claimsData?.claims?.sub) {
-          return next({
-            context: {
-              supabase,
-              userId: claimsData.claims.sub,
-              user: null as User | null,
-              claims: claimsData.claims as any,
-            },
-          });
-        }
-      }
-      throw new Error("Unauthorized: Invalid or expired session");
-    }
+    } = await supabase.auth.getUser(token);
+    if (error || !user) throw new Error("Unauthorized: Invalid or expired session");
 
     return next({
       context: {

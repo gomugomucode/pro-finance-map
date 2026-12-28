@@ -41,8 +41,7 @@ export interface NeonDocumentRecord {
 }
 
 export const getNeonSessionProfile = createServerFn({ method: "GET" }).handler(async () => {
-  const { resolveNeonSessionFromRequest } = await import("@/integrations/neon/auth.server");
-  return resolveNeonSessionFromRequest();
+  return null;
 });
 
 export const getNeonBusinessWorkspace = createServerFn({ method: "GET" })

@@ -1,8 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
+import { safeAuthRedirect } from "@/lib/auth-redirect";
 import { supabase } from "@/integrations/supabase/client";
-import { neonAuthClient } from "@/integrations/neon/auth";
 import { useTheme } from "@/hooks/useTheme";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,21 +40,13 @@ function AuthPage() {
   const supabaseConfigured = Boolean(
     import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
   );
-  const neonConfigured = Boolean(import.meta.env.VITE_NEON_AUTH_URL);
+  const redirectTo = safeAuthRedirect(search.redirect);
 
   useEffect(() => {
     if (mode === "reset") return;
-    if (!supabaseConfigured) {
-      if (!neonConfigured) return;
-      neonAuthClient.getSession().then((res) => {
-        if (res && "data" in res && res.data?.user) {
-          navigate({ to: search.redirect || "/business", replace: true });
-        }
-      });
-      return;
-    }
+    if (!supabaseConfigured) return;
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: search.redirect || "/business", replace: true });
+      if (data.session) navigate({ to: redirectTo, replace: true });
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") {
@@ -62,60 +54,18 @@ function AuthPage() {
         return;
       }
       if (event === "SIGNED_IN") {
-        navigate({ to: search.redirect || "/business", replace: true });
+        navigate({ to: redirectTo, replace: true });
       }
     });
     return () => sub.subscription.unsubscribe();
-  }, [navigate, search.redirect, mode, supabaseConfigured, neonConfigured]);
+  }, [navigate, redirectTo, mode, supabaseConfigured]);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
       const cleanEmail = email.trim();
-      if (!supabaseConfigured && neonConfigured) {
-        if (mode === "forgot") {
-          const { error } = await neonAuthClient.requestPasswordReset({
-            email: cleanEmail,
-            redirectTo: `${window.location.origin}/auth?mode=reset`,
-          });
-          if (error) throw new Error(error.message || "Failed to send reset link");
-          toast.success("Password reset link sent to your email.");
-          setMode("signin");
-          return;
-        }
-
-        if (mode === "reset") {
-          const token = new URLSearchParams(window.location.search).get("token") ?? undefined;
-          const { error } = await neonAuthClient.resetPassword({
-            newPassword: password,
-            token,
-          });
-          if (error) throw new Error(error.message || "Failed to update password");
-          toast.success("Password updated. Redirecting...");
-          navigate({ to: "/business", replace: true });
-          return;
-        }
-
-        if (mode === "signup") {
-          const displayName = name.trim() || cleanEmail.split("@")[0] || "KhataFlow User";
-          const { error } = await neonAuthClient.signUp.email({
-            email: cleanEmail,
-            password,
-            name: displayName,
-          });
-          if (error) throw new Error(error.message || "Sign up failed");
-          toast.success("Account created with Neon Auth.");
-          navigate({ to: search.redirect || "/business", replace: true });
-          return;
-        }
-
-        const { error } = await neonAuthClient.signIn.email({ email: cleanEmail, password });
-        if (error) throw new Error(error.message || "Invalid email or password");
-        toast.success("Signed in with Neon Auth.");
-        navigate({ to: search.redirect || "/business", replace: true });
-        return;
-      }
+      if (!supabaseConfigured) throw new Error("Supabase is not configured.");
 
       if (mode === "forgot") {
         const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
@@ -179,14 +129,7 @@ function AuthPage() {
   const onGoogle = async () => {
     setLoading(true);
     try {
-      if (!supabaseConfigured && neonConfigured) {
-        const { error } = await neonAuthClient.signIn.social({
-          provider: "google",
-          callbackURL: `${window.location.origin}${search.redirect || "/business"}`,
-        });
-        if (error) throw new Error(error.message || "Google sign-in failed");
-        return;
-      }
+      if (!supabaseConfigured) throw new Error("Supabase is not configured.");
       const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
@@ -243,10 +186,10 @@ function AuthPage() {
                   : "Access your sales, inventory, party ledgers, and reports."}
             </p>
 
-            {!supabaseConfigured && !neonConfigured && (
+            {!supabaseConfigured && (
               <div className="mt-4 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
-                <strong>Auth not configured:</strong> Set <code>VITE_NEON_AUTH_URL</code> (or
-                Supabase keys) in <code>ledgerly-web/.env.local</code> and restart the server.
+                <strong>Auth not configured:</strong> Set the Supabase URL and publishable key in{" "}
+                <code>ledgerly-web/.env.local</code> and restart the server.
               </div>
             )}
 
@@ -256,7 +199,7 @@ function AuthPage() {
                   type="button"
                   variant="outline"
                   onClick={onGoogle}
-                  disabled={loading}
+                  disabled={loading || !supabaseConfigured}
                   className="mt-5 w-full"
                 >
                   <GoogleIcon /> Continue with Google
@@ -394,7 +337,7 @@ function AuthPage() {
                 </>
               )}
 
-              <Button type="submit" disabled={loading} className="w-full">
+              <Button type="submit" disabled={loading || !supabaseConfigured} className="w-full">
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {mode === "forgot"
                   ? "Send Reset Link"
@@ -462,11 +405,7 @@ function AuthPage() {
             </li>
           </ul>
         </div>
-        <div className="text-xs text-muted-foreground">
-          {supabaseConfigured
-            ? "TanStack Start · React 19 · Supabase"
-            : "TanStack Start · React 19 · Neon Auth"}
-        </div>
+        <div className="text-xs text-muted-foreground">TanStack Start · React 19 · Supabase</div>
       </div>
     </div>
   );

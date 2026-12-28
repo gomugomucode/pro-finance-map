@@ -77,8 +77,8 @@ export function canOpenBusinessRoute(
   supportsBusinessModules: boolean,
   hasBusiness: boolean,
 ) {
-  if (to === "/business") return !supportsBusinessModules || !hasBusiness || can("dashboard:view");
-  if (to === "/neon-hub") return !supportsBusinessModules;
+  if (to === "/business") return supportsBusinessModules && (!hasBusiness || can("dashboard:view"));
+  if (to === "/neon-hub") return false;
   const permission = READ_PERMISSIONS[to];
   return permission ? supportsBusinessModules && hasBusiness && can(permission) : true;
 }
