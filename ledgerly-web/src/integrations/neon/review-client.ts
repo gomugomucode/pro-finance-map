@@ -1,5 +1,12 @@
 import { createClient } from "@neon/neon-js/supabase";
 import type { Database } from "../supabase/types";
+type ReviewDatabase = Database & {
+  public: {
+    Functions: {
+      review_google_identity_verified: { Args: Record<string, never>; Returns: boolean };
+    };
+  };
+};
 
 /** Deliberately isolated from the active Supabase client until signed-in QA passes. */
 export function validateNeonReviewEndpoint(
@@ -38,7 +45,7 @@ export function createNeonReviewClient(config: {
     auth.pathname.split("/")[1] !== data.pathname.split("/")[1]
   )
     throw new Error("Neon Auth and Data API must use the same branch and database");
-  return createClient<Database>({
+  return createClient<ReviewDatabase>({
     auth: { url: auth.toString(), allowAnonymous: false },
     dataApi: { url: data.toString() },
   });

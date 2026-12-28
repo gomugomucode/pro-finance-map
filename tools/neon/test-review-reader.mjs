@@ -9,3 +9,14 @@ await assert.rejects(reader.read('accounts'),/session required/); assert.equal(c
 const mock=createNeonReviewReader({enabled:true,url,getToken:async()=> 'test.value.signature',fetcher:async(input,init)=>{calls++;assert.equal(new URL(input).hostname,'ep-review.apirest.c-6.ap-southeast-1.aws.neon.tech');assert.equal(new URL(input).pathname,'/neondb/rest/v1/accounts');assert.equal(init.headers.Authorization,'Bearer test.value.signature');assert.equal(init.redirect,'error');return new Response('[]',{status:200})}});
 assert.deepEqual(await mock.read('accounts'),[]);assert.equal(calls,1);await assert.rejects(mock.read('audit_logs'),/Invalid/);await assert.rejects(mock.read('accounts',101),/Invalid/);
 console.log('PASS native review transport: allowlist, no missing-token request, HTTPS, bounded read-only requests');
+await assert.rejects(reader.verifyGoogleIdentity(), /session required/);
+const verify=createNeonReviewReader({enabled:true,url,getToken:async()=> 'test.value.signature',fetcher:async(input,init)=>{
+  assert.equal(new URL(input).pathname,'/neondb/rest/v1/rpc/review_google_identity_verified');
+  assert.equal(init.method,'POST'); assert.equal(init.body,'{}'); assert.equal(init.redirect,'error');
+  assert.equal(init.headers.Authorization,'Bearer test.value.signature');
+  return new Response('false',{status:200});
+}});
+assert.equal(await verify.verifyGoogleIdentity(),false);
+const malformed=createNeonReviewReader({enabled:true,url,getToken:async()=> 'test.value.signature',fetcher:async()=>new Response('{"verified":true}',{status:200})});
+await assert.rejects(malformed.verifyGoogleIdentity(),/Unexpected/);
+console.log('PASS native identity verification transport: missing token, negative verification, malformed result');
