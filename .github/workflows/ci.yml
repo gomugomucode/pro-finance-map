@@ -31,6 +31,12 @@ jobs:
       - name: Run isolated PostgreSQL business and authorization tests
         run: npm run test:business
 
+      - name: Verify isolated Neon review schema
+        run: node tools/neon/test-review-schema.mjs
+
+      - name: Verify mobile Neon review transport
+        run: node --experimental-strip-types tools/neon/test-review-reader.mjs
+
       - name: Audit root dependencies
         run: npm audit --audit-level=low
 
