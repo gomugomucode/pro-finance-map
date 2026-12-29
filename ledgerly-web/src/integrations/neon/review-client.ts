@@ -8,34 +8,14 @@ type ReviewDatabase = Database & {
   };
 };
 
-/** Deliberately isolated from the active Supabase client until signed-in QA passes. */
-export function validateNeonReviewEndpoint(
-  value: string | undefined,
-  service: "auth" | "data",
-): URL {
-  if (!value) throw new Error(`Missing Neon review ${service} URL`);
-  const url = new URL(value);
-  const validHost =
-    service === "auth" ? /\.neonauth\..*\.aws\.neon\.tech$/ : /\.apirest\..*\.aws\.neon\.tech$/;
-  const validPath = service === "auth" ? /^\/[\w-]+\/auth\/?$/ : /^\/[\w-]+\/rest\/v1\/?$/;
-  if (
-    url.protocol !== "https:" ||
-    !validHost.test(url.hostname) ||
-    !validPath.test(url.pathname) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    url.port
-  )
-    throw new Error(`Invalid Neon review ${service} URL`);
-  return url;
-}
+import { validateNeonReviewEndpoint } from "./review-endpoints";
+export { validateNeonReviewEndpoint } from "./review-endpoints";
 
 export function createNeonReviewClient(config: {
   enabled: boolean;
   authUrl?: string;
   dataUrl?: string;
+  proxyOrigin?: string;
 }) {
   if (!config.enabled) throw new Error("Neon review is disabled");
   const auth = validateNeonReviewEndpoint(config.authUrl, "auth");
@@ -45,8 +25,12 @@ export function createNeonReviewClient(config: {
     auth.pathname.split("/")[1] !== data.pathname.split("/")[1]
   )
     throw new Error("Neon Auth and Data API must use the same branch and database");
+  if (!config.proxyOrigin) throw new Error("Neon review requires a same-origin auth proxy");
+  const origin = new URL(config.proxyOrigin);
+  if (origin.protocol !== "https:" || origin.origin !== config.proxyOrigin)
+    throw new Error("Invalid review origin");
   return createClient<ReviewDatabase>({
-    auth: { url: auth.toString(), allowAnonymous: false },
+    auth: { url: new URL("/api/auth", origin).href, allowAnonymous: false },
     dataApi: { url: data.toString() },
   });
 }
@@ -58,5 +42,6 @@ export function getNeonReviewClient() {
     enabled: import.meta.env.VITE_NEON_REVIEW_ENABLED === "true",
     authUrl: import.meta.env.VITE_NEON_REVIEW_AUTH_URL,
     dataUrl: import.meta.env.VITE_NEON_REVIEW_DATA_URL,
+    proxyOrigin: window.location.origin,
   });
 }
