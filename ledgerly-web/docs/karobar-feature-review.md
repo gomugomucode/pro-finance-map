@@ -69,3 +69,22 @@ Business dashboard, sales and quotation records, purchases, expenses, parties an
 - Direct authenticated activity-log inserts are denied; profile and settings updates are logged by database triggers. The migration is mirrored for mobile schema parity only, not an Android app update. Neon schema review intentionally excludes the Supabase-specific verified-email acceptance procedure until a trusted Neon Auth equivalent is implemented.
 - The isolated PostgreSQL-compatible business integration suite exercises authenticated roles, cross-tenant denial, cashier checkout, owner payments and reversals, staff authorization, invitation verification, disabled membership, unauthorized audit writes and stock-only cost protection. Real production sign-in and OAuth remain release gates. No production data was modified. The local synthetic authenticated browser sign-in did not complete; it is not evidence of working or failing production authentication.
 - Coordinate migration 20261229120000_staff_sensitive_access.sql and React deployment in a maintenance window after rehearsal on a staging database: the previous application uses legacy financial column queries that the migration deliberately denies, and the new application requires the RPCs. Back up before applying, verify grants and RLS, then smoke-test owner, cashier, manager, accountant, custom stock role and invited/disabled staff. Do not switch the production backend to Neon based on schema compilation alone.
+
+## Phase 9: Public feature comparison and release QA
+
+Karobar's public pages (https://www.karobarapp.com/en-us and https://www.karobarapp.com/en-us/accounting-and-inventory-app), plus its digital-business guide (https://www.karobarapp.com/en-us/blogs/manage-business-digitally-in-nepal), advertise transaction entry, customer/supplier ledgers, stock, reporting, desktop web, multi-staff, receipt images, WhatsApp/SMS reminders, barcode scanning and printing, and offline synchronization. They are a functional benchmark, not a design-copying brief.
+
+| User workflow | React code status | Remaining verification / gap |
+|---|---|---|
+| Sales, quotations, returns, purchases, expenses | Implemented | Live signed-in posting and reversal smoke test |
+| Customer/supplier ledgers, payments, unpaid aging | Implemented | Live signed-in role/tenant and settlement QA |
+| Inventory, stock adjustments, barcode labels, CSV/XLSX import, POS | Implemented | Physical barcode scanner/receipt printer QA; no camera scanner in web |
+| Business accounts, transfers, dashboard, current P&L and reports | Implemented | Not equivalent to every Karobar report, statutory accounting or historical balance sheet |
+| Staff/roles, audit logs, verified invitations | Implemented on Supabase; Neon permission checkpoint | Live invite acceptance and identity linking; no automatic invitation email |
+| Receipt/document upload | Existing private Supabase implementation | Live upload/download negative tests; Neon storage integration is incomplete |
+| Reminders | WhatsApp draft/copy and logging | Automated SMS/WhatsApp delivery remains unconfigured |
+| Desktop/mobile-width React | Implemented | Authenticated role-specific responsive and accessibility tests on hosted preview |
+| Offline operation / sync | Not implemented for business web postings | Needs conflict-safe sync and idempotency; don't claim offline parity |
+| Local fiscal accounting and professional invoices | Partial | Gregorian period locking, printable receipt and invoice; statutory/BS fiscal accounting and hardware verification remain |
+
+Public Chrome viewport checks (320, 390, 768, 1024, 1440 px): 15/15 passed. All 13 protected routes redirect signed-out visitors. The remaining landing-page success-badge contrast issue was corrected and WCAG 2.1 A/AA automated scans of landing and auth at 390 px now report zero findings. This is automated coverage only, not an accessibility certification. A read-only opt-in role browser suite is added for a seeded staging environment with local storage states; it is not proof of actual hosted OAuth.

@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { reviewDataOrigin } from "./integrations/neon/review-policy";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -50,7 +51,7 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
-function buildConnectSrc(): string {
+function buildConnectSrc(requestUrl?: URL): string {
   const sources = new Set<string>(["'self'"]);
   for (const raw of [
     process.env.SUPABASE_URL,
@@ -71,6 +72,8 @@ function buildConnectSrc(): string {
       /* Ignore malformed configuration. */
     }
   }
+  const reviewOrigin = requestUrl && reviewDataOrigin(requestUrl, process.env);
+  if (reviewOrigin) sources.add(reviewOrigin);
   return Array.from(sources).join(" ");
 }
 
@@ -78,11 +81,12 @@ function attachSecurityHeaders(
   response: Response,
   requestId?: string,
   correlationId?: string,
+  requestUrl?: URL,
 ): Response {
   const headers = new Headers(response.headers);
   headers.set(
     "Content-Security-Policy",
-    `default-src 'self'; script-src 'self' 'unsafe-inline' https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src ${buildConnectSrc()}; object-src 'none'; base-uri 'self'; frame-ancestors 'none';`,
+    `default-src 'self'; script-src 'self' 'unsafe-inline' https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src ${buildConnectSrc(requestUrl)}; object-src 'none'; base-uri 'self'; frame-ancestors 'none';`,
   );
   headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
   headers.set("X-Frame-Options", "DENY");
@@ -166,7 +170,11 @@ export default {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       const normalized = await normalizeCatastrophicSsrResponse(response, request);
-      if (url.pathname === "/ledger-share" || url.pathname === "/api/ledger-share") {
+      if (
+        url.pathname === "/ledger-share" ||
+        url.pathname === "/api/ledger-share" ||
+        url.pathname === "/neon-review"
+      ) {
         const privateHeaders = new Headers(normalized.headers);
         privateHeaders.set("Cache-Control", "private, no-store, max-age=0");
         privateHeaders.set("Referrer-Policy", "no-referrer");
@@ -175,9 +183,10 @@ export default {
           new Response(normalized.body, { status: normalized.status, headers: privateHeaders }),
           requestId,
           correlationId,
+          url,
         );
       }
-      return attachSecurityHeaders(normalized, requestId, correlationId);
+      return attachSecurityHeaders(normalized, requestId, correlationId, url);
     } catch (error) {
       if (
         request.signal?.aborted ||
