@@ -15,8 +15,9 @@ try {
     grant usage on schema auth to authenticated,anonymous;`);
   await db.exec(readFileSync('tools/neon/review-oauth.sql','utf8'));
   await db.exec(readFileSync('tools/neon/review-business-access.sql','utf8'));
+  await db.exec(readFileSync('tools/neon/review-staff-invites.sql','utf8'));
   const one=async (q,params=[]) => (await db.query(q,params)).rows[0];
-  const users=Object.fromEntries(['owner','cashier','manager','accountant','custom','disabled','unmapped','wrong-subject','unverified','other'].map((k,i)=>[k,'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0')]));
+  const users=Object.fromEntries(['owner','cashier','manager','accountant','custom','disabled','unmapped','wrong-subject','unverified','other','pending'].map((k,i)=>[k,'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0')]));
   for(const [role,id] of Object.entries(users)){
     await db.query('insert into neon_auth."user"(id,email,name,"emailVerified") values($1,$2,$3,$4)',[id,role+'@example.test',role,role!=='unverified']);
     await db.query('insert into neon_auth.account values($1,$2,$3)',[id,'google','subject-'+role]);
@@ -46,11 +47,32 @@ try {
     if(role==='custom') assert.deepEqual(data[0].permissions,['inventory:read']);
   }
   assert.deepEqual(await access('disabled'),[]);
+  await db.exec("reset role");
+  const cashierRole=(await one("select id from public.roles where business_id is null and key='cashier'")).id;
+  for(const role of ['pending','unmapped','wrong-subject','unverified']) {
+    // Pending invitations in a separate workspace, including attempts by unreconciled identities.
+    const pendingBiz=(await one("select id from public.businesses where owner_id=$1",[users.other])).id;
+    await db.query("insert into public.business_members(business_id,invited_email,role_id,status) values($1,$2,$3,'invited')",[pendingBiz,role+'@example.test',cashierRole]);
+  }
+  await db.exec(`set role authenticated; set request.jwt.claim.sub = '${users.pending}'`);
+  assert.equal((await one("select public.review_accept_migrated_staff_invites() n")).n,1);
+  assert.equal((await one("select public.review_accept_migrated_staff_invites() n")).n,0);
+  assert.equal((await access('pending'))[0].role,'cashier');
+  for(const role of ['disabled','unmapped','wrong-subject','unverified']){
+    await db.exec(`set request.jwt.claim.sub = '${users[role]}'`);
+    if(role==='disabled') assert.equal((await one("select public.review_accept_migrated_staff_invites() n")).n,0);
+    else await assert.rejects(one("select public.review_accept_migrated_staff_invites()"),/Verified migrated Google identity required/);
+  }
+  console.log('PASS Neon migrated staff invitation acceptance: verified subject/email, idempotent, disabled and unverified denial.');
+
   for(const role of ['unmapped','wrong-subject','unverified']) await assert.rejects(access(role),/Verified migrated Google identity required/);
   await db.exec("reset role; set role anonymous; set request.jwt.claim.sub = ''");
   await assert.rejects(one('select public.review_business_access()'),/permission denied/);
+  await assert.rejects(one('select public.review_accept_migrated_staff_invites()'),/permission denied/);
   await db.exec("reset role; set role authenticated");
   await assert.rejects(one('select * from public.products'),/permission denied/);
+  await assert.rejects(one('select public.sync_pos_sale(null,null,null)'),/permission denied/);
+  await assert.rejects(one('select public.create_party_followup(null,null)'),/permission denied/);
   await assert.rejects(one('select * from ledgerly_migration_private.google_subjects'),/permission denied/);
   console.log('PASS Neon checkpoint: owner, manager, cashier, accountant, custom, disabled, unmapped, wrong subject, unverified, unrelated tenant and anonymous denial; no base grants.');
 } finally {await db.close()}

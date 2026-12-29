@@ -27,6 +27,7 @@ import type {
   SaleRecord,
 } from "@/types/business";
 import { z } from "zod";
+import { posSyncInput } from "@/lib/pos-sync";
 import { parseInventoryCsv } from "@/lib/inventory-import";
 
 // Helper until `supabase gen types` is refreshed against v7 migration tables
@@ -846,6 +847,37 @@ export const createSale = createServerFn({ method: "POST" })
     return { id: saleId as string };
   });
 
+export const syncPosSale = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((v: unknown) => posSyncInput.parse(v))
+  .handler(async ({ data, context }) => {
+    if (data.user_id !== context.userId)
+      throw new Error("The signed-in account changed. Do not sync another user’s sale.");
+    const { data: id, error } = await db(context.supabase).rpc("sync_pos_sale", {
+      _business_id: data.business_id,
+      _request_id: data.request_id,
+      _payload: data.payload,
+    });
+    if (error) throw new Error(error.message);
+    if (typeof id !== "string") throw new Error("Unconfirmed POS posting.");
+    return { id };
+  });
+
+export const createPartyFollowup = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((v: unknown) =>
+    z.object({ business_id: z.string().uuid(), party_id: z.string().uuid() }).parse(v),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: id, error } = await db(context.supabase).rpc("create_party_followup", {
+      _business_id: data.business_id,
+      _party_id: data.party_id,
+    });
+    if (error || typeof id !== "string")
+      throw new Error(error?.message ?? "Follow-up could not be recorded.");
+    return { id };
+  });
+
 export const convertQuotation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) =>
@@ -1398,36 +1430,14 @@ export const dispatchPaymentReminder = createServerFn({ method: "POST" })
       .parse(v),
   )
   .handler(async ({ data, context }) => {
-    await assertPermission(context.supabase, data.business_id, context.userId, "parties:write");
-    const client = db(context.supabase);
-    const { data: party, error: partyError } = await client
-      .from("parties")
-      .select("id")
-      .eq("business_id", data.business_id)
-      .eq("id", data.party_id)
-      .eq("is_archived", false)
-      .single();
-    if (partyError || !party) throw new Error("Party not found.");
-    // Credentials alone are not a delivery worker. Never report a nonexistent external queue.
-    const deliveryStatus = data.channel === "in_app" ? "delivered" : "not_configured";
-
-    const { data: row, error } = await client
-      .from("business_notifications")
-      .insert({
-        business_id: data.business_id,
-        recipient_user_id: context.userId,
-        type: "payment_reminder",
-        channel: data.channel,
-        delivery_status: deliveryStatus,
-        title: `Payment Reminder (${data.channel.toUpperCase()})`,
-        body: data.message,
-        entity_type: "party",
-        entity_id: data.party_id,
-      })
-      .select()
-      .single();
-    if (error) throw new Error(error.message);
-    return { notification: row, deliveryStatus };
+    if (data.channel !== "in_app") throw new Error("External reminder delivery is not configured.");
+    const { data: id, error } = await db(context.supabase).rpc("create_party_followup", {
+      _business_id: data.business_id,
+      _party_id: data.party_id,
+    });
+    if (error || typeof id !== "string")
+      throw new Error(error?.message ?? "Follow-up could not be recorded.");
+    return { notificationId: id, deliveryStatus: "delivered" };
   });
 
 // ============ REPORTS & ANALYTICS ============

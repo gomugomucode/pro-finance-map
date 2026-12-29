@@ -93,7 +93,7 @@ function attachSecurityHeaders(
   headers.set("X-Content-Type-Options", "nosniff");
   if (!headers.has("Referrer-Policy"))
     headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
   if (requestId) headers.set("X-Request-ID", requestId);
   if (correlationId) headers.set("X-Correlation-ID", correlationId);
 

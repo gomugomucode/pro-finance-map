@@ -24,6 +24,7 @@ function NeonReviewPage() {
   const [busy, setBusy] = useState(false);
   const [access, setAccess] = useState<ReviewAccess | null>(null);
   const [accessError, setAccessError] = useState(false);
+  const [inviteMessage, setInviteMessage] = useState("");
 
   async function verify(c: NonNullable<typeof client.current>) {
     // A session transport error is not evidence of a verified identity or signed-out state.
@@ -100,6 +101,34 @@ function NeonReviewPage() {
     }
   }
 
+  async function acceptMigratedInvites() {
+    if (!client.current || busy || status !== "verified") return;
+    setBusy(true);
+    setInviteMessage("");
+    setAccess(null);
+    try {
+      const result = await client.current.rpc("review_accept_migrated_staff_invites", {});
+      if (
+        result.error ||
+        typeof result.data !== "number" ||
+        !Number.isSafeInteger(result.data) ||
+        result.data < 0
+      )
+        throw new Error("Unconfirmed invitation acceptance");
+      setInviteMessage(
+        result.data
+          ? `${result.data} verified invitation(s) accepted in review. Refresh permissions to check.`
+          : "No new matching invitations were found.",
+      );
+    } catch {
+      setInviteMessage(
+        "Invitation acceptance could not be confirmed. Retry in the review environment.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function signOut() {
     if (!client.current || busy) return;
     setBusy(true);
@@ -108,6 +137,7 @@ function NeonReviewPage() {
       if (error) throw error;
       setAccess(null);
       setAccessError(false);
+      setInviteMessage("");
       setStatus("signed-out");
     } catch {
       setStatus("error");
@@ -146,6 +176,14 @@ function NeonReviewPage() {
           <Button variant="outline" disabled={busy} onClick={checkBusinessAccess}>
             Check migrated business permissions
           </Button>
+          <Button variant="outline" disabled={busy} onClick={acceptMigratedInvites}>
+            Accept matching migrated staff invitations
+          </Button>
+          {inviteMessage && (
+            <p role="status" className="text-sm">
+              {inviteMessage}
+            </p>
+          )}
           {accessError && (
             <p role="alert">
               The permission checkpoint could not run. Financial access stays disabled.

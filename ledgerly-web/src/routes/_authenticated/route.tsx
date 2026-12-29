@@ -64,6 +64,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { availableBusinessWorkflows, canOpenBusinessRoute } from "@/lib/business-workflows";
+import { hasPendingPos, clearPendingPos } from "@/lib/pos-sync";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -267,6 +268,18 @@ function AppLayout() {
   });
 
   const onSignOut = async () => {
+    try {
+      if (
+        hasPendingPos(sessionStorage) &&
+        !window.confirm(
+          "A pending POS sale is stored in this tab. Signing out clears it; check Sales history before discarding. Sign out?",
+        )
+      )
+        return;
+      clearPendingPos(sessionStorage);
+    } catch {
+      // Storage unavailable; continue sign-out rather than prevent account security.
+    }
     await queryClient.cancelQueries();
     queryClient.clear();
     const { error } = await supabase.auth.signOut();
