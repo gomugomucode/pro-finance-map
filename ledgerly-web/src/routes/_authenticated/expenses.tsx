@@ -3,7 +3,7 @@ import { useBusinessWrite } from "@/hooks/useBusinessWrite";
 import { PendingBusinessWrite } from "@/components/PendingBusinessWrite";
 import { createFileRoute } from "@tanstack/react-router";
 import { validateCreateSearch } from "@/lib/business-workflows";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -40,9 +40,15 @@ function ExpensesRoute() {
   const { profile } = useProfile();
   const { create } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const open = create === true;
+  const [open, setDialogOpen] = useState(create === true);
+  useEffect(() => {
+    setDialogOpen(create === true);
+  }, [create]);
   const setOpen = (value: boolean) => {
-    void navigate({ search: value ? { create: true } : {}, replace: true });
+    setDialogOpen(value);
+    // Updating router search can trigger a network navigation; offline form actions must remain
+    // in the already-loaded document. Deep-link search cleanup can wait until online.
+    if (navigator.onLine) void navigate({ search: value ? { create: true } : {}, replace: true });
   };
 
   return (
@@ -429,7 +435,7 @@ function ExpensesContent({
         )}
       />
 
-      <Sheet open={open && canWrite} onOpenChange={setOpen}>
+      <Sheet open={open && canWrite && !queue.pending && !queue.error} onOpenChange={setOpen}>
         <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
           <SheetHeader className="border-b border-border pb-4">
             <SheetTitle>Record Business Expense</SheetTitle>

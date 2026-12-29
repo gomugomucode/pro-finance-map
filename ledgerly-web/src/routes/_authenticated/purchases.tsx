@@ -4,7 +4,7 @@ import { PendingBusinessWrite } from "@/components/PendingBusinessWrite";
 import { isOverdue, nepalToday } from "@/lib/outstanding-aging";
 import { createFileRoute } from "@tanstack/react-router";
 import { validateCreateSearch } from "@/lib/business-workflows";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   listBusinessAccounts,
@@ -42,9 +42,15 @@ function PurchasesRoute() {
   const { profile } = useProfile();
   const { create } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const open = create === true;
+  const [open, setDialogOpen] = useState(create === true);
+  useEffect(() => {
+    setDialogOpen(create === true);
+  }, [create]);
   const setOpen = (value: boolean) => {
-    void navigate({ search: value ? { create: true } : {}, replace: true });
+    setDialogOpen(value);
+    // Updating router search can trigger a network navigation; offline form actions must remain
+    // in the already-loaded document. Deep-link search cleanup can wait until online.
+    if (navigator.onLine) void navigate({ search: value ? { create: true } : {}, replace: true });
   };
 
   return (
@@ -500,7 +506,7 @@ function PurchasesContent({
         )}
       />
 
-      <Sheet open={open && canWrite} onOpenChange={setOpen}>
+      <Sheet open={open && canWrite && !queue.pending && !queue.error} onOpenChange={setOpen}>
         <SheetContent className="w-full sm:max-w-2xl overflow-y-auto">
           <SheetHeader className="border-b border-border pb-4">
             <SheetTitle>Record Purchase Bill</SheetTitle>
