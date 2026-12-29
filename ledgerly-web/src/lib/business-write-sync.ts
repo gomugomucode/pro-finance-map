@@ -4,6 +4,8 @@ import {
   createPurchaseInput,
   createSaleInput,
   partyPaymentInput,
+  stockAdjustmentInput,
+  accountTransferInput,
 } from "./business-schemas";
 
 const common = { user_id: z.string().uuid(), request_id: z.string().uuid() };
@@ -34,6 +36,35 @@ export const businessWriteInput = z.discriminatedUnion("kind", [
       ...common,
       kind: z.literal("payment"),
       payload: partyPaymentInput.omit({ paid_at: true }).strict(),
+    })
+    .strict(),
+  z
+    .object({
+      ...common,
+      kind: z.literal("stock"),
+      payload: stockAdjustmentInput.omit({ unit_cost_minor: true }).strict(),
+    })
+    .strict(),
+  z
+    .object({
+      ...common,
+      kind: z.literal("transfer"),
+      payload: accountTransferInput.omit({ occurred_at: true }).strict(),
+    })
+    .strict(),
+  z
+    .object({
+      ...common,
+      kind: z.literal("cash"),
+      payload: z
+        .object({
+          business_id: z.string().uuid(),
+          account_id: z.string().uuid(),
+          tx_type: z.enum(["inflow", "outflow"]),
+          amount_minor: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+          note: z.string().max(250).optional().nullable(),
+        })
+        .strict(),
     })
     .strict(),
 ]);

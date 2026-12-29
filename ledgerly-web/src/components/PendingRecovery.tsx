@@ -47,7 +47,7 @@ export function PendingRecovery({
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         setStatus("Encrypted recovery download requested. Keep the passphrase separately.");
       } else {
-        if (!file || file.size > 1600000) throw new Error("Choose a valid recovery file.");
+        if (!file || file.size > 2300000) throw new Error("Choose a valid recovery file.");
         const data = await decryptRecovery(await file.text(), user, business, allowed, pass);
         if (!mounted.current) return;
         const count = restoreRecovery(sessionStorage, data, user, business, allowed);

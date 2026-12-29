@@ -412,4 +412,27 @@ await assert.rejects(one("select sync_business_write($1,$2,'payment',$3::jsonb)"
 await db.exec(`set request.jwt.claim.sub = '${managerUser}'`);
 await assert.rejects(one("select sync_business_write($1,$2,'payment',$3::jsonb)",[biz,paymentKey,JSON.stringify(payment)]),/Forbidden/);
 console.log("PASS: offline sale/payment idempotency, inventory and due balances, changed payload and role denial");
+await db.exec("reset role");
+await db.exec(readFileSync(migrationDir+'/20261229160000_stock_account_sync.sql','utf8'));
+const dest=(await one("insert into business_accounts(business_id,name,account_type) values($1,'Phase 14 destination','cash') returning id",[biz])).id;
+const beforeSource=Number((await one("select current_balance_minor from business_accounts where id=$1",[fixtureAccount])).current_balance_minor);
+await db.exec(`set role authenticated; set request.jwt.claim.sub = '${owner}'`);
+const stockKey="c1111111-2222-4333-8444-555555555555", transferKey="d1111111-2222-4333-8444-555555555555", cashKey="e1111111-2222-4333-8444-555555555555";
+const stock={business_id:biz,product_id:syncProduct,direction:"in",quantity:2};
+const transfer={business_id:biz,from_account_id:fixtureAccount,to_account_id:dest,amount_minor:100};
+const cash={business_id:biz,account_id:dest,tx_type:"inflow",amount_minor:200};
+for (const [kind,id,payload] of [["stock",stockKey,stock],["transfer",transferKey,transfer],["cash",cashKey,cash]]) {
+  const first=(await one("select sync_business_write($1,$2,$3,$4::jsonb) id",[biz,id,kind,JSON.stringify(payload)])).id;
+  assert.equal((await one("select sync_business_write($1,$2,$3,$4::jsonb) id",[biz,id,kind,JSON.stringify(payload)])).id,first);
+  await assert.rejects(one("select sync_business_write($1,$2,$3,$4::jsonb)",[biz,id,kind,JSON.stringify({...payload,note:"different"})]),/payload changed/);
+}
+assert.equal(Number((await one("select current_stock from products where id=$1",[syncProduct])).current_stock),7);
+await db.exec("reset role");
+assert.equal(Number((await one("select current_balance_minor from business_accounts where id=$1",[dest])).current_balance_minor),300);
+assert.equal(Number((await one("select current_balance_minor from business_accounts where id=$1",[fixtureAccount])).current_balance_minor),beforeSource-100);
+await db.exec(`set role authenticated; set request.jwt.claim.sub = '${owner}'`);
+await assert.rejects(one("select sync_business_write($1,$2,'stock',$3::jsonb)",[biz,'f1111111-2222-4333-8444-555555555555',JSON.stringify({...stock,direction:"out",quantity:99999})]),/Insufficient stock/);
+await db.exec(`set request.jwt.claim.sub = '${managerUser}'`);
+await assert.rejects(one("select sync_business_write($1,$2,'cash',$3::jsonb)",[biz,cashKey,JSON.stringify(cash)]),/Forbidden/);
+console.log("PASS: stock adjustment, transfers and cash entries are retry-safe; balances, stale stock and current role verified");
 await db.close();
