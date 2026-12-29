@@ -113,3 +113,30 @@ it("encrypted checkpoint survives a fresh tab, rejects replacement and wrong pas
   removeDeviceCheckpoint(device, user, business);
   expect(hasDeviceCheckpoint(device, user, business)).toBe(false);
 });
+
+it("reconnect sync does not post a record that changed since review", async () => {
+  const s = storage();
+  storeBusinessWrite(s, expense);
+  const { snapshotWorkspace } = await import("./workspace-sync");
+  const expectedSlots = snapshotWorkspace(s, user, business, ["expense", "cash"]);
+  storeBusinessWrite(s, cash);
+  let calls = 0;
+  await expect(
+    syncWorkspace({
+      storage: s,
+      user,
+      business,
+      allowed: ["expense", "cash"],
+      expectedSlots,
+      active: () => true,
+      online: () => true,
+      postPos: async () => ({ id: "pos" }),
+      post: async () => {
+        calls++;
+        return { id: "ok" };
+      },
+    }),
+  ).rejects.toThrow(/changed/);
+  expect(calls).toBe(0);
+  expect(readBusinessWrite(s, user, business, "expense")).toEqual(expense);
+});

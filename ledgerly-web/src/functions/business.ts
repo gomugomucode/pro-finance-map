@@ -1560,37 +1560,53 @@ export const getBusinessReports = createServerFn({ method: "GET" })
       }
       throw new Error("Report exceeds 20,000 rows. Narrow the date range.");
     }
-    const [sales, purchases, expenses, products, parties, movements, accTx, vatIdentities] =
-      await Promise.all([
-        reportRows(salesQ),
-        reportRows(purQ),
-        reportRows(expQ),
-        reportRows(
-          client
-            .rpc("read_business_products", { _business_id: data.business_id }, { count: "exact" })
-            .eq("is_archived", false),
+    const [
+      sales,
+      purchases,
+      expenses,
+      products,
+      parties,
+      movements,
+      accTx,
+      vatIdentities,
+      vatRates,
+    ] = await Promise.all([
+      reportRows(salesQ),
+      reportRows(purQ),
+      reportRows(expQ),
+      reportRows(
+        client
+          .rpc("read_business_products", { _business_id: data.business_id }, { count: "exact" })
+          .eq("is_archived", false),
+      ),
+      reportRows(
+        client
+          .from("parties")
+          .select("*", { count: "exact" })
+          .eq("business_id", data.business_id)
+          .eq("is_archived", false),
+      ),
+      reportRows(movementQ),
+      reportRows(cashQ),
+      reportRows(
+        client.rpc(
+          "read_vat_rate_review",
+          { _business_id: data.business_id, _from: data.from ?? null, _to: data.to ?? null },
+          { count: "exact" },
         ),
-        reportRows(
-          client
-            .from("parties")
-            .select("*", { count: "exact" })
-            .eq("business_id", data.business_id)
-            .eq("is_archived", false),
+      ),
+      reportRows(
+        client.rpc(
+          "read_vat_identity_snapshots",
+          {
+            _business_id: data.business_id,
+            _from: data.from ?? null,
+            _to: data.to ?? null,
+          },
+          { count: "exact" },
         ),
-        reportRows(movementQ),
-        reportRows(cashQ),
-        reportRows(
-          client.rpc(
-            "read_vat_identity_snapshots",
-            {
-              _business_id: data.business_id,
-              _from: data.from ?? null,
-              _to: data.to ?? null,
-            },
-            { count: "exact" },
-          ),
-        ),
-      ]);
+      ),
+    ]);
 
     const salesRows = (sales ?? []) as SaleRecord[];
     const purRows = (purchases ?? []) as PurchaseRecord[];
@@ -1643,6 +1659,7 @@ export const getBusinessReports = createServerFn({ method: "GET" })
         products: prodRows.find((p) => p.id === m.product_id) ?? null,
       })),
       cashFlow: accTx ?? [],
+      vatRates: vatRates as import("@/lib/vat-rate-review").RateRow[],
       vatIdentities: vatIdentities as {
         id: string;
         document_kind: "sale" | "purchase";
