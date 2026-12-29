@@ -11,7 +11,6 @@ import {
   listParties,
   listProducts,
   listPurchases,
-  recordPartyPayment,
   returnPurchase,
 } from "@/lib/finance.functions";
 import { computeInvoiceTotals, formatNepaliNumber } from "@/lib/business-accounting";
@@ -73,6 +72,7 @@ function PurchasesRoute() {
             businessId={businessId}
             currency={currency}
             canWrite={can("purchases:write")}
+            canPay={can("parties:read") && can("parties:write")}
             open={open}
             setOpen={setOpen}
           />
@@ -89,6 +89,7 @@ function PurchasesContent({
   businessId,
   currency,
   canWrite,
+  canPay,
   open,
   setOpen,
 }: {
@@ -96,11 +97,13 @@ function PurchasesContent({
   businessId: string;
   currency: string;
   canWrite: boolean;
+  canPay: boolean;
   open: boolean;
   setOpen: (v: boolean) => void;
 }) {
   const queryClient = useQueryClient();
   const queue = useBusinessWrite(userId, businessId, "purchase");
+  const paymentQueue = useBusinessWrite(userId, businessId, "payment");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [confirmReturn, setConfirmReturn] = useState<any | null>(null);
@@ -226,20 +229,24 @@ function PurchasesContent({
   });
 
   const payMutation = useMutation({
+    networkMode: "always",
     mutationFn: () =>
-      recordPartyPayment({
-        data: {
-          business_id: businessId,
-          party_id: payPurchase.party_id,
-          direction: "out",
-          purchase_id: payPurchase.id,
-          amount_minor: toMinor(Number(payAmt) || 0),
-          account_id: payAcc || accounts[0]?.id || null,
-          payment_method: "bank",
-          note: `Payment for ${payPurchase.bill_number}`,
-        },
+      paymentQueue.submit({
+        business_id: businessId,
+        party_id: payPurchase.party_id,
+        direction: "out",
+        purchase_id: payPurchase.id,
+        amount_minor: toMinor(Number(payAmt) || 0),
+        account_id: payAcc || accounts[0]?.id || null,
+        payment_method: "bank",
+        note: `Payment for ${payPurchase.bill_number}`,
       }),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (!result) {
+        toast.info("Saved in this tab; sync after reconnecting.");
+        setPayPurchase(null);
+        return;
+      }
       await invalidateAll();
       toast.success("Supplier payment recorded.");
       setPayPurchase(null);
@@ -354,6 +361,9 @@ function PurchasesContent({
               variant="ghost"
               className="h-7 w-7"
               title="Pay Supplier"
+              disabled={
+                !canPay || !paymentQueue.ready || !!paymentQueue.pending || !!paymentQueue.error
+              }
               onClick={() => {
                 setPayPurchase(p);
                 setPayAmt((p.due_minor / 100).toString());
@@ -380,6 +390,9 @@ function PurchasesContent({
 
   return (
     <div className="space-y-6">
+      {canPay && (
+        <PendingBusinessWrite queue={paymentQueue} canWrite={canPay} onSynced={invalidateAll} />
+      )}
       <PendingBusinessWrite queue={queue} canWrite={canWrite} onSynced={invalidateAll} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
@@ -482,6 +495,12 @@ function PurchasesContent({
                   <Button
                     size="sm"
                     variant="outline"
+                    disabled={
+                      !canPay ||
+                      !paymentQueue.ready ||
+                      !!paymentQueue.pending ||
+                      !!paymentQueue.error
+                    }
                     onClick={() => {
                       setPayPurchase(p);
                       setPayAmt((p.due_minor / 100).toString());
@@ -768,7 +787,16 @@ function PurchasesContent({
         </SheetContent>
       </Sheet>
 
-      <Dialog open={Boolean(payPurchase)} onOpenChange={(o) => !o && setPayPurchase(null)}>
+      <Dialog
+        open={
+          Boolean(payPurchase) &&
+          canPay &&
+          paymentQueue.ready &&
+          !paymentQueue.pending &&
+          !paymentQueue.error
+        }
+        onOpenChange={(o) => !o && setPayPurchase(null)}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Pay Supplier — {payPurchase?.bill_number}</DialogTitle>
@@ -806,7 +834,17 @@ function PurchasesContent({
                 </SelectContent>
               </Select>
             </div>
-            <Button type="submit" disabled={payMutation.isPending} className="w-full">
+            <Button
+              type="submit"
+              disabled={
+                payMutation.isPending ||
+                !canPay ||
+                !paymentQueue.ready ||
+                !!paymentQueue.pending ||
+                !!paymentQueue.error
+              }
+              className="w-full"
+            >
               Record Payment
             </Button>
           </form>

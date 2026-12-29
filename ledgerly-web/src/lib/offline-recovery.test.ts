@@ -73,3 +73,40 @@ describe("encrypted pending recovery", () => {
     );
   });
 });
+
+it("recovers queued sales and payments without weakening role or timestamp validation", async () => {
+  const source = storage(),
+    target = storage();
+  const sale = businessWriteInput.parse({
+    kind: "sale",
+    user_id: user,
+    request_id: user,
+    payload: {
+      business_id: business,
+      items: [{ item_name: "Test", quantity: 1, unit_price_minor: 100 }],
+    },
+  });
+  const payment = businessWriteInput.parse({
+    kind: "payment",
+    user_id: user,
+    request_id: business,
+    payload: { business_id: business, party_id: user, direction: "in", amount_minor: 100 },
+  });
+  const kinds: RecoveryKind[] = ["sale", "payment"];
+  storeBusinessWrite(source, sale);
+  storeBusinessWrite(source, payment);
+  const raw = await exportRecovery(source, user, business, kinds, pass);
+  await expect(decryptRecovery(raw, user, business, ["sale"], pass)).rejects.toThrow(
+    /Current role/,
+  );
+  const data = await decryptRecovery(raw, user, business, kinds, pass);
+  expect(restoreRecovery(target, data, user, business, kinds)).toBe(2);
+  expect(readBusinessWrite(target, user, business, "sale")).toEqual(sale);
+  expect(readBusinessWrite(target, user, business, "payment")).toEqual(payment);
+  expect(
+    businessWriteInput.safeParse({
+      ...payment,
+      payload: { ...payment.payload, paid_at: "2026-12-01" },
+    }).success,
+  ).toBe(false);
+});

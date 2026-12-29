@@ -1,3 +1,4 @@
+import { VatReviewRegister } from "@/components/VatReviewRegister";
 import { BsReportFilter } from "@/components/BsReportFilter";
 import { OutstandingAging } from "@/components/OutstandingAging";
 import { createFileRoute } from "@tanstack/react-router";
@@ -146,6 +147,7 @@ function ReportsContent({
     /* Do not silently convert invalid monetary data to zero. */
   }
   const exportCurrentTab = () => {
+    if (activeTab === "vat") return;
     if (activeTab === "sales") {
       downloadCsv(
         "sales-report.csv",
@@ -312,7 +314,7 @@ function ReportsContent({
           />
         </div>
         <div className="flex gap-2">
-          {canExport && (
+          {canExport && activeTab !== "vat" && (
             <Button
               size="sm"
               variant="outline"
@@ -442,6 +444,9 @@ function ReportsContent({
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="w-full sm:w-fit justify-start overflow-x-auto sm:flex-wrap sm:h-auto gap-1 no-print">
+          <TabsTrigger value="vat" className="text-xs">
+            VAT register
+          </TabsTrigger>
           <TabsTrigger value="pnl" className="text-xs">
             Profit & Loss
           </TabsTrigger>
@@ -471,6 +476,16 @@ function ReportsContent({
           </TabsTrigger>
         </TabsList>
 
+        <TabsContent value="vat" className="mt-4">
+          <VatReviewRegister
+            key={from + to}
+            sales={data.sales}
+            purchases={data.purchases}
+            parties={[...data.customers, ...data.suppliers]}
+            currency={currency}
+            canExport={canExport}
+          />
+        </TabsContent>
         <TabsContent value="pnl" className="mt-4 grid gap-6 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-5 card-elevated p-4 sm:p-6 space-y-3 text-sm">
             <h2 className="section-title">Profit & Loss Statement</h2>
