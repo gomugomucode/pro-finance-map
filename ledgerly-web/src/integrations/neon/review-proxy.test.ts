@@ -79,3 +79,18 @@ describe("isolated Neon review authentication proxy", () => {
     }
   });
 });
+
+it("allows Auth-only checkpoint without a Data API while blocking JWT and production", () => {
+  const canary = { ...env, VITE_NEON_REVIEW_MODE: "auth-only", VITE_NEON_REVIEW_DATA_URL: "" };
+  expect(status(reviewProxyConfig(req(), "get-session", canary))).toBe(200);
+  expect(status(reviewProxyConfig(req("token"), "token", canary))).toBe(404);
+  expect(status(reviewProxyConfig(req("admin/list-users"), "admin/list-users", canary))).toBe(404);
+  expect(
+    status(reviewProxyConfig(req(), "get-session", { ...canary, VERCEL_ENV: "production" })),
+  ).toBe(410);
+  expect(
+    status(
+      reviewProxyConfig(req(), "get-session", { ...canary, VITE_NEON_REVIEW_MODE: "invalid" }),
+    ),
+  ).toBe(503);
+});
