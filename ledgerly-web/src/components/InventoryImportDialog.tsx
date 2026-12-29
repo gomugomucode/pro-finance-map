@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { importInventoryCsv } from "@/lib/finance.functions";
 import { parseInventoryCsv, productCsvHeaders } from "@/lib/inventory-import";
+import { readInventoryWorkbook } from "@/lib/inventory-workbook-browser";
 import { downloadCsvFile } from "@/lib/csv-export";
 import {
   Dialog,
@@ -25,6 +26,8 @@ export function InventoryImportDialog({
   const [csv, setCsv] = useState("");
   const [preview, setPreview] = useState<ReturnType<typeof parseInventoryCsv>>([]);
   const [error, setError] = useState("");
+  const [reading, setReading] = useState(false);
+  const selection = useRef(0);
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: () => importInventoryCsv({ data: { business_id: businessId, csv } }),
@@ -45,7 +48,8 @@ export function InventoryImportDialog({
         <DialogHeader>
           <DialogTitle>Import product catalog</DialogTitle>
           <DialogDescription>
-            Upload a comma-separated UTF-8 spreadsheet with up to 200 new products. Existing
+            Upload a CSV or Excel (.xlsx) file with up to 200 new products. Use the template
+            headers, format SKU/barcodes as text, and paste values instead of formulas. Existing
             products are not overwritten.
           </DialogDescription>
         </DialogHeader>
@@ -56,30 +60,43 @@ export function InventoryImportDialog({
           Download CSV template
         </Button>
         <div className="space-y-1">
-          <Label htmlFor="product-csv">Product CSV</Label>
+          <Label htmlFor="product-csv">Product spreadsheet</Label>
           <Input
             id="product-csv"
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             disabled={mutation.isPending}
             onChange={async (e) => {
               const file = e.currentTarget.files?.[0];
+              const current = ++selection.current;
+              setReading(Boolean(file));
               setCsv("");
               setPreview([]);
               setError("");
               if (!file) return;
               try {
-                if (file.size > 256000) throw new Error("File exceeds 256 KB.");
-                const text = await file.text();
+                const excel = /\.xlsx$/i.test(file.name);
+                if (!excel && !/\.csv$/i.test(file.name))
+                  throw new Error("Choose a CSV or XLSX file.");
+                if (!excel && file.size > 256000) throw new Error("CSV exceeds 256 KB.");
+                const text = excel ? await readInventoryWorkbook(file) : await file.text();
+                if (selection.current !== current) return;
                 const rows = parseInventoryCsv(text);
                 setCsv(text);
                 setPreview(rows);
               } catch (err) {
-                setError((err as Error).message);
+                if (selection.current === current) setError((err as Error).message);
+              } finally {
+                if (selection.current === current) setReading(false);
               }
             }}
           />
         </div>
+        {reading && (
+          <p role="status" className="text-sm">
+            Reading spreadsheet…
+          </p>
+        )}
         {preview.length > 0 && (
           <div className="space-y-2">
             <p className="text-sm font-medium">
@@ -92,7 +109,7 @@ export function InventoryImportDialog({
                     {p.name} · {p.sku}
                   </span>
                   <span>
-                    {p.current_stock} {p.unit}
+                    {p.current_stock} {p.unit} · {(p.selling_price_minor / 100).toFixed(2)}
                   </span>
                 </div>
               ))}
@@ -104,7 +121,10 @@ export function InventoryImportDialog({
             {error}
           </p>
         )}
-        <Button disabled={!preview.length || mutation.isPending} onClick={() => mutation.mutate()}>
+        <Button
+          disabled={!preview.length || mutation.isPending || reading}
+          onClick={() => mutation.mutate()}
+        >
           {mutation.isPending ? "Importing…" : "Confirm import"}
         </Button>
       </DialogContent>

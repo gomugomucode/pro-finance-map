@@ -29,5 +29,12 @@ Business dashboard, sales and quotation records, purchases, expenses, parties an
 - Party statements can be exported as spreadsheet-safe CSV, with complete-ledger checks. Payment reminders offer copy and a user-opened WhatsApp draft using an explicit international number, not automatic delivery. No public ledger URLs or external financial data transfers occur automatically.
 
 ### Release blockers
+
 - Statutory closing/irreversible period locking, native XLSX import, public ledger sharing with expiring authorization, and actual provider-driven SMS/WhatsApp delivery remain pending.
 - Neon preview integration is isolated. Auth/session errors and identity checkpoint errors are distinguished, with explicit retry or fresh Google sign-in. Production still requires real signed-in validation, custom Google OAuth credentials, complete identity reconciliation, web/mobile provider conversion, storage and security validation.
+
+## Phase 4: React web inventory and invoice documents
+
+- Product import accepts native XLSX or CSV. Open the CSV template in a spreadsheet app, set SKU and barcode columns to Text, fill values and save as XLSX. Only the first sheet is read, at most 200 products. Formula cells, numeric identifiers, unsupported formats, excessive archive sizes and invalid amounts are rejected. The XLSX reader runs in a local, timed browser worker; only validated CSV is submitted to the existing atomic server import. User-confirmed preview includes stock and selling price. No server XLSX parser or Android dependency.
+- POS checkout opens a receipt for the persisted sale ID, never a fabricated receipt from the unsaved cart. The same authenticated dialog is used from Sales. It fetches a narrow business- and sale-scoped projection, validates financial values, clearly identifies quotations and cancelled/returned documents, and provides A4 or 80 mm print layouts. Printer paper size and PDF output depend on the browser and hardware. Print content is built with text nodes, not user-controlled HTML. Sale history no longer projects line-level purchase cost (database column-level data access is a separate security review).
+- Local tests include a real OOXML fixture, formula and identifier rejection, ZIP archive bounds and receipt rendering data validation. Authenticated browser end-to-end, scanner/thermal printer, device and deployed service verification remain release validation tasks. No provider change, migration or production deployment in this phase.

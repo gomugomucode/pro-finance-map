@@ -731,11 +731,33 @@ export const listSales = createServerFn({ method: "GET" })
     const client = db(context.supabase);
     const { data: rows, error } = await client
       .from("sales")
-      .select("*, parties(name, phone), sales_items(*)")
+      .select(
+        "*, parties(name, phone), sales_items(id,product_id,item_name,quantity,unit_price_minor,discount_minor,tax_rate_bps,tax_minor,line_total_minor)",
+      )
       .eq("business_id", data.business_id)
       .order("issued_at", { ascending: false });
     if (error) throw new Error(error.message);
     return rows ?? [];
+  });
+
+/** Read one persisted sale for a receipt. Do not expose purchase costs or unrelated records. */
+export const getSaleForPrint = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((v: unknown) =>
+    z.object({ business_id: z.string().uuid(), sale_id: z.string().uuid() }).parse(v),
+  )
+  .handler(async ({ data, context }) => {
+    await assertPermission(context.supabase, data.business_id, context.userId, "sales:read");
+    const { data: sale, error } = await db(context.supabase)
+      .from("sales")
+      .select(
+        "id,business_id,invoice_number,sale_type,status,issued_at,subtotal_minor,discount_minor,tax_minor,total_minor,paid_minor,due_minor,due_date,notes,parties(name),sales_items(id,item_name,quantity,unit_price_minor,discount_minor,tax_minor,line_total_minor)",
+      )
+      .eq("business_id", data.business_id)
+      .eq("id", data.sale_id)
+      .maybeSingle();
+    if (error || !sale) throw new Error("Invoice is not available in this business.");
+    return sale as import("@/lib/sale-document").SalePrintRecord;
   });
 
 export const createSale = createServerFn({ method: "POST" })
