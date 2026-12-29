@@ -115,6 +115,7 @@ function InventoryContent({
   });
 
   const products = data?.products ?? [];
+  const canViewCosts = data?.canViewCosts === true;
   const categories = data?.categories ?? [];
   const movements = data?.movements ?? [];
 
@@ -123,7 +124,7 @@ function InventoryContent({
       id: p.id,
       name: p.name,
       currentStock: Number(p.current_stock),
-      purchasePriceMinor: p.purchase_price_minor,
+      purchasePriceMinor: p.purchase_price_minor ?? 0,
       sellingPriceMinor: p.selling_price_minor,
       minStockThreshold: Number(p.min_stock_threshold),
     })),
@@ -183,7 +184,9 @@ function InventoryContent({
           sku: editProd.sku || null,
           barcode: editProd.barcode || null,
           unit: editProd.unit,
-          purchase_price_minor: parseMoneyInput(editProd.purchaseMajor),
+          ...(canViewCosts
+            ? { purchase_price_minor: parseMoneyInput(editProd.purchaseMajor) }
+            : {}),
           selling_price_minor: parseMoneyInput(editProd.sellingMajor),
           wholesale_price_minor: editProd.wholesaleMajor.trim()
             ? parseMoneyInput(editProd.wholesaleMajor)
@@ -285,9 +288,11 @@ function InventoryContent({
       key: "purchase",
       header: "Cost Price",
       align: "right",
-      sortValue: (p) => p.purchase_price_minor,
+      sortValue: (p) => (canViewCosts ? p.purchase_price_minor : 0),
       render: (p) => (
-        <span className="font-mono">{formatNepaliNumber(p.purchase_price_minor, currency)}</span>
+        <span className="font-mono">
+          {canViewCosts ? formatNepaliNumber(p.purchase_price_minor, currency) : "Restricted"}
+        </span>
       ),
     },
     {
@@ -438,7 +443,11 @@ function InventoryContent({
         />
         <KpiCard
           label="Cost Valuation"
-          value={formatNepaliNumber(valuation.totalCostValueMinor, currency)}
+          value={
+            canViewCosts
+              ? formatNepaliNumber(valuation.totalCostValueMinor, currency)
+              : "Restricted"
+          }
         />
         <KpiCard
           label="Retail Valuation"
@@ -559,7 +568,9 @@ function InventoryContent({
                     <div>
                       <div className="text-[11px] text-muted-foreground">Cost Price</div>
                       <div className="font-mono">
-                        {formatNepaliNumber(p.purchase_price_minor, currency)}
+                        {canViewCosts
+                          ? formatNepaliNumber(p.purchase_price_minor, currency)
+                          : "Restricted"}
                       </div>
                     </div>
                     <div>
@@ -838,14 +849,18 @@ function InventoryContent({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>Purchase Price</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    required
-                    value={editProd.purchaseMajor}
-                    onChange={(e) => setEditProd({ ...editProd, purchaseMajor: e.target.value })}
-                  />
+                  {canViewCosts ? (
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      required
+                      value={editProd.purchaseMajor}
+                      onChange={(e) => setEditProd({ ...editProd, purchaseMajor: e.target.value })}
+                    />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Restricted</p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label>Selling Price</Label>

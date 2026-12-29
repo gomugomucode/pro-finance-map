@@ -211,9 +211,11 @@ function ReportsContent({
           p.sku || "",
           p.current_stock,
           p.unit,
-          p.purchase_price_minor / 100,
+          data.canViewProfits ? p.purchase_price_minor / 100 : "Restricted",
           p.selling_price_minor / 100,
-          (Number(p.current_stock) * p.purchase_price_minor) / 100,
+          data.canViewProfits
+            ? (Number(p.current_stock) * p.purchase_price_minor) / 100
+            : "Restricted",
         ]),
       );
     } else if (activeTab === "movements") {
@@ -710,7 +712,11 @@ function ReportsContent({
           <div className="grid gap-4 sm:grid-cols-3">
             <KpiCard
               label="Cost Value"
-              value={formatNepaliNumber(data.valuation.totalCostValueMinor, currency)}
+              value={
+                data.canViewProfits
+                  ? formatNepaliNumber(data.valuation.totalCostValueMinor, currency)
+                  : "Restricted"
+              }
             />
             <KpiCard
               label="Retail Value"
@@ -719,7 +725,11 @@ function ReportsContent({
             />
             <KpiCard
               label="Potential Margin"
-              value={formatNepaliNumber(data.valuation.potentialGrossMarginMinor, currency)}
+              value={
+                data.canViewProfits
+                  ? formatNepaliNumber(data.valuation.potentialGrossMarginMinor, currency)
+                  : "Restricted"
+              }
             />
           </div>
           <DataTable
@@ -740,7 +750,9 @@ function ReportsContent({
                   <div>
                     <div className="text-muted-foreground">Cost</div>
                     <div className="font-mono">
-                      {formatNepaliNumber(p.purchase_price_minor, currency)}
+                      {data.canViewProfits
+                        ? formatNepaliNumber(p.purchase_price_minor, currency)
+                        : "Restricted"}
                     </div>
                   </div>
                   <div>
@@ -752,10 +764,12 @@ function ReportsContent({
                   <div className="text-right">
                     <div className="text-muted-foreground">Valuation</div>
                     <div className="font-mono font-semibold">
-                      {formatNepaliNumber(
-                        Math.round(Number(p.current_stock) * p.purchase_price_minor),
-                        currency,
-                      )}
+                      {data.canViewProfits
+                        ? formatNepaliNumber(
+                            Math.round(Number(p.current_stock) * p.purchase_price_minor),
+                            currency,
+                          )
+                        : "Restricted"}
                     </div>
                   </div>
                 </div>
@@ -786,7 +800,9 @@ function ReportsContent({
                 sortValue: (p) => p.purchase_price_minor,
                 render: (p) => (
                   <span className="font-mono">
-                    {formatNepaliNumber(p.purchase_price_minor, currency)}
+                    {data.canViewProfits
+                      ? formatNepaliNumber(p.purchase_price_minor, currency)
+                      : "Restricted"}
                   </span>
                 ),
               },
@@ -808,10 +824,12 @@ function ReportsContent({
                 sortValue: (p) => Number(p.current_stock) * p.purchase_price_minor,
                 render: (p) => (
                   <span className="font-mono font-semibold">
-                    {formatNepaliNumber(
-                      Math.round(Number(p.current_stock) * p.purchase_price_minor),
-                      currency,
-                    )}
+                    {data.canViewProfits
+                      ? formatNepaliNumber(
+                          Math.round(Number(p.current_stock) * p.purchase_price_minor),
+                          currency,
+                        )
+                      : "Restricted"}
                   </span>
                 ),
               },

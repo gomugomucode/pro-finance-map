@@ -155,8 +155,18 @@ function PurchasesContent({
   };
 
   const createMutation = useMutation({
-    mutationFn: () =>
-      createPurchase({
+    mutationFn: () => {
+      if (
+        lines.some(
+          (line) =>
+            line.unit_cost.trim() === "" ||
+            !Number.isFinite(Number(line.unit_cost)) ||
+            Number(line.unit_cost) < 0,
+        )
+      ) {
+        throw new Error("Enter a valid cost for every purchase item.");
+      }
+      return createPurchase({
         data: {
           business_id: businessId,
           party_id: partyId === "cash_supplier" ? null : partyId,
@@ -174,7 +184,8 @@ function PurchasesContent({
             tax_rate_bps: Math.round((Number(l.tax_pct) || 0) * 100),
           })),
         },
-      }),
+      });
+    },
     onSuccess: async () => {
       await invalidateAll();
       toast.success("Purchase recorded and inventory increased.");
@@ -555,7 +566,10 @@ function PurchasesContent({
                                   ...x,
                                   product_id: prod.id,
                                   item_name: prod.name,
-                                  unit_cost: (prod.purchase_price_minor / 100).toString(),
+                                  unit_cost:
+                                    prod.purchase_price_minor == null
+                                      ? ""
+                                      : (prod.purchase_price_minor / 100).toString(),
                                 }
                               : x,
                           ),
