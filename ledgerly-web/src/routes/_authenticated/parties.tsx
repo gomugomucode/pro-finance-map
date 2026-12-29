@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createParty,
   createPartyFollowup,
+  setPartyReminderConsent,
   getPartyLedger,
   listBusinessAccounts,
   listParties,
@@ -215,6 +216,15 @@ function PartiesContent({
     ? `Hello ${reminderParty.name}, this is a friendly payment reminder for your outstanding balance of ${formatNepaliNumber(reminderParty.current_balance_minor, currency)}. Please contact us if you have any questions. Thank you.`
     : "";
   const links = reminderLinks(reminderParty?.phone, reminderText);
+  const consent = useMutation({
+    mutationFn: ({ channel, enabled }: { channel: "sms" | "whatsapp"; enabled: boolean }) =>
+      setPartyReminderConsent({
+        data: { business_id: businessId, party_id: reminderParty.id, channel, enabled },
+      }),
+    onSuccess: () =>
+      toast.success("Reminder preference saved. Delivery requires a configured worker."),
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Unable to save consent."),
+  });
   const followup = useMutation({
     mutationFn: (partyId: string) =>
       createPartyFollowup({ data: { business_id: businessId, party_id: partyId } }),
@@ -321,7 +331,7 @@ function PartiesContent({
               >
                 <HandCoins className="mr-1 h-3 w-3" /> Pay
               </Button>
-              {p.current_balance_minor > 0 && (
+              {(p.current_balance_minor > 0 || (canShare && p.type !== "supplier")) && (
                 <Button
                   size="icon"
                   variant="ghost"
@@ -446,7 +456,7 @@ function PartiesContent({
                     <Button size="sm" variant="ghost" onClick={() => setEditParty({ ...p })}>
                       <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
                     </Button>
-                    {p.current_balance_minor > 0 && (
+                    {(p.current_balance_minor > 0 || (canShare && p.type !== "supplier")) && (
                       <Button size="sm" variant="ghost" onClick={() => setReminderParty(p)}>
                         <Bell className="mr-1 h-3.5 w-3.5 text-warning" /> Remind
                       </Button>
@@ -587,8 +597,8 @@ function PartiesContent({
             <DialogTitle>Prepare payment reminder</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Review recipient and balance before sharing. Ledgerly does not send automatically or
-            guarantee delivery.
+            Review recipient and balance before sharing. Automatic delivery requires owner-recorded
+            consent and a configured messaging worker; delivery is not guaranteed.
           </p>
           <p className="text-sm font-medium">
             {reminderParty?.name} · {reminderParty?.phone || "No phone saved"}
@@ -623,9 +633,51 @@ function PartiesContent({
               Save the customer's phone with its international country code to open message drafts.
             </p>
           )}
+          {canShare && reminderParty?.type !== "supplier" && (
+            <section className="space-y-2 border rounded p-3">
+              <h3 className="font-medium text-sm">Automatic weekly reminders</h3>
+              <p className="text-xs text-muted-foreground">
+                Enable only after the customer explicitly agrees to this channel. Revoke immediately
+                if they opt out. Phone changes cancel consent.
+              </p>
+              {(["sms", "whatsapp"] as const).map((channel) => (
+                <div key={channel} className="flex flex-wrap gap-2 items-center">
+                  <span className="text-sm flex-1">{channel === "sms" ? "SMS" : "WhatsApp"}</span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={consent.isPending}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "Confirm this customer explicitly consented to weekly payment reminders on this channel.",
+                        )
+                      )
+                        consent.mutate({ channel, enabled: true });
+                    }}
+                  >
+                    Record consent
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={consent.isPending}
+                    onClick={() => consent.mutate({ channel, enabled: false })}
+                  >
+                    Revoke
+                  </Button>
+                </div>
+              ))}
+            </section>
+          )}
           <Button
             variant="outline"
-            disabled={!canWrite || !reminderParty || followup.isPending}
+            disabled={
+              !canWrite ||
+              !reminderParty ||
+              reminderParty.current_balance_minor <= 0 ||
+              followup.isPending
+            }
             onClick={() => reminderParty && followup.mutate(reminderParty.id)}
           >
             {followup.isPending ? "Saving…" : "Save in-app follow-up for today"}

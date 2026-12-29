@@ -73,6 +73,10 @@ try {
   await assert.rejects(one('select * from public.products'),/permission denied/);
   await assert.rejects(one('select public.sync_pos_sale(null,null,null)'),/permission denied/);
   await assert.rejects(one('select public.create_party_followup(null,null)'),/permission denied/);
+  await assert.rejects(one('select public.sync_business_write(null,null,null,null)'),/permission denied/);
+  await assert.rejects(one('select public.set_party_reminder_consent(null,null,null,null)'),/permission denied/);
+  await assert.rejects(one('select public.claim_external_reminders(null,null,null)'),/permission denied/);
+  await assert.rejects(one('select public.read_external_reminder_claim(null,null)'),/permission denied/);
   await assert.rejects(one('select * from ledgerly_migration_private.google_subjects'),/permission denied/);
   console.log('PASS Neon checkpoint: owner, manager, cashier, accountant, custom, disabled, unmapped, wrong subject, unverified, unrelated tenant and anonymous denial; no base grants.');
 } finally {await db.close()}
