@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -18,7 +18,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { EmptyState } from "@/components/ds";
 import { useBusiness } from "@/hooks/useBusiness";
-import { createSale, getPosCatalog } from "@/lib/finance.functions";
+import { syncPosSale, getPosCatalog } from "@/lib/finance.functions";
+import { useProfile } from "@/hooks/useProfile";
+import {
+  posSyncPayload,
+  readPendingPos,
+  storePendingPos,
+  removePendingPos,
+  type PendingPos,
+} from "@/lib/pos-sync";
+import { CameraBarcodeDialog } from "@/components/CameraBarcodeDialog";
 import { formatNepaliNumber } from "@/lib/business-accounting";
 import { canUsePos } from "@/lib/business-workflows";
 import {
@@ -38,6 +47,7 @@ import {
 export const Route = createFileRoute("/_authenticated/pos")({ component: PosRoute });
 
 function PosRoute() {
+  const { profile } = useProfile();
   return (
     <BusinessPageShell
       title="Quick POS"
@@ -46,7 +56,16 @@ function PosRoute() {
     >
       {({ businessId, currency, can }) =>
         canUsePos(can) ? (
-          <Register key={businessId} businessId={businessId} currency={currency} />
+          profile?.id ? (
+            <Register
+              key={profile.id + businessId}
+              userId={profile.id}
+              businessId={businessId}
+              currency={currency}
+            />
+          ) : (
+            <p role="status">Checking signed-in user…</p>
+          )
         ) : (
           <EmptyState
             title="Access restricted"
@@ -58,7 +77,15 @@ function PosRoute() {
   );
 }
 
-function Register({ businessId, currency }: { businessId: string; currency: string }) {
+function Register({
+  businessId,
+  currency,
+  userId,
+}: {
+  businessId: string;
+  currency: string;
+  userId: string;
+}) {
   const { settings } = useBusiness();
   const allowNegative = settings?.allow_negative_stock === true;
   const qc = useQueryClient();
@@ -80,9 +107,28 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
   const [saved, setSaved] = useState<string | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [uncertain, setUncertain] = useState(false);
+  const [initial] = useState(() => {
+    try {
+      return { pending: readPendingPos(sessionStorage, userId, businessId), error: false };
+    } catch {
+      return { pending: null, error: true };
+    }
+  });
+  const [pending, setPending] = useState<PendingPos | null>(initial.pending);
+  const [storageError, setStorageError] = useState(initial.error);
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
 
-  const products = catalog.data?.products ?? [];
+  const products = useMemo(() => catalog.data?.products ?? [], [catalog.data?.products]);
   const customers = catalog.data?.customers ?? [];
   const accounts = catalog.data?.accounts ?? [];
   const filtered = useMemo(() => searchPosProducts(products, query), [products, query]);
@@ -111,7 +157,7 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
   if (!paymentError && paid > 0 && !paymentAccounts.some((a) => a.id === account))
     paymentError = "Choose a payment account.";
 
-  const blocked = submitting || uncertain;
+  const blocked = submitting || Boolean(pending) || storageError;
   function changeQuantity(product: PosProduct, quantity: number) {
     if (blocked) return;
     setMessage("");
@@ -142,10 +188,10 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
     }
     changeQuantity(product, next);
   }
-  function scan() {
+  function scan(code = query) {
     if (blocked) return;
     try {
-      const product = resolvePosScan(products, query);
+      const product = resolvePosScan(products, code);
       if (!product) {
         setMessage("No exact SKU or barcode match. Select from the catalog.");
         return;
@@ -156,47 +202,27 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
       setMessage((err as Error).message);
     }
   }
-  async function checkout() {
-    if (locked.current || blocked || !totals.value || paymentError || !catalog.data) return;
+  async function postPending(entry: PendingPos) {
+    if (locked.current || !navigator.onLine) return;
     locked.current = true;
     setSubmitting(true);
     setMessage("");
     setSaved(null);
-    let sent = false;
     try {
-      const current = preparePosSale({
-        businessId,
-        cart,
-        products,
-        customers,
-        accounts,
-        allowNegativeStock: allowNegative,
-        customerId: customer || null,
-        paymentMethod: method,
-        accountId: account || null,
-        paidMinor: paid,
+      const attempted = { ...entry, attempted: true };
+      storePendingPos(sessionStorage, attempted);
+      setPending(attempted);
+      const result = await syncPosSale({
+        data: {
+          business_id: attempted.business_id,
+          user_id: attempted.user_id,
+          request_id: attempted.request_id,
+          payload: attempted.payload,
+        },
       });
-      // Confirm catalog still matches the user's displayed prices and stock before posting.
-      const refreshed = await catalog.refetch();
-      if (refreshed.isError || !refreshed.data)
-        throw new Error("Unable to refresh prices and stock. No sale was submitted.");
-      const fresh = preparePosSale({
-        businessId,
-        cart,
-        ...refreshed.data,
-        allowNegativeStock: allowNegative,
-        customerId: customer || null,
-        paymentMethod: method,
-        accountId: account || null,
-        paidMinor: paid,
-      });
-      if (JSON.stringify(current.items) !== JSON.stringify(fresh.items))
-        throw new Error("Catalog prices changed. Review the updated cart before charging.");
-      sent = true;
-      const result = await createSale({
-        data: { ...fresh, due_date: due > 0 ? dueDate || null : null },
-      });
-      sent = false;
+      // Do not unlock a new sale until the acknowledged draft is removed.
+      removePendingPos(sessionStorage, userId, businessId);
+      setPending(null);
       setCart([]);
       setCustomer("");
       setPartial("");
@@ -216,29 +242,69 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
           "business_reports",
         ].map((key) => qc.invalidateQueries({ queryKey: [key, businessId] })),
       );
-      scanInput.current?.focus();
     } catch (err) {
       setMessage(
-        sent
-          ? "The sale could not be confirmed. Check the Sales history before starting another sale to avoid a duplicate."
-          : err instanceof Error
-            ? err.message
-            : "Unable to prepare sale.",
+        "Sale not confirmed. Retry this same pending request after reconnecting. " +
+          (err instanceof Error ? err.message : "Check Sales history before discarding."),
       );
-      if (sent) setUncertain(true);
     } finally {
       locked.current = false;
       setSubmitting(false);
     }
   }
 
-  if (catalog.isLoading)
+  async function checkout() {
+    if (locked.current || blocked || !totals.value || paymentError || !catalog.data) return;
+    try {
+      const current = preparePosSale({
+        businessId,
+        cart,
+        products,
+        customers,
+        accounts,
+        allowNegativeStock: allowNegative,
+        customerId: customer || null,
+        paymentMethod: method,
+        accountId: account || null,
+        paidMinor: paid,
+      });
+      const payload = posSyncPayload.parse({
+        party_id: current.party_id,
+        account_id: current.account_id,
+        paid_minor: current.paid_minor,
+        payment_method: current.payment_method,
+        items: current.items,
+        due_date: due > 0 ? dueDate || null : null,
+      });
+      const entry: PendingPos = {
+        business_id: businessId,
+        user_id: userId,
+        request_id: crypto.randomUUID(),
+        queued_at: new Date().toISOString(),
+        attempted: false,
+        payload,
+      };
+      // Persist before sending. If local storage is unavailable, fail closed.
+      storePendingPos(sessionStorage, entry);
+      setPending(entry);
+      setMessage("");
+      if (navigator.onLine) await postPending(entry);
+      else
+        setMessage(
+          "Saved in this browser tab. Not posted or stock-reserved. Reconnect and sync explicitly.",
+        );
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Could not save pending sale.");
+    }
+  }
+
+  if (catalog.isLoading && !pending && !storageError)
     return (
       <p role="status" className="rounded-xl border bg-card p-6">
         Loading register…
       </p>
     );
-  if (catalog.isError && !catalog.data)
+  if (catalog.isError && !catalog.data && !pending && !storageError)
     return (
       <EmptyState
         title="Could not load register"
@@ -280,22 +346,100 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
           <AlertTriangle className="h-5 w-5 shrink-0" /> <span>{message}</span>
         </div>
       )}
-      {uncertain && (
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline">
-            <Link to="/sales">Check Sales history</Link>
-          </Button>
+      {!online && (
+        <p role="status" className="rounded-lg border p-3 text-sm">
+          Offline. Only a pending sale can be saved; no invoice or payment is posted until you
+          reconnect.
+        </p>
+      )}
+      {storageError && (
+        <div role="alert" className="rounded-lg border p-3 text-sm space-y-2">
+          <p>
+            Pending sale storage cannot be read. Check Sales history before clearing this tab's
+            pending state.
+          </p>
           <Button
             variant="outline"
             onClick={() => {
-              setUncertain(false);
-              setCart([]);
-              setMessage("");
+              if (
+                !window.confirm("Clear this unreadable pending sale? Confirm Sales history first.")
+              )
+                return;
+              try {
+                removePendingPos(sessionStorage, userId, businessId);
+                setStorageError(false);
+              } catch {
+                setMessage("Browser storage remains unavailable.");
+              }
             }}
           >
-            Discard uncertain cart
+            Clear unreadable state
           </Button>
         </div>
+      )}
+      {pending && (
+        <section
+          aria-label="Pending sale"
+          className="rounded-lg border border-primary/30 p-4 space-y-3"
+        >
+          <h2 className="font-semibold">Pending sale — not confirmed</h2>
+          <p className="text-sm">
+            Saved at {new Date(pending.queued_at).toLocaleString()} · {pending.payload.items.length}{" "}
+            items · received {money(pending.payload.paid_minor)} (recorded only when synced).
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Keep this tab open. Prices, stock and current permissions are checked on the server.
+            Retrying this request will not create a second invoice. Closing this tab may lose the
+            local request.
+          </p>
+          <ul className="max-h-36 overflow-y-auto text-sm list-disc pl-5">
+            {pending.payload.items.map((item) => (
+              <li key={item.product_id}>
+                {item.item_name} × {item.quantity} · {money(item.unit_price_minor)} each
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={!online || submitting} onClick={() => void postPending(pending)}>
+              {submitting ? "Syncing…" : "Sync pending sale"}
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/sales">Check Sales history</Link>
+            </Button>
+            <Button
+              variant="outline"
+              disabled={submitting}
+              onClick={() => {
+                if (
+                  pending.attempted &&
+                  !window.confirm(
+                    "This sale may already be posted. Confirm Sales history before discarding the local request. Discard?",
+                  )
+                )
+                  return;
+                try {
+                  removePendingPos(sessionStorage, userId, businessId);
+                  setPending(null);
+                  setCart([]);
+                  setMessage("");
+                } catch {
+                  setMessage("Could not remove local pending sale.");
+                }
+              }}
+            >
+              Discard local request
+            </Button>
+          </div>
+        </section>
+      )}
+      {cameraOpen && (
+        <CameraBarcodeDialog
+          onClose={() => setCameraOpen(false)}
+          onCode={(code) => {
+            setCameraOpen(false);
+            scan(code);
+          }}
+        />
       )}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
         <section className="min-w-0 space-y-4" aria-label="Product catalog">
@@ -326,6 +470,15 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
                 USB barcode scanners can enter a code and press Enter.
               </p>
             </form>
+            <Button
+              className="mt-2 w-full sm:w-auto"
+              type="button"
+              variant="outline"
+              disabled={blocked}
+              onClick={() => setCameraOpen(true)}
+            >
+              Scan with camera
+            </Button>
           </div>
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Products</h2>
@@ -645,12 +798,14 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
             )}
             <Button
               className="w-full h-11"
-              disabled={blocked || !totals.value || Boolean(paymentError) || catalog.isFetching}
+              disabled={
+                blocked || !totals.value || Boolean(paymentError) || (online && catalog.isFetching)
+              }
               onClick={() => void checkout()}
             >
               {submitting
                 ? "Recording sale…"
-                : `Record sale · ${money(totals.value?.totalMinor ?? 0)}`}
+                : `${online ? "Record sale" : "Save pending sale"} · ${money(totals.value?.totalMinor ?? 0)}`}
             </Button>
           </div>
         </section>

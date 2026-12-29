@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createParty,
+  createPartyFollowup,
   getPartyLedger,
   listBusinessAccounts,
   listParties,
@@ -11,6 +12,7 @@ import {
   updateParty,
 } from "@/lib/finance.functions";
 import { downloadCsvFile } from "@/lib/csv-export";
+import { reminderLinks } from "@/lib/payment-reminder";
 import { formatNepaliNumber } from "@/lib/business-accounting";
 import { toMinor } from "@/lib/money";
 import { PartyStatementShare } from "@/components/PartyStatementShare";
@@ -212,9 +214,16 @@ function PartiesContent({
   const reminderText = reminderParty
     ? `Hello ${reminderParty.name}, this is a friendly payment reminder for your outstanding balance of ${formatNepaliNumber(reminderParty.current_balance_minor, currency)}. Please contact us if you have any questions. Thank you.`
     : "";
-  const reminderPhone = (reminderParty?.phone ?? "").replace(/[\s()-]/g, "");
-  // Only open an explicitly international number: do not guess a foreign/local country code.
-  const whatsappNumber = /^\+[1-9]\d{7,14}$/.test(reminderPhone) ? reminderPhone.slice(1) : null;
+  const links = reminderLinks(reminderParty?.phone, reminderText);
+  const followup = useMutation({
+    mutationFn: (partyId: string) =>
+      createPartyFollowup({ data: { business_id: businessId, party_id: partyId } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["business_notifications", businessId] });
+      toast.success("In-app follow-up saved for today. No customer message sent.");
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Could not save follow-up"),
+  });
   const filtered = parties.filter((p) => {
     const matchTab = tab === "all" || p.type === tab || p.type === "both";
     const matchBal =
@@ -598,22 +607,29 @@ function PartiesContent({
           >
             Copy reminder
           </Button>
-          {whatsappNumber ? (
-            <Button asChild>
-              <a
-                href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(reminderText)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open WhatsApp draft
-              </a>
-            </Button>
+          {links ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button asChild>
+                <a href={links.whatsapp} target="_blank" rel="noopener noreferrer">
+                  Open WhatsApp draft
+                </a>
+              </Button>
+              <Button asChild variant="outline">
+                <a href={links.sms}>Open SMS draft</a>
+              </Button>
+            </div>
           ) : (
             <p className="text-xs text-muted-foreground">
-              Save the customer's phone with its international country code to open a WhatsApp
-              draft.
+              Save the customer's phone with its international country code to open message drafts.
             </p>
           )}
+          <Button
+            variant="outline"
+            disabled={!canWrite || !reminderParty || followup.isPending}
+            onClick={() => reminderParty && followup.mutate(reminderParty.id)}
+          >
+            {followup.isPending ? "Saving…" : "Save in-app follow-up for today"}
+          </Button>
         </DialogContent>
       </Dialog>
 

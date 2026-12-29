@@ -5,6 +5,7 @@ type ReviewDatabase = Database & {
     Functions: {
       review_google_identity_verified: { Args: Record<string, never>; Returns: boolean };
       review_business_access: { Args: Record<string, never>; Returns: unknown };
+      review_accept_migrated_staff_invites: { Args: Record<string, never>; Returns: number };
     };
   };
 };
