@@ -25,7 +25,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { getVisibleModules, NavigationGroup } from "@/lib/modules";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
@@ -344,24 +344,25 @@ function AppLayout() {
   const renderSidebarBody = (isMobile = false) => {
     const isCollapsed = !isMobile && collapsed;
     return (
-      <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
+      <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
         {/* Top: Logo + Collapse */}
         <div
           className={cn(
-            "flex h-14 items-center border-b border-sidebar-border px-3",
+            "flex h-16 shrink-0 items-center border-b border-sidebar-border px-3",
             isCollapsed ? "justify-center" : "justify-between",
           )}
         >
           <Link
-            to="/business"
+            to={isPersonalMode ? "/dashboard" : "/business"}
             onClick={() => isMobile && setMobileOpen(false)}
+            aria-label="KhataFlow home"
             className="flex items-center gap-2.5 min-w-0"
           >
-            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
+            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
               <Store className="h-4 w-4" />
             </div>
             {!isCollapsed && (
-              <span className="text-sm font-semibold tracking-tight truncate">KhataFlow</span>
+              <span className="text-base font-bold tracking-tight truncate">KhataFlow</span>
             )}
           </Link>
           {!isMobile && (
@@ -383,13 +384,14 @@ function AppLayout() {
         </div>
 
         {/* Business Switcher */}
-        <div className={cn("border-b border-sidebar-border p-2.5", isCollapsed && "px-2")}>
+        <div className={cn("border-b border-sidebar-border p-3", isCollapsed && "px-2")}>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
+                aria-label="Switch workspace"
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-2 text-left text-xs transition hover:bg-muted/60",
+                  "flex w-full items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-3 text-left text-xs transition hover:bg-muted/60",
                   isCollapsed && "justify-center px-0",
                 )}
               >
@@ -448,11 +450,14 @@ function AppLayout() {
         </div>
 
         {/* Navigation Groups */}
-        <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
+        <nav
+          aria-label="Workspace navigation"
+          className="flex-1 min-h-0 overflow-y-auto px-3 py-4 space-y-5"
+        >
           {navGroups.map((group) => (
             <div key={group.heading} className="space-y-1">
               {!isCollapsed && (
-                <div className="px-2.5 pb-1 text-[10px] font-semibold tracking-wider text-muted-foreground/80">
+                <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground">
                   {group.heading}
                 </div>
               )}
@@ -463,13 +468,15 @@ function AppLayout() {
                   <Link
                     key={item.to}
                     to={item.to}
+                    aria-label={item.label}
+                    aria-current={isActive ? "page" : undefined}
                     onClick={() => isMobile && setMobileOpen(false)}
                     className={cn(
-                      "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors",
+                      "flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
                       isMobile && "min-h-11",
                       isCollapsed && "justify-center px-0",
                       isActive
-                        ? "bg-accent text-accent-foreground font-semibold"
+                        ? "bg-primary/10 text-primary font-semibold ring-1 ring-inset ring-primary/20"
                         : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                     )}
                   >
@@ -500,9 +507,10 @@ function AppLayout() {
         </nav>
 
         {/* Bottom Utility Actions */}
-        <div className="border-t border-sidebar-border p-2.5 space-y-1">
+        <div className="border-t border-sidebar-border p-3 space-y-1 shrink-0">
           <Link
             to="/feedback"
+            aria-label="Help and support"
             onClick={() => isMobile && setMobileOpen(false)}
             className={cn(
               "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors",
@@ -516,6 +524,7 @@ function AppLayout() {
           <button
             type="button"
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            aria-label={theme === "dark" ? "Light mode" : "Dark mode"}
             className={cn(
               "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors",
               isCollapsed && "justify-center px-0",
@@ -531,6 +540,7 @@ function AppLayout() {
 
           <Link
             to="/settings"
+            aria-label="User profile"
             onClick={() => isMobile && setMobileOpen(false)}
             className={cn(
               "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors",
@@ -546,6 +556,7 @@ function AppLayout() {
           <button
             type="button"
             onClick={onSignOut}
+            aria-label="Sign out"
             className={cn(
               "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors",
               isCollapsed && "justify-center px-0",
@@ -561,23 +572,29 @@ function AppLayout() {
 
   return (
     <TooltipProvider delayDuration={120}>
-      <div className="flex min-h-screen bg-background text-foreground">
+      <div className="flex min-h-dvh bg-background text-foreground">
+        <a
+          href="#workspace-main"
+          className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-lg focus:bg-card focus:p-3"
+        >
+          Skip to main content
+        </a>
         {/* Desktop Collapsible Sidebar */}
         <aside
           className={cn(
             "hidden md:flex shrink-0 flex-col border-r border-sidebar-border transition-[width] duration-200 no-print",
-            collapsed ? "w-[68px]" : "w-64",
+            collapsed ? "w-[72px]" : "w-[256px]",
           )}
         >
-          <div className="sticky top-0 h-screen">{renderSidebarBody(false)}</div>
+          <div className="sticky top-0 h-dvh">{renderSidebarBody(false)}</div>
         </aside>
 
         {/* Main Viewport */}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Clean Top Bar */}
-          <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface/95 backdrop-blur px-4 sm:px-6 no-print">
+          <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-1 sm:gap-3 border-b border-border bg-surface/95 backdrop-blur px-2 sm:px-6 no-print">
             {/* Left: Mobile Drawer + Breadcrumb */}
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-1 sm:gap-3 min-w-0">
               <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
                 <SheetTrigger asChild>
                   <Button
@@ -594,6 +611,7 @@ function AppLayout() {
                   side="left"
                   className="p-0 w-[min(18.5rem,85vw)] pb-[env(safe-area-inset-bottom)]"
                 >
+                  <SheetTitle className="sr-only">Workspace navigation</SheetTitle>
                   {renderSidebarBody(true)}
                 </SheetContent>
               </Sheet>
@@ -790,7 +808,7 @@ function AppLayout() {
             </div>
           </header>
 
-          <main className="flex-1 overflow-y-auto">
+          <main id="workspace-main" className="flex-1 min-w-0 overflow-y-auto" tabIndex={-1}>
             {!isPersonalMode &&
               profile?.id &&
               activeBusinessId &&

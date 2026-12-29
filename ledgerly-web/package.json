@@ -17,7 +17,9 @@
     "db:push": "supabase db push",
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types typescript --local > src/integrations/supabase/types.ts",
-    "db:verify": "node ../tools/verify-supabase-sync.mjs"
+    "db:verify": "node ../tools/verify-supabase-sync.mjs",
+    "prebuild": "node scripts/check-public-env.mjs production",
+    "prebuild:dev": "node scripts/check-public-env.mjs development"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1190.0",

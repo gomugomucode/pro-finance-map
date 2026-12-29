@@ -45,6 +45,7 @@ jobs:
           node tools/neon/reconcile-source-counts.test.mjs
           node tools/neon/reconcile-audit-history.test.mjs
           node tools/neon/reconcile-financial-history.test.mjs
+          node tools/neon/plan-google-identity-mapping.test.mjs
 
       - name: Verify mobile Neon review transport
         run: node --experimental-strip-types tools/neon/test-review-reader.mjs
@@ -96,6 +97,7 @@ jobs:
       - name: Run Web Production Build
         run: |
           cd ledgerly-web
+          node scripts/check-public-env.test.mjs
           npm run build
 
   mobile-ci:
