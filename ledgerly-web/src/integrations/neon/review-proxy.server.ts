@@ -1,5 +1,5 @@
 import { handleAuthProxyRequest } from "@neon/auth/server";
-import { validateNeonReviewEndpoint } from "./review-endpoints";
+import { resolveReviewEndpoints } from "./review-policy";
 
 type Env = Record<string, string | undefined>;
 const endpoints = new Map([
@@ -33,13 +33,10 @@ export function reviewProxyConfig(request: Request, path: string, env: Env) {
   )
     return response(403);
   try {
-    const auth = validateNeonReviewEndpoint(env.VITE_NEON_REVIEW_AUTH_URL, "auth");
-    const data = validateNeonReviewEndpoint(env.VITE_NEON_REVIEW_DATA_URL, "data");
-    if (
-      auth.hostname.split(".")[0] !== data.hostname.split(".")[0] ||
-      auth.pathname.split("/")[1] !== data.pathname.split("/")[1]
-    )
-      return response(503);
+    const { auth } = resolveReviewEndpoints(
+      env.VITE_NEON_REVIEW_AUTH_URL,
+      env.VITE_NEON_REVIEW_DATA_URL,
+    );
     return { baseUrl: auth.href.replace(/\/$/, ""), cookieSecret };
   } catch {
     return response(503);

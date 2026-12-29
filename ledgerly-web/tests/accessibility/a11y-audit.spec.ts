@@ -6,7 +6,6 @@ test.describe("Accessibility & UI Ergonomics Audit (Phase 9)", () => {
     await page.goto("/");
     const accessibilityScanResults = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-      .disableRules(["color-contrast"]) // Soft-disable for dynamic CSS variables preview
       .analyze();
 
     expect(accessibilityScanResults.violations).toEqual([]);
@@ -18,7 +17,7 @@ test.describe("Accessibility & UI Ergonomics Audit (Phase 9)", () => {
 
     // Ensure focused element is active
     const focusedTag = await page.evaluate(() => document.activeElement?.tagName);
-    expect(focusedTag).toBeDefined();
+    expect(["A", "BUTTON", "INPUT"]).toContain(focusedTag);
   });
 
   test("Touch Target Sizing & Sizing Bounds", async ({ page }) => {

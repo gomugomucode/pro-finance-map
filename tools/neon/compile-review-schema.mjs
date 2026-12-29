@@ -10,6 +10,7 @@ export function compileReviewSchema() {
   const out = [];
   for (const name of sources) {
     let sql = readFileSync(resolve(dir, name), 'utf8');
+    if (name.includes('staff_sensitive_access')) sql = sql.replace(/-- BEGIN SUPABASE VERIFIED INVITE ACCEPTANCE[\s\S]*?-- END SUPABASE VERIFIED INVITE ACCEPTANCE/, '-- Staff invitation acceptance requires verified managed auth identity reconciliation; disabled in the isolated Neon review.');
     sql = sql.replaceAll('auth.users', 'neon_auth."user"');
     sql = sql.replace(/coalesce\(new\.raw_user_meta_data->>'display_name', split_part\(new\.email,'@',1\)\)/g, "coalesce(nullif(new.name,''), split_part(new.email,'@',1))");
     sql = sql.replace(/drop trigger if exists on_auth_user_created on neon_auth\."user";\s*create trigger on_auth_user_created\s*after insert on neon_auth\."user"\s*for each row execute function public\.handle_new_user\(\);/i, '-- Managed auth table triggers are not supported; bootstrap is a separate release gate.');

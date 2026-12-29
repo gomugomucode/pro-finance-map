@@ -113,7 +113,9 @@ function StaffContent({
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["business_staff", businessId] });
-      toast.success("Staff member invited.");
+      toast.success(
+        "Invitation recorded. Ask the staff member to sign in using their verified email.",
+      );
       setOpen(false);
       setEmail("");
       setDisplayName("");
@@ -467,6 +469,10 @@ function StaffContent({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Invite Staff Member</DialogTitle>
+            <p className="text-sm text-muted-foreground">
+              Access is activated when the staff member signs in with the matching verified email.
+              No email is sent automatically.
+            </p>
           </DialogHeader>
           <form
             className="space-y-3 mt-2"

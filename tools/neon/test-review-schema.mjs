@@ -1,10 +1,56 @@
 import { PGlite } from '@electric-sql/pglite';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { compileReviewSchema, splitSql } from './compile-review-schema.mjs';
 const db = new PGlite();
 try {
-  await db.exec(`create schema neon_auth; create table neon_auth."user"(id uuid primary key, email text, name text); create schema auth; create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$; create role authenticated; alter default privileges revoke execute on functions from public;`);
+  await db.exec(`create schema neon_auth; create table neon_auth."user"(id uuid primary key, email text, name text, "emailVerified" boolean default false); create table neon_auth.account ("userId" uuid, "providerId" text, "accountId" text); create schema auth; create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$; create role authenticated; create role anonymous; alter default privileges revoke execute on functions from public;`);
   for (const {name,sql} of compileReviewSchema()) {try {for (const s of splitSql(sql)) await db.exec(s)} catch(e){throw Error(name+': '+e.message)}}
   const {rows:[r]} = await db.query(`select count(*)::int as tables, count(*) filter(where not c.relrowsecurity)::int as no_rls from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r'`);
   assert.equal(r.no_rls,0); assert.ok(r.tables>=50); console.log('PASS canonical review schema', r);
+
+  await db.exec(`create schema ledgerly_migration_private;
+    create table ledgerly_migration_private.user_mapping(source_user_id uuid primary key,neon_user_id uuid not null unique);
+    grant usage on schema public to authenticated,anonymous;
+    grant usage on schema auth to authenticated,anonymous;`);
+  await db.exec(readFileSync('tools/neon/review-oauth.sql','utf8'));
+  await db.exec(readFileSync('tools/neon/review-business-access.sql','utf8'));
+  const one=async (q,params=[]) => (await db.query(q,params)).rows[0];
+  const users=Object.fromEntries(['owner','cashier','manager','accountant','custom','disabled','unmapped','wrong-subject','unverified','other'].map((k,i)=>[k,'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0')]));
+  for(const [role,id] of Object.entries(users)){
+    await db.query('insert into neon_auth."user"(id,email,name,"emailVerified") values($1,$2,$3,$4)',[id,role+'@example.test',role,role!=='unverified']);
+    await db.query('insert into neon_auth.account values($1,$2,$3)',[id,'google','subject-'+role]);
+    if(role==='unmapped') continue;
+    await db.query('insert into ledgerly_migration_private.user_mapping values($1,$1)',[id]);
+    await db.query("insert into ledgerly_migration_private.google_subjects values($1,encode(sha256(convert_to($2,'UTF8')),'hex'))",[id,role==='wrong-subject'?'different-subject':'subject-'+role]);
+  }
+  await db.exec(`set request.jwt.claim.sub = '${users.owner}'`);
+  const biz=(await one("select public.create_business_with_defaults('Fixture one','retail','NPR') id")).id;
+  await db.exec(`set request.jwt.claim.sub = '${users.other}'`);
+  await one("select public.create_business_with_defaults('Fixture unrelated','retail','NPR') id");
+  const custom=(await one("insert into public.roles(business_id,key,name) values($1,'stock','Stock only') returning id",[biz])).id;
+  await db.query("insert into public.role_permissions values($1,'inventory:read')",[custom]);
+  for(const role of ['cashier','manager','accountant','custom','disabled','unmapped','wrong-subject','unverified']){
+    const roleId=role==='custom'?custom:(await one("select id from public.roles where business_id is null and key=$1",[['manager','accountant'].includes(role)?role:'cashier'])).id;
+    await db.query("insert into public.business_members(business_id,user_id,invited_email,role_id,status) values($1,$2,$3,$4,$5)",[biz,users[role],role+'@example.test',roleId,role==='disabled'?'disabled':'active']);
+  }
+  const access=async role=>{
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${users[role]}'`);
+    return (await one('select public.review_business_access() result')).result.workspaces;
+  };
+  for(const role of ['owner','cashier','manager','accountant','custom','other']){
+    const data=await access(role); assert.equal(data.length,1); assert.equal(data[0].role,role==='other'?'owner':role);
+    assert.equal(data[0].permissions.includes('staff:manage'),role==='owner'||role==='other');
+    assert.equal(data[0].permissions.includes('profits:view'),['owner','manager','accountant','other'].includes(role));
+    if(role==='cashier') assert.ok(data[0].permissions.includes('sales:write')&&!data[0].permissions.includes('accounts:read'));
+    if(role==='custom') assert.deepEqual(data[0].permissions,['inventory:read']);
+  }
+  assert.deepEqual(await access('disabled'),[]);
+  for(const role of ['unmapped','wrong-subject','unverified']) await assert.rejects(access(role),/Verified migrated Google identity required/);
+  await db.exec("reset role; set role anonymous; set request.jwt.claim.sub = ''");
+  await assert.rejects(one('select public.review_business_access()'),/permission denied/);
+  await db.exec("reset role; set role authenticated");
+  await assert.rejects(one('select * from public.products'),/permission denied/);
+  await assert.rejects(one('select * from ledgerly_migration_private.google_subjects'),/permission denied/);
+  console.log('PASS Neon checkpoint: owner, manager, cashier, accountant, custom, disabled, unmapped, wrong subject, unverified, unrelated tenant and anonymous denial; no base grants.');
 } finally {await db.close()}

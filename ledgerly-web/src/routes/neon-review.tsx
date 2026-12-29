@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { getNeonReviewClient } from "@/integrations/neon/review-client";
 import { Button } from "@/components/ui/button";
+import { parseReviewAccess, type ReviewAccess } from "@/integrations/neon/review-access";
 
 export const Route = createFileRoute("/neon-review")({
   component: NeonReviewPage,
@@ -21,6 +22,8 @@ function NeonReviewPage() {
   const client = useRef<ReturnType<typeof getNeonReviewClient> | null>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [busy, setBusy] = useState(false);
+  const [access, setAccess] = useState<ReviewAccess | null>(null);
+  const [accessError, setAccessError] = useState(false);
 
   async function verify(c: NonNullable<typeof client.current>) {
     // A session transport error is not evidence of a verified identity or signed-out state.
@@ -81,12 +84,30 @@ function NeonReviewPage() {
     }
   }
 
+  async function checkBusinessAccess() {
+    if (!client.current || busy || status !== "verified") return;
+    setBusy(true);
+    setAccess(null);
+    setAccessError(false);
+    try {
+      const result = await client.current.rpc("review_business_access", {});
+      if (result.error) throw result.error;
+      setAccess(parseReviewAccess(result.data));
+    } catch {
+      setAccessError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function signOut() {
     if (!client.current || busy) return;
     setBusy(true);
     try {
       const { error } = await client.current.auth.signOut();
       if (error) throw error;
+      setAccess(null);
+      setAccessError(false);
       setStatus("signed-out");
     } catch {
       setStatus("error");
@@ -119,6 +140,40 @@ function NeonReviewPage() {
         <Button disabled={busy} onClick={signIn}>
           Continue with Google
         </Button>
+      )}
+      {status === "verified" && (
+        <section aria-label="Business permission checkpoint" className="space-y-3">
+          <Button variant="outline" disabled={busy} onClick={checkBusinessAccess}>
+            Check migrated business permissions
+          </Button>
+          {accessError && (
+            <p role="alert">
+              The permission checkpoint could not run. Financial access stays disabled.
+            </p>
+          )}
+          {access && (
+            <div role="status" className="space-y-3">
+              <p>
+                {access.workspaces.length} active workspace role(s) found. No financial data was
+                requested.
+              </p>
+              {access.workspaces.map((workspace, index) => (
+                <details key={index} className="rounded-lg border p-3">
+                  <summary className="cursor-pointer font-medium capitalize">
+                    {workspace.role} · {workspace.permissions.length} permissions
+                  </summary>
+                  <ul className="mt-2 grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
+                    {workspace.permissions.map((permission) => (
+                      <li key={permission} className="break-words">
+                        {permission}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ))}
+            </div>
+          )}
+        </section>
       )}
       {(status === "verified" ||
         status === "unverified" ||

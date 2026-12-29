@@ -90,11 +90,27 @@ async function resolveUserPermissions(
   };
 }
 
+async function saleCogs(client: any, businessId: string, sales: SaleRecord[], allowed: boolean) {
+  const costs = new Map<string, number>();
+  if (!allowed) return costs;
+  for (let i = 0; i < sales.length; i += 500) {
+    const { data, error } = await client.rpc("read_business_sale_cogs", {
+      _business_id: businessId,
+      _sale_ids: sales.slice(i, i + 500).map((s) => s.id),
+    });
+    if (error) throw new Error("Unable to read authorized sale costs.");
+    for (const row of data ?? []) costs.set(row.sale_id, Number(row.cogs_minor));
+  }
+  return costs;
+}
+
 // ============ BUSINESSES & SETTINGS ============
 export const listMyBusinesses = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const client = db(context.supabase);
+    const acceptance = await client.rpc("accept_business_staff_invitations");
+    if (acceptance.error) throw new Error("Unable to verify staff invitations.");
     const { data, error } = await client
       .from("businesses")
       .select("*")
@@ -250,13 +266,6 @@ export const updateBusinessSettings = createServerFn({ method: "POST" })
       if (setErr) throw new Error(setErr.message);
     }
 
-    await client.from("activity_logs").insert({
-      business_id,
-      actor_user_id: context.userId,
-      action: "settings.updated",
-      entity_type: "business_settings",
-      entity_id: business_id,
-    });
     return { ok: true };
   });
 
@@ -281,11 +290,7 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
     ] = await Promise.all([
       client
         .from("sales")
-        .select(
-          canViewProfits
-            ? "*, parties(name, phone), sales_items(quantity,cost_price_minor)"
-            : "*, parties(name, phone)",
-        )
+        .select("*, parties(name, phone)")
         .eq("business_id", data.business_id)
         .order("issued_at", { ascending: false }),
       client
@@ -304,14 +309,10 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
         .eq("business_id", data.business_id)
         .eq("is_archived", false),
       client
-        .from("business_accounts")
-        .select("*")
-        .eq("business_id", data.business_id)
+        .rpc("read_business_accounts", { _business_id: data.business_id })
         .eq("is_archived", false),
       client
-        .from("products")
-        .select("*")
-        .eq("business_id", data.business_id)
+        .rpc("read_business_products", { _business_id: data.business_id })
         .eq("is_archived", false),
       client
         .from("business_notifications")
@@ -329,24 +330,14 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
     const accountRows = (accounts ?? []) as BusinessAccountRecord[];
     const productRows = (products ?? []) as ProductRecord[];
 
+    const cogs = await saleCogs(client, data.business_id, salesRows, canViewProfits);
     const pnl = computeProfitAndLoss({
-      sales: salesRows.map((s) => {
-        const items = (
-          s as SaleRecord & { sales_items?: { quantity: number; cost_price_minor: number }[] }
-        ).sales_items;
-        return {
-          totalMinor: Number(s.total_minor),
-          taxMinor: Number(s.tax_minor),
-          status: s.status,
-          cogsMinor: items?.length
-            ? items.reduce(
-                (sum, item) =>
-                  sum + Math.round(Number(item.quantity) * Number(item.cost_price_minor)),
-                0,
-              )
-            : undefined,
-        };
-      }),
+      sales: salesRows.map((s) => ({
+        totalMinor: Number(s.total_minor),
+        taxMinor: Number(s.tax_minor),
+        status: s.status,
+        cogsMinor: cogs.get(s.id),
+      })),
       purchases: purchaseRows.map((p) => ({ totalMinor: p.total_minor, status: p.status })),
       expenses: expenseRows.map((e) => ({ amountMinor: e.amount_minor })),
     });
@@ -370,7 +361,7 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
         id: p.id,
         name: p.name,
         currentStock: Number(p.current_stock),
-        purchasePriceMinor: p.purchase_price_minor,
+        purchasePriceMinor: p.purchase_price_minor ?? 0,
         sellingPriceMinor: p.selling_price_minor,
         minStockThreshold: Number(p.min_stock_threshold),
       })),
@@ -594,9 +585,7 @@ export const listProducts = createServerFn({ method: "GET" })
     const [{ data: products, error }, { data: categories }, { data: movements }] =
       await Promise.all([
         client
-          .from("products")
-          .select("*, product_categories(name)")
-          .eq("business_id", data.business_id)
+          .rpc("read_business_products", { _business_id: data.business_id })
           .eq("is_archived", false)
           .order("name", { ascending: true }),
         client
@@ -605,19 +594,26 @@ export const listProducts = createServerFn({ method: "GET" })
           .eq("business_id", data.business_id)
           .order("name", { ascending: true }),
         client
-          .from("stock_movements")
-          .select("*, products(name, unit)")
-          .eq("business_id", data.business_id)
+          .rpc("read_business_stock_movements", { _business_id: data.business_id })
           .order("created_at", { ascending: false })
           .limit(60),
       ]);
     if (error) throw new Error(error.message);
+    const access = await resolveUserPermissions(context.supabase, data.business_id, context.userId);
+    const productRows = (products ?? []) as ProductRecord[];
+    const cats = (categories ?? []) as { id: string; name: string }[];
+    const byProduct = new Map(productRows.map((p) => [p.id, { name: p.name, unit: p.unit }]));
     return {
-      products: (products ?? []) as (ProductRecord & {
-        product_categories?: { name: string } | null;
-      })[],
+      canViewCosts: access.permissions.includes("profits:view"),
+      products: productRows.map((p) => ({
+        ...p,
+        product_categories: cats.find((c) => c.id === p.category_id) ?? null,
+      })),
       categories: categories ?? [],
-      movements: movements ?? [],
+      movements: (movements ?? []).map((m: any) => ({
+        ...m,
+        products: byProduct.get(m.product_id) ?? null,
+      })),
     };
   });
 
@@ -635,7 +631,7 @@ export const createProduct = createServerFn({ method: "POST" })
         barcode: data.barcode || null,
         category_id: data.category_id || null,
       })
-      .select()
+      .select("id")
       .single();
     if (error) throw new Error(error.message);
 
@@ -708,12 +704,14 @@ export const updateProduct = createServerFn({ method: "POST" })
     await assertPermission(context.supabase, data.business_id, context.userId, "inventory:write");
     const client = db(context.supabase);
     const { business_id, product_id, ...patch } = data;
+    if (patch.purchase_price_minor !== undefined)
+      await assertPermission(context.supabase, business_id, context.userId, "profits:view");
     const { data: row, error } = await client
       .from("products")
       .update({ ...patch, updated_at: new Date().toISOString() })
       .eq("id", product_id)
       .eq("business_id", business_id)
-      .select()
+      .select("id")
       .single();
     if (error) throw new Error(error.message);
     return row as ProductRecord;
@@ -1058,9 +1056,7 @@ export const listBusinessAccounts = createServerFn({ method: "GET" })
     const client = db(context.supabase);
     const [{ data: accounts, error }, { data: transactions }] = await Promise.all([
       client
-        .from("business_accounts")
-        .select("*")
-        .eq("business_id", data.business_id)
+        .rpc("read_business_accounts", { _business_id: data.business_id })
         .eq("is_archived", false)
         .order("created_at", { ascending: true }),
       client
@@ -1086,7 +1082,7 @@ export const createBusinessAccount = createServerFn({ method: "POST" })
     const { data: acc, error } = await client
       .from("business_accounts")
       .insert({ ...data, current_balance_minor: data.opening_balance_minor })
-      .select()
+      .select("id")
       .single();
     if (error) throw new Error(error.message);
     return acc as BusinessAccountRecord;
@@ -1188,29 +1184,15 @@ export const inviteBusinessMember = createServerFn({ method: "POST" })
   .validator((v: unknown) => inviteStaffInput.parse(v))
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "staff:manage");
-    const client = db(context.supabase);
-    const { data: member, error } = await client
-      .from("business_members")
-      .insert({
-        business_id: data.business_id,
-        invited_email: data.email.toLowerCase(),
-        display_name: data.display_name,
-        role_id: data.role_id,
-        status: "invited",
-        invited_by: context.userId,
-      })
-      .select()
-      .single();
-    if (error) throw new Error(error.message);
-    await client.from("activity_logs").insert({
-      business_id: data.business_id,
-      actor_user_id: context.userId,
-      action: "staff.invited",
-      entity_type: "business_member",
-      entity_id: member.id,
-      metadata: { email: data.email },
+    const { data: id, error } = await db(context.supabase).rpc("manage_business_staff", {
+      _business_id: data.business_id,
+      _action: "invite",
+      _role_id: data.role_id,
+      _email: data.email,
+      _display_name: data.display_name ?? null,
     });
-    return member;
+    if (error) throw new Error(error.message);
+    return { id };
   });
 
 export const updateBusinessMember = createServerFn({ method: "POST" })
@@ -1227,15 +1209,13 @@ export const updateBusinessMember = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "staff:manage");
-    const client = db(context.supabase);
-    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
-    if (data.role_id) patch.role_id = data.role_id;
-    if (data.status) patch.status = data.status;
-    const { error } = await client
-      .from("business_members")
-      .update(patch)
-      .eq("id", data.member_id)
-      .eq("business_id", data.business_id);
+    const { error } = await db(context.supabase).rpc("manage_business_staff", {
+      _business_id: data.business_id,
+      _action: "update",
+      _member_id: data.member_id,
+      _role_id: data.role_id ?? null,
+      _status: data.status ?? null,
+    });
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -1247,20 +1227,12 @@ export const removeBusinessMember = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "staff:manage");
-    const client = db(context.supabase);
-    const { error } = await client
-      .from("business_members")
-      .delete()
-      .eq("id", data.member_id)
-      .eq("business_id", data.business_id);
-    if (error) throw new Error(error.message);
-    await client.from("activity_logs").insert({
-      business_id: data.business_id,
-      actor_user_id: context.userId,
-      action: "staff.removed",
-      entity_type: "business_member",
-      entity_id: data.member_id,
+    const { error } = await db(context.supabase).rpc("manage_business_staff", {
+      _business_id: data.business_id,
+      _action: "remove",
+      _member_id: data.member_id,
     });
+    if (error) throw new Error(error.message);
     return { ok: true };
   });
 
@@ -1480,12 +1452,7 @@ export const getBusinessReports = createServerFn({ method: "GET" })
 
     let salesQ = client
       .from("sales")
-      .select(
-        canViewProfits
-          ? "*, parties(name), sales_items(quantity,cost_price_minor)"
-          : "*, parties(name)",
-        { count: "exact" },
-      )
+      .select("*, parties(name)", { count: "exact" })
       .eq("business_id", data.business_id)
       .eq("sale_type", "invoice")
       .order("issued_at", { ascending: false });
@@ -1512,9 +1479,7 @@ export const getBusinessReports = createServerFn({ method: "GET" })
     }
 
     let movementQ = client
-      .from("stock_movements")
-      .select("*, products(name, unit)", { count: "exact" })
-      .eq("business_id", data.business_id)
+      .rpc("read_business_stock_movements", { _business_id: data.business_id }, { count: "exact" })
       .order("created_at", { ascending: false });
     let cashQ = client
       .from("account_transactions")
@@ -1550,9 +1515,7 @@ export const getBusinessReports = createServerFn({ method: "GET" })
       reportRows(expQ),
       reportRows(
         client
-          .from("products")
-          .select("*", { count: "exact" })
-          .eq("business_id", data.business_id)
+          .rpc("read_business_products", { _business_id: data.business_id }, { count: "exact" })
           .eq("is_archived", false),
       ),
       reportRows(
@@ -1572,24 +1535,14 @@ export const getBusinessReports = createServerFn({ method: "GET" })
     const prodRows = (products ?? []) as ProductRecord[];
     const partyRows = (parties ?? []) as PartyRecord[];
 
+    const cogs = await saleCogs(client, data.business_id, salesRows, canViewProfits);
     const pnl = computeProfitAndLoss({
-      sales: salesRows.map((s) => {
-        const items = (
-          s as SaleRecord & { sales_items?: { quantity: number; cost_price_minor: number }[] }
-        ).sales_items;
-        return {
-          totalMinor: Number(s.total_minor),
-          taxMinor: Number(s.tax_minor),
-          status: s.status,
-          cogsMinor: items?.length
-            ? items.reduce(
-                (sum, item) =>
-                  sum + Math.round(Number(item.quantity) * Number(item.cost_price_minor)),
-                0,
-              )
-            : undefined,
-        };
-      }),
+      sales: salesRows.map((s) => ({
+        totalMinor: Number(s.total_minor),
+        taxMinor: Number(s.tax_minor),
+        status: s.status,
+        cogsMinor: cogs.get(s.id),
+      })),
       purchases: purRows.map((p) => ({ totalMinor: p.total_minor, status: p.status })),
       expenses: expRows.map((e) => ({ amountMinor: e.amount_minor })),
     });
@@ -1598,7 +1551,7 @@ export const getBusinessReports = createServerFn({ method: "GET" })
         id: p.id,
         name: p.name,
         currentStock: Number(p.current_stock),
-        purchasePriceMinor: p.purchase_price_minor,
+        purchasePriceMinor: p.purchase_price_minor ?? 0,
         sellingPriceMinor: p.selling_price_minor,
         minStockThreshold: Number(p.min_stock_threshold),
       })),
@@ -1622,7 +1575,10 @@ export const getBusinessReports = createServerFn({ method: "GET" })
       products: prodRows,
       customers: partyRows.filter((p) => p.type === "customer" || p.type === "both"),
       suppliers: partyRows.filter((p) => p.type === "supplier" || p.type === "both"),
-      movements: movements ?? [],
+      movements: (movements ?? []).map((m: any) => ({
+        ...m,
+        products: prodRows.find((p) => p.id === m.product_id) ?? null,
+      })),
       cashFlow: accTx ?? [],
     };
   });
@@ -1637,7 +1593,7 @@ export const seedBusinessSampleData = createServerFn({ method: "POST" })
 
     const { data: accounts } = await client
       .from("business_accounts")
-      .select("*")
+      .select("id,name,account_type")
       .eq("business_id", data.business_id);
     const cashAcc =
       (accounts ?? []).find((a: BusinessAccountRecord) => a.account_type === "cash") ??
@@ -1687,7 +1643,7 @@ export const seedBusinessSampleData = createServerFn({ method: "POST" })
         current_stock: 20,
         min_stock_threshold: 5,
       })
-      .select()
+      .select("id,name")
       .single();
 
     if (prod1Error) throw new Error(prod1Error.message);
@@ -1704,7 +1660,7 @@ export const seedBusinessSampleData = createServerFn({ method: "POST" })
         current_stock: 4,
         min_stock_threshold: 6,
       })
-      .select()
+      .select("id,name")
       .single();
 
     if (prod2Error) throw new Error(prod2Error.message);
