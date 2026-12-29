@@ -1,0 +1,77 @@
+import { readBusinessWrite, writeKey, type BusinessWrite } from "./business-write-sync";
+import { pendingPosKey, readPendingPos, storePendingPos, type PendingPos } from "./pos-sync";
+import type { RecoveryKind } from "./offline-recovery";
+
+/** Deliberate review order, not a chronological queue. Stop on the first ambiguous result. */
+export const syncOrder = [
+  "purchase",
+  "stock",
+  "sale",
+  "pos",
+  "expense",
+  "payment",
+  "cash",
+  "transfer",
+] as const;
+type Options = {
+  storage: Storage;
+  user: string;
+  business: string;
+  allowed: readonly RecoveryKind[];
+  active: () => boolean;
+  online: () => boolean;
+  post: (write: BusinessWrite) => Promise<{ id: string }>;
+  postPos: (entry: PendingPos) => Promise<{ id: string }>;
+  onConfirmed?: (kind: RecoveryKind) => void;
+};
+export function pendingWorkspaceKinds(
+  storage: Storage,
+  user: string,
+  business: string,
+  allowed: readonly RecoveryKind[],
+) {
+  return syncOrder.filter(
+    (kind) =>
+      allowed.includes(kind) &&
+      (kind === "pos"
+        ? readPendingPos(storage, user, business)
+        : readBusinessWrite(storage, user, business, kind)) !== null,
+  );
+}
+/** Server checks live identity, role, stock, accounting period and idempotency identity on every request. */
+export async function syncWorkspace(options: Options) {
+  const { storage, user, business, allowed, active, online, post, postPos, onConfirmed } = options;
+  const kinds = pendingWorkspaceKinds(storage, user, business, allowed);
+  let confirmed = 0;
+  for (const kind of kinds) {
+    if (!active() || !online()) break;
+    const key = kind === "pos" ? pendingPosKey(user, business) : writeKey(user, business, kind);
+    const original = storage.getItem(key);
+    if (original === null) continue;
+    let expected = original;
+    try {
+      let result;
+      if (kind === "pos") {
+        const pending = readPendingPos(storage, user, business);
+        if (!pending) continue;
+        const attempted = { ...pending, attempted: true };
+        storePendingPos(storage, attempted);
+        expected = storage.getItem(key)!;
+        result = await postPos(attempted);
+      } else {
+        const pending = readBusinessWrite(storage, user, business, kind);
+        if (!pending) continue;
+        result = await post(pending);
+      }
+      if (!result || typeof result.id !== "string" || !result.id)
+        throw new Error("Posting not confirmed");
+      // Do not erase a new record, changed slot, or record cleared by sign-out.
+      if (storage.getItem(key) === expected) storage.removeItem(key);
+      confirmed++;
+      onConfirmed?.(kind);
+    } catch {
+      return { confirmed, blocked: kind };
+    }
+  }
+  return { confirmed, blocked: null };
+}
