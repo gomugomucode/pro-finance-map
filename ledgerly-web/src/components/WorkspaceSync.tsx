@@ -22,6 +22,7 @@ export function WorkspaceSync({
   const [online, setOnline] = useState(true);
   const [armed, setArmed] = useState(false);
   const planned = useRef<ReadonlyMap<RecoveryKind, string> | null>(null);
+  const generation = useRef(0);
   const mounted = useRef(false);
   const lock = useRef(false);
   const query = useQueryClient();
@@ -33,7 +34,10 @@ export function WorkspaceSync({
     }
   }
   useEffect(() => {
+    generation.current++;
     mounted.current = true;
+    setArmed(false);
+    setStatus("");
     refresh();
     setOnline(navigator.onLine);
     const disconnected = () => setOnline(false);
@@ -47,6 +51,7 @@ export function WorkspaceSync({
     window.addEventListener("offline", disconnected);
     window.addEventListener("online", reconnected);
     return () => {
+      generation.current++;
       planned.current = null;
       window.removeEventListener("offline", disconnected);
       window.removeEventListener("online", reconnected);
@@ -63,6 +68,8 @@ export function WorkspaceSync({
         ))
     )
       return;
+    const currentGeneration = generation.current;
+    const isCurrent = () => mounted.current && generation.current === currentGeneration;
     lock.current = true;
     setBusy(true);
     setStatus("");
@@ -73,7 +80,7 @@ export function WorkspaceSync({
         user,
         business,
         allowed,
-        active: () => mounted.current,
+        active: isCurrent,
         online: () => navigator.onLine,
         post: (write) => syncBusinessWrite({ data: write }),
         postPos: (entry) =>
@@ -86,7 +93,7 @@ export function WorkspaceSync({
             },
           }),
       });
-      if (mounted.current) {
+      if (isCurrent()) {
         setStatus(
           result.blocked
             ? `${result.confirmed} confirmed. Stopped at ${result.blocked}; review the record in its module before retrying.`
@@ -97,8 +104,7 @@ export function WorkspaceSync({
         void query.invalidateQueries({ predicate: (q) => q.queryKey.includes(business) });
       }
     } catch {
-      if (mounted.current)
-        setStatus("Pending records could not be read. Nothing further was posted.");
+      if (isCurrent()) setStatus("Pending records could not be read. Nothing further was posted.");
     } finally {
       lock.current = false;
       if (mounted.current) setBusy(false);

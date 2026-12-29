@@ -1,3 +1,5 @@
+import { NeonAuthCanary } from "@/components/NeonAuthCanary";
+import { reviewMode } from "@/integrations/neon/review-policy";
 import { NeonPilot } from "@/components/NeonPilot";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -6,8 +8,25 @@ import { Button } from "@/components/ui/button";
 import { parseReviewAccess, type ReviewAccess } from "@/integrations/neon/review-access";
 
 export const Route = createFileRoute("/neon-review")({
-  component: NeonReviewPage,
+  component: NeonReviewRoute,
 });
+
+function NeonReviewRoute() {
+  if (import.meta.env.VITE_NEON_REVIEW_ENABLED !== "true") {
+    return <main className="p-6">Neon migration review is disabled in this environment.</main>;
+  }
+  try {
+    if (reviewMode(import.meta.env.VITE_NEON_REVIEW_MODE) === "auth-only")
+      return <NeonAuthCanary />;
+    return <NeonReviewPage />;
+  } catch {
+    return (
+      <main className="p-6" role="alert">
+        Invalid Neon review configuration.
+      </main>
+    );
+  }
+}
 
 type Status =
   | "loading"

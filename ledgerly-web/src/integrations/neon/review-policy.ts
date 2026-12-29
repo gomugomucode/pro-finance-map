@@ -2,6 +2,13 @@ import { validateNeonReviewEndpoint } from "./review-endpoints";
 
 type Env = Record<string, string | undefined>;
 
+/** The default preserves the existing migration review. Unknown modes fail closed. */
+export function reviewMode(value?: string): "migration" | "auth-only" {
+  if (!value || value === "migration") return "migration";
+  if (value === "auth-only") return value;
+  throw new Error("Invalid Neon review mode");
+}
+
 /** Both services must belong to the same full endpoint hostname and database. */
 export function resolveReviewEndpoints(authUrl?: string, dataUrl?: string) {
   const auth = validateNeonReviewEndpoint(authUrl, "auth");
@@ -26,6 +33,7 @@ export function reviewDataOrigin(requestUrl: URL, env: Env): string | null {
   )
     return null;
   try {
+    if (reviewMode(env.VITE_NEON_REVIEW_MODE) !== "migration") return null;
     return resolveReviewEndpoints(env.VITE_NEON_REVIEW_AUTH_URL, env.VITE_NEON_REVIEW_DATA_URL).data
       .origin;
   } catch {

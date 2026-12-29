@@ -2,7 +2,9 @@ import pg from "pg";
 import { pathToFileURL } from "node:url";
 import { sourceAuditQuery,targetAuditQuery,archiveAccessQuery,verifyAuditHistory } from "./reconcile-audit-history.mjs";
 
-// Counts only, never print URLs, user IDs, document rows, or authentication material.
+import { financialRelations,financialFingerprintQuery,verifyFinancialHistory } from "./reconcile-financial-history.mjs";
+
+// Never print URLs, user IDs, document rows, fingerprints or authentication material.
 // Run during the controlled migration freeze; independent snapshots are not atomic across databases.
 export function compareCounts(source, target, sourceUsers, targetUsers, mappedUsers) {
  const discrepancies=Object.keys(source).sort().filter(name=>source[name]!==target[name])
@@ -20,6 +22,7 @@ async function inspect(url, names, target) {
  await client.connect();
  try {
   await client.query("begin isolation level repeatable read read only");
+  await client.query("set local time zone 'UTC'");
   const catalog=(await client.query("select tablename from pg_tables where schemaname='public' order by tablename")).rows.map(r=>r.tablename);
   const counts=Object.create(null);
   for(const name of names??catalog){
@@ -36,7 +39,9 @@ async function inspect(url, names, target) {
     if(exists&&mapped!==null){audit=(await client.query(targetAuditQuery)).rows;archiveAccess=(await client.query(archiveAccessQuery)).rows;}
    }else audit=(await client.query(sourceAuditQuery)).rows;
   }
-  return {counts,users,mapped,audit,archiveAccess};
+  const financial=financialRelations.every(n=>catalog.includes(n))&&(!target||mapped!==null)
+    ? (await client.query(financialFingerprintQuery(target))).rows : null;
+  return {counts,users,mapped,audit,archiveAccess,financial};
  } finally {await client.end();}
 }
 async function main(){
@@ -48,9 +53,10 @@ async function main(){
     ? verifyAuditHistory(source.audit,target.audit,target.archiveAccess,source.counts.audit_logs,target.counts.audit_logs)
     : null;
   const unresolved=result.discrepancies.filter(d=>d.relation!=="audit_logs"||!audit?.reconciled);
-  const reconciliationCheck=result.identityCountsMatch&&unresolved.length===0&&(!source.audit||audit?.reconciled===true);
-  console.log(JSON.stringify({...result,audit,unresolved,reconciliationCheck},null,2));
-  console.log("Count parity is necessary, not proof of row equality, identity subject mapping or reconciled balances.");
+  const financial=source.financial&&target.financial?verifyFinancialHistory(source.financial,target.financial,source.counts,target.counts):null;
+  const reconciliationCheck=financial?.reconciled===true&&result.identityCountsMatch&&unresolved.length===0&&(!source.audit||audit?.reconciled===true);
+  console.log(JSON.stringify({...result,audit,financial,unresolved,reconciliationCheck},null,2));
+  console.log("Financial row fingerprints and audit archive parity do not prove identity subject mapping or reconciled balances.");
   if(!reconciliationCheck)process.exitCode=1;
  }catch{console.error("Reconciliation failed. Check read-only database access, target schema, and verified TLS configuration.");process.exitCode=1;}
 }
