@@ -4,13 +4,13 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createParty,
-  dispatchPaymentReminder,
   getPartyLedger,
   listBusinessAccounts,
   listParties,
   recordPartyPayment,
   updateParty,
 } from "@/lib/finance.functions";
+import { downloadCsvFile } from "@/lib/csv-export";
 import { formatNepaliNumber } from "@/lib/business-accounting";
 import { toMinor } from "@/lib/money";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
@@ -88,6 +88,7 @@ function PartiesContent({
   const [search, setSearch] = useState("");
   const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
   const [paymentParty, setPaymentParty] = useState<any | null>(null);
+  const [reminderParty, setReminderParty] = useState<any | null>(null);
   const [editParty, setEditParty] = useState<any | null>(null);
 
   const [pType, setPType] = useState<"customer" | "supplier" | "both">("customer");
@@ -204,26 +205,12 @@ function PartiesContent({
     onError: (err) => toast.error(err instanceof Error ? err.message : "Payment failed"),
   });
 
-  const reminderMutation = useMutation({
-    mutationFn: (party: any) =>
-      dispatchPaymentReminder({
-        data: {
-          business_id: businessId,
-          party_id: party.id,
-          channel: "whatsapp",
-          message: `Reminder: Outstanding balance of ${formatNepaliNumber(Math.abs(party.current_balance_minor), currency)} is pending with ${party.name}.`,
-        },
-      }),
-    onSuccess: (res) => {
-      if (res.deliveryStatus === "not_configured") {
-        toast.info("Reminder logged. Configure WhatsApp/SMS keys to enable external sending.");
-      } else {
-        toast.success("Payment reminder queued.");
-      }
-    },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Reminder failed"),
-  });
-
+  const reminderText = reminderParty
+    ? `Hello ${reminderParty.name}, this is a friendly payment reminder for your outstanding balance of ${formatNepaliNumber(reminderParty.current_balance_minor, currency)}. Please contact us if you have any questions. Thank you.`
+    : "";
+  const reminderPhone = (reminderParty?.phone ?? "").replace(/[\s()-]/g, "");
+  // Only open an explicitly international number: do not guess a foreign/local country code.
+  const whatsappNumber = /^\+[1-9]\d{7,14}$/.test(reminderPhone) ? reminderPhone.slice(1) : null;
   const filtered = parties.filter((p) => {
     const matchTab = tab === "all" || p.type === tab || p.type === "both";
     const matchBal =
@@ -327,7 +314,7 @@ function PartiesContent({
                   variant="ghost"
                   className="h-7 w-7"
                   title="Reminder"
-                  onClick={() => reminderMutation.mutate(p)}
+                  onClick={() => setReminderParty(p)}
                 >
                   <Bell className="h-3.5 w-3.5 text-warning" />
                 </Button>
@@ -447,7 +434,7 @@ function PartiesContent({
                       <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
                     </Button>
                     {p.current_balance_minor > 0 && (
-                      <Button size="sm" variant="ghost" onClick={() => reminderMutation.mutate(p)}>
+                      <Button size="sm" variant="ghost" onClick={() => setReminderParty(p)}>
                         <Bell className="mr-1 h-3.5 w-3.5 text-warning" /> Remind
                       </Button>
                     )}
@@ -462,7 +449,15 @@ function PartiesContent({
       {/* Party Ledger Timeline Drawer */}
       <Sheet open={Boolean(selectedPartyId)} onOpenChange={(o) => !o && setSelectedPartyId(null)}>
         <SheetContent className="w-full sm:max-w-2xl overflow-y-auto">
-          {ledgerQuery.data && (
+          {ledgerQuery.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              Unable to load the complete ledger.{" "}
+              <Button size="sm" variant="outline" onClick={() => ledgerQuery.refetch()}>
+                Retry
+              </Button>
+            </p>
+          )}
+          {ledgerQuery.data && !ledgerQuery.isError && (
             <div className="space-y-5 py-2">
               <div className="flex items-start justify-between border-b border-border pb-4">
                 <div>
@@ -485,14 +480,39 @@ function PartiesContent({
                     </strong>
                   </div>
                 </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="no-print"
-                  onClick={() => window.print()}
-                >
-                  <Printer className="mr-1.5 h-3.5 w-3.5" /> Print Statement
-                </Button>
+                <div className="flex flex-col gap-2 no-print">
+                  <Button size="sm" variant="outline" onClick={() => window.print()}>
+                    <Printer className="mr-1.5 h-3.5 w-3.5" /> Print statement
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const statement = ledgerQuery.data;
+                      if (!statement) return;
+                      downloadCsvFile("party-statement.csv", [
+                        ["Party", statement.party.name, "Currency", currency],
+                        ["Date", "Particulars", "Debit", "Credit", "Balance"],
+                        ...statement.entries.map((e: any) => [
+                          e.occurred_at,
+                          e.note || e.entry_type,
+                          Number(e.debit_minor) / 100,
+                          Number(e.credit_minor) / 100,
+                          Number(e.running_balance_minor) / 100,
+                        ]),
+                        [
+                          "Current balance",
+                          "",
+                          "",
+                          "",
+                          Number(statement.party.current_balance_minor) / 100,
+                        ],
+                      ]);
+                    }}
+                  >
+                    Download CSV
+                  </Button>
+                </div>
               </div>
 
               <table className="w-full text-xs">
@@ -537,6 +557,54 @@ function PartiesContent({
           )}
         </SheetContent>
       </Sheet>
+
+      <Dialog
+        open={Boolean(reminderParty)}
+        onOpenChange={(open) => !open && setReminderParty(null)}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Prepare payment reminder</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Review recipient and balance before sharing. Ledgerly does not send automatically or
+            guarantee delivery.
+          </p>
+          <p className="text-sm font-medium">
+            {reminderParty?.name} · {reminderParty?.phone || "No phone saved"}
+          </p>
+          <p className="whitespace-pre-wrap rounded border bg-muted p-3 text-sm">{reminderText}</p>
+          <Button
+            variant="outline"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(reminderText);
+                toast.success("Reminder copied.");
+              } catch {
+                toast.error("Unable to copy. Select the reminder text manually.");
+              }
+            }}
+          >
+            Copy reminder
+          </Button>
+          {whatsappNumber ? (
+            <Button asChild>
+              <a
+                href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(reminderText)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open WhatsApp draft
+              </a>
+            </Button>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Save the customer's phone with its international country code to open a WhatsApp
+              draft.
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Add Party Dialog */}
       <Dialog open={addOpen && canWrite} onOpenChange={setAddOpen}>

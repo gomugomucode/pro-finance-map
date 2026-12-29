@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useBusiness } from "@/hooks/useBusiness";
+import { fiscalPeriod } from "@/lib/fiscal-period";
 import { downloadCsvFile } from "@/lib/csv-export";
 import { getBusinessReports } from "@/lib/finance.functions";
 import { formatNepaliNumber } from "@/lib/business-accounting";
@@ -48,15 +50,27 @@ function ReportsContent({
   currency: string;
   canExport: boolean;
 }) {
+  const { settings } = useBusiness();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState("pnl");
 
-  const applyPreset = (preset: "today" | "week" | "month" | "year" | "all") => {
+  const applyPreset = (
+    preset: "today" | "week" | "month" | "year" | "fiscal" | "previous fiscal" | "all",
+  ) => {
     const now = new Date();
     const iso = (d: Date) => d.toISOString().slice(0, 10);
-    if (preset === "all") {
+    if (preset === "fiscal" || preset === "previous fiscal") {
+      if (!settings) return;
+      const period = fiscalPeriod(
+        settings.fiscal_year_start_month,
+        now,
+        preset === "fiscal" ? 0 : -1,
+      );
+      setFrom(period.from);
+      setTo(period.to);
+    } else if (preset === "all") {
       setFrom("");
       setTo("");
     } else if (preset === "today") {
@@ -235,30 +249,44 @@ function ReportsContent({
 
   return (
     <div className="space-y-6">
+      <p className="text-xs text-muted-foreground">
+        Date filters use UTC Gregorian dates. Inventory and party balances show current balances,
+        not historical snapshots. Fiscal presets use the configured start month; they do not close
+        or lock a year.
+      </p>
       {/* Date & Export Controls */}
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 no-print">
         <div className="flex flex-wrap items-center gap-2">
-          {(["today", "week", "month", "year", "all"] as const).map((p) => (
-            <Button
-              key={p}
-              size="sm"
-              variant="outline"
-              onClick={() => applyPreset(p)}
-              className="capitalize text-xs h-11 sm:h-8"
-            >
-              {p}
-            </Button>
-          ))}
+          {(["today", "week", "month", "year", "fiscal", "previous fiscal", "all"] as const).map(
+            (p) => (
+              <Button
+                key={p}
+                size="sm"
+                variant="outline"
+                disabled={(p === "fiscal" || p === "previous fiscal") && !settings}
+                onClick={() => applyPreset(p)}
+                className="capitalize text-xs h-11 sm:h-8"
+              >
+                {p}
+              </Button>
+            ),
+          )}
           <Input
             type="date"
             value={from}
-            onChange={(e) => setFrom(e.target.value)}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              if (to && e.target.value > to) setTo(e.target.value);
+            }}
             className="w-[calc(50%-0.25rem)] sm:w-36 h-11 sm:h-8 text-xs bg-card"
           />
           <Input
             type="date"
             value={to}
-            onChange={(e) => setTo(e.target.value)}
+            onChange={(e) => {
+              setTo(e.target.value);
+              if (from && e.target.value && e.target.value < from) setFrom(e.target.value);
+            }}
             className="w-[calc(50%-0.25rem)] sm:w-36 h-11 sm:h-8 text-xs bg-card"
           />
         </div>

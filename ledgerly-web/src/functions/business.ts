@@ -27,6 +27,7 @@ import type {
   SaleRecord,
 } from "@/types/business";
 import { z } from "zod";
+import { parseInventoryCsv } from "@/lib/inventory-import";
 
 // Helper until `supabase gen types` is refreshed against v7 migration tables
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -466,22 +467,33 @@ export const getPartyLedger = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "parties:read");
     const client = db(context.supabase);
-    const [{ data: party }, { data: entries }] = await Promise.all([
-      client
-        .from("parties")
-        .select("*")
-        .eq("id", data.party_id)
-        .eq("business_id", data.business_id)
-        .single(),
-      client
+    const { data: party, error: partyError } = await client
+      .from("parties")
+      .select("*")
+      .eq("id", data.party_id)
+      .eq("business_id", data.business_id)
+      .single();
+    if (partyError || !party) throw new Error("Party not found.");
+    const entries: any[] = [];
+    for (let offset = 0; offset < 20000; offset += 500) {
+      const {
+        data: page,
+        error,
+        count,
+      } = await client
         .from("ledger_entries")
-        .select("*")
+        .select("*", { count: "exact" })
         .eq("party_id", data.party_id)
         .eq("business_id", data.business_id)
-        .order("occurred_at", { ascending: true }),
-    ]);
-    if (!party) throw new Error("Party not found.");
-    return { party: party as PartyRecord, entries: entries ?? [] };
+        .order("occurred_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(offset, offset + 499);
+      if (error || !page || count == null) throw new Error("Unable to read complete statement.");
+      entries.push(...page);
+      if (entries.length >= count) return { party: party as PartyRecord, entries };
+      if (page.length !== 500) throw new Error("Incomplete ledger; retry the statement.");
+    }
+    throw new Error("Ledger exceeds 20,000 entries. Contact support for a complete export.");
   });
 
 export const recordPartyPayment = createServerFn({ method: "POST" })
@@ -563,6 +575,30 @@ export const createProduct = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
 
     return prod as ProductRecord;
+  });
+
+export const importInventoryCsv = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((v: unknown) =>
+    z.object({ business_id: z.string().uuid(), csv: z.string().max(256000) }).parse(v),
+  )
+  .handler(async ({ data, context }) => {
+    await assertPermission(context.supabase, data.business_id, context.userId, "inventory:write");
+    const rows = parseInventoryCsv(data.csv);
+    // One atomic multi-row INSERT: uniqueness or opening-stock trigger errors roll back the batch.
+    const { error } = await db(context.supabase)
+      .from("products")
+      .insert(
+        rows.map((row) => ({
+          ...row,
+          business_id: data.business_id,
+        })),
+      );
+    if (error)
+      throw new Error(
+        "Import could not be confirmed. Refresh the product catalog and check SKU/barcode conflicts before retrying.",
+      );
+    return { count: rows.length };
   });
 
 export const createProductCategory = createServerFn({ method: "POST" })
@@ -723,6 +759,32 @@ export const createSale = createServerFn({ method: "POST" })
     });
     if (error) throw new Error(error.message);
     return { id: saleId as string };
+  });
+
+export const convertQuotation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((v: unknown) =>
+    z
+      .object({
+        business_id: z.string().uuid(),
+        quotation_id: z.string().uuid(),
+        paid_minor: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+        payment_method: z.enum(["credit", "cash", "bank_transfer", "qr_wallet"]),
+        account_id: z.string().uuid().nullable(),
+      })
+      .parse(v),
+  )
+  .handler(async ({ data, context }) => {
+    await assertPermission(context.supabase, data.business_id, context.userId, "sales:write");
+    const { data: id, error } = await db(context.supabase).rpc("convert_business_quotation", {
+      _business_id: data.business_id,
+      _quotation_id: data.quotation_id,
+      _paid_minor: data.paid_minor,
+      _payment_method: data.payment_method,
+      _account_id: data.account_id,
+    });
+    if (error) throw new Error(error.message);
+    return { id: id as string };
   });
 
 export const returnSale = createServerFn({ method: "POST" })
@@ -1279,14 +1341,16 @@ export const dispatchPaymentReminder = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "parties:write");
     const client = db(context.supabase);
-    // Honest provider check: external SMS/WhatsApp/Email gateways are not configured unless provider env vars exist
-    const isExternalConfigured =
-      (data.channel === "email" && Boolean(process.env.SMTP_HOST)) ||
-      (data.channel === "sms" && Boolean(process.env.SMS_API_KEY)) ||
-      (data.channel === "whatsapp" && Boolean(process.env.WHATSAPP_API_TOKEN));
-
-    const deliveryStatus =
-      data.channel === "in_app" ? "delivered" : isExternalConfigured ? "queued" : "not_configured";
+    const { data: party, error: partyError } = await client
+      .from("parties")
+      .select("id")
+      .eq("business_id", data.business_id)
+      .eq("id", data.party_id)
+      .eq("is_archived", false)
+      .single();
+    if (partyError || !party) throw new Error("Party not found.");
+    // Credentials alone are not a delivery worker. Never report a nonexistent external queue.
+    const deliveryStatus = data.channel === "in_app" ? "delivered" : "not_configured";
 
     const { data: row, error } = await client
       .from("business_notifications")
@@ -1314,13 +1378,15 @@ export const getBusinessReports = createServerFn({ method: "GET" })
     z
       .object({
         business_id: z.string().uuid(),
-        from: z.string().optional(),
-        to: z.string().optional(),
+        from: z.string().datetime().optional(),
+        to: z.string().datetime().optional(),
       })
       .parse(v),
   )
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "reports:view");
+    if (data.from && data.to && Date.parse(data.from) > Date.parse(data.to))
+      throw new Error("Invalid report date range.");
     const access = await resolveUserPermissions(context.supabase, data.business_id, context.userId);
     const canViewProfits = access.permissions.includes("profits:view");
     const client = db(context.supabase);
@@ -1331,17 +1397,19 @@ export const getBusinessReports = createServerFn({ method: "GET" })
         canViewProfits
           ? "*, parties(name), sales_items(quantity,cost_price_minor)"
           : "*, parties(name)",
+        { count: "exact" },
       )
       .eq("business_id", data.business_id)
+      .eq("sale_type", "invoice")
       .order("issued_at", { ascending: false });
     let purQ = client
       .from("purchases")
-      .select("*, parties(name)")
+      .select("*, parties(name)", { count: "exact" })
       .eq("business_id", data.business_id)
       .order("billed_at", { ascending: false });
     let expQ = client
       .from("business_expenses")
-      .select("*, expense_categories(name)")
+      .select("*, expense_categories(name)", { count: "exact" })
       .eq("business_id", data.business_id)
       .order("occurred_at", { ascending: false });
 
@@ -1356,40 +1424,59 @@ export const getBusinessReports = createServerFn({ method: "GET" })
       expQ = expQ.lte("occurred_at", data.to);
     }
 
-    const [
-      { data: sales },
-      { data: purchases },
-      { data: expenses },
-      { data: products },
-      { data: parties },
-      { data: movements },
-      { data: accTx },
-    ] = await Promise.all([
-      salesQ,
-      purQ,
-      expQ,
-      client
-        .from("products")
-        .select("*")
-        .eq("business_id", data.business_id)
-        .eq("is_archived", false),
-      client
-        .from("parties")
-        .select("*")
-        .eq("business_id", data.business_id)
-        .eq("is_archived", false),
-      client
-        .from("stock_movements")
-        .select("*, products(name, unit)")
-        .eq("business_id", data.business_id)
-        .order("created_at", { ascending: false })
-        .limit(100),
-      client
-        .from("account_transactions")
-        .select("*, business_accounts!account_transactions_account_id_fkey(name)")
-        .eq("business_id", data.business_id)
-        .order("occurred_at", { ascending: false })
-        .limit(100),
+    let movementQ = client
+      .from("stock_movements")
+      .select("*, products(name, unit)", { count: "exact" })
+      .eq("business_id", data.business_id)
+      .order("created_at", { ascending: false });
+    let cashQ = client
+      .from("account_transactions")
+      .select("*, business_accounts!account_transactions_account_id_fkey(name)", { count: "exact" })
+      .eq("business_id", data.business_id)
+      .order("occurred_at", { ascending: false });
+    if (data.from) {
+      movementQ = movementQ.gte("created_at", data.from);
+      cashQ = cashQ.gte("occurred_at", data.from);
+    }
+    if (data.to) {
+      movementQ = movementQ.lte("created_at", data.to);
+      cashQ = cashQ.lte("occurred_at", data.to);
+    }
+    // Do not silently truncate at the Data API row limit or turn a failed query into zero revenue.
+    async function reportRows(query: any) {
+      const rows: any[] = [];
+      const pageSize = 500;
+      query.order("id", { ascending: true });
+      for (let offset = 0; offset < 20000; offset += pageSize) {
+        const { data: page, error, count } = await query.range(offset, offset + pageSize - 1);
+        if (error || !page || count == null)
+          throw new Error("Unable to load complete business report.");
+        rows.push(...page);
+        if (rows.length >= count) return rows;
+        if (page.length !== pageSize) throw new Error("Incomplete report. Retry the report.");
+      }
+      throw new Error("Report exceeds 20,000 rows. Narrow the date range.");
+    }
+    const [sales, purchases, expenses, products, parties, movements, accTx] = await Promise.all([
+      reportRows(salesQ),
+      reportRows(purQ),
+      reportRows(expQ),
+      reportRows(
+        client
+          .from("products")
+          .select("*", { count: "exact" })
+          .eq("business_id", data.business_id)
+          .eq("is_archived", false),
+      ),
+      reportRows(
+        client
+          .from("parties")
+          .select("*", { count: "exact" })
+          .eq("business_id", data.business_id)
+          .eq("is_archived", false),
+      ),
+      reportRows(movementQ),
+      reportRows(cashQ),
     ]);
 
     const salesRows = (sales ?? []) as SaleRecord[];
