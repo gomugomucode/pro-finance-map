@@ -6,7 +6,6 @@ import {
   adjustProductStock,
   createProduct,
   createProductCategory,
-  importInventoryCsv,
   listProducts,
   updateProduct,
 } from "@/lib/finance.functions";
@@ -459,7 +458,7 @@ function InventoryContent({
       {canWrite && (
         <div className="flex justify-end">
           <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
-            Import products (CSV)
+            Import products (CSV / Excel)
           </Button>
         </div>
       )}

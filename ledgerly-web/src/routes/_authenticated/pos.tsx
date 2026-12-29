@@ -11,6 +11,7 @@ import {
   ShoppingCart,
   Trash2,
 } from "lucide-react";
+import { SaleDocumentDialog } from "@/components/SaleDocumentDialog";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,7 +76,8 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
   const [payMode, setPayMode] = useState<"full" | "partial">("full");
   const [partial, setPartial] = useState("");
   const [message, setMessage] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [receiptOpen, setReceiptOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uncertain, setUncertain] = useState(false);
 
@@ -112,7 +114,7 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
   function changeQuantity(product: PosProduct, quantity: number) {
     if (blocked) return;
     setMessage("");
-    setSaved(false);
+    setSaved(null);
     if (quantity === 0) {
       setCart((old) => old.filter((line) => line.productId !== product.id));
       return;
@@ -158,7 +160,7 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
     locked.current = true;
     setSubmitting(true);
     setMessage("");
-    setSaved(false);
+    setSaved(null);
     let sent = false;
     try {
       const current = preparePosSale({
@@ -190,13 +192,14 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
       if (JSON.stringify(current.items) !== JSON.stringify(fresh.items))
         throw new Error("Catalog prices changed. Review the updated cart before charging.");
       sent = true;
-      await createSale({ data: fresh });
+      const result = await createSale({ data: fresh });
       sent = false;
       setCart([]);
       setCustomer("");
       setPartial("");
       setPayMode("full");
-      setSaved(true);
+      setSaved(result.id);
+      setReceiptOpen(true);
       setQuery("");
       void Promise.all(
         [
@@ -248,10 +251,22 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
           className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm"
         >
           <CheckCircle2 className="h-5 w-5 text-primary" /> Sale recorded successfully.{" "}
-          <Button asChild variant="outline" size="sm">
-            <Link to="/sales">View sales & print invoice</Link>
+          <Button variant="outline" size="sm" onClick={() => setReceiptOpen(true)}>
+            Print receipt
+          </Button>
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/sales">Sales history</Link>
           </Button>
         </div>
+      )}
+      {saved && receiptOpen && (
+        <SaleDocumentDialog
+          key={saved}
+          businessId={businessId}
+          saleId={saved}
+          defaultLayout="thermal"
+          onClose={() => setReceiptOpen(false)}
+        />
       )}
       {message && (
         <div

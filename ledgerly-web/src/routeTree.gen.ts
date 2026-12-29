@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as LedgerShareRouteImport } from './routes/ledger-share'
 import { Route as NeonReviewRouteImport } from './routes/neon-review'
 import { Route as AuthenticatedAccountsRouteImport } from './routes/_authenticated/accounts'
 import { Route as AuthenticatedAnalyticsRouteImport } from './routes/_authenticated/analytics'
@@ -47,6 +48,7 @@ import { Route as AuthenticatedTimelineRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedTransactionsRouteImport } from './routes/_authenticated/transactions'
 import { Route as AuthenticatedVaultRouteImport } from './routes/_authenticated/vault'
 import { Route as AuthenticatedWealthRouteImport } from './routes/_authenticated/wealth'
+import { Route as ApiLedgerShareRouteImport } from './routes/api/ledger-share'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiNeonRealtimeSealRouteImport } from './routes/api/neon/realtime-seal'
 import { Route as ApiNeonStatusRouteImport } from './routes/api/neon/status'
@@ -64,6 +66,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LedgerShareRoute = LedgerShareRouteImport.update({
+  id: '/ledger-share',
+  path: '/ledger-share',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NeonReviewRoute = NeonReviewRouteImport.update({
@@ -247,6 +254,11 @@ const AuthenticatedWealthRoute = AuthenticatedWealthRouteImport.update({
   path: '/wealth',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiLedgerShareRoute = ApiLedgerShareRouteImport.update({
+  id: '/api/ledger-share',
+  path: '/api/ledger-share',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -271,6 +283,7 @@ const ApiNeonUploadRoute = ApiNeonUploadRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/ledger-share': typeof LedgerShareRoute
   '/neon-review': typeof NeonReviewRoute
   '/accounts': typeof AuthenticatedAccountsRoute
   '/analytics': typeof AuthenticatedAnalyticsRoute
@@ -306,6 +319,7 @@ export interface FileRoutesByFullPath {
   '/transactions': typeof AuthenticatedTransactionsRoute
   '/vault': typeof AuthenticatedVaultRoute
   '/wealth': typeof AuthenticatedWealthRoute
+  '/api/ledger-share': typeof ApiLedgerShareRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/neon/realtime-seal': typeof ApiNeonRealtimeSealRoute
   '/api/neon/status': typeof ApiNeonStatusRoute
@@ -314,6 +328,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/ledger-share': typeof LedgerShareRoute
   '/neon-review': typeof NeonReviewRoute
   '/accounts': typeof AuthenticatedAccountsRoute
   '/analytics': typeof AuthenticatedAnalyticsRoute
@@ -349,6 +364,7 @@ export interface FileRoutesByTo {
   '/transactions': typeof AuthenticatedTransactionsRoute
   '/vault': typeof AuthenticatedVaultRoute
   '/wealth': typeof AuthenticatedWealthRoute
+  '/api/ledger-share': typeof ApiLedgerShareRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/neon/realtime-seal': typeof ApiNeonRealtimeSealRoute
   '/api/neon/status': typeof ApiNeonStatusRoute
@@ -359,6 +375,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/ledger-share': typeof LedgerShareRoute
   '/neon-review': typeof NeonReviewRoute
   '/_authenticated/accounts': typeof AuthenticatedAccountsRoute
   '/_authenticated/analytics': typeof AuthenticatedAnalyticsRoute
@@ -394,6 +411,7 @@ export interface FileRoutesById {
   '/_authenticated/transactions': typeof AuthenticatedTransactionsRoute
   '/_authenticated/vault': typeof AuthenticatedVaultRoute
   '/_authenticated/wealth': typeof AuthenticatedWealthRoute
+  '/api/ledger-share': typeof ApiLedgerShareRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/neon/realtime-seal': typeof ApiNeonRealtimeSealRoute
   '/api/neon/status': typeof ApiNeonStatusRoute
@@ -404,6 +422,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/ledger-share'
     | '/neon-review'
     | '/accounts'
     | '/analytics'
@@ -439,6 +458,7 @@ export interface FileRouteTypes {
     | '/transactions'
     | '/vault'
     | '/wealth'
+    | '/api/ledger-share'
     | '/api/auth/$'
     | '/api/neon/realtime-seal'
     | '/api/neon/status'
@@ -447,6 +467,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/ledger-share'
     | '/neon-review'
     | '/accounts'
     | '/analytics'
@@ -482,6 +503,7 @@ export interface FileRouteTypes {
     | '/transactions'
     | '/vault'
     | '/wealth'
+    | '/api/ledger-share'
     | '/api/auth/$'
     | '/api/neon/realtime-seal'
     | '/api/neon/status'
@@ -491,6 +513,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/ledger-share'
     | '/neon-review'
     | '/_authenticated/accounts'
     | '/_authenticated/analytics'
@@ -526,6 +549,7 @@ export interface FileRouteTypes {
     | '/_authenticated/transactions'
     | '/_authenticated/vault'
     | '/_authenticated/wealth'
+    | '/api/ledger-share'
     | '/api/auth/$'
     | '/api/neon/realtime-seal'
     | '/api/neon/status'
@@ -536,7 +560,9 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  LedgerShareRoute: typeof LedgerShareRoute
   NeonReviewRoute: typeof NeonReviewRoute
+  ApiLedgerShareRoute: typeof ApiLedgerShareRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiNeonRealtimeSealRoute: typeof ApiNeonRealtimeSealRoute
   ApiNeonStatusRoute: typeof ApiNeonStatusRoute
@@ -564,6 +590,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ledger-share': {
+      id: '/ledger-share'
+      path: '/ledger-share'
+      fullPath: '/ledger-share'
+      preLoaderRoute: typeof LedgerShareRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/neon-review': {
@@ -811,6 +844,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWealthRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/ledger-share': {
+      id: '/api/ledger-share'
+      path: '/api/ledger-share'
+      fullPath: '/api/ledger-share'
+      preLoaderRoute: typeof ApiLedgerShareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -923,7 +963,9 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  LedgerShareRoute: LedgerShareRoute,
   NeonReviewRoute: NeonReviewRoute,
+  ApiLedgerShareRoute: ApiLedgerShareRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiNeonRealtimeSealRoute: ApiNeonRealtimeSealRoute,
   ApiNeonStatusRoute: ApiNeonStatusRoute,

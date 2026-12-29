@@ -13,6 +13,7 @@ import {
   recordPartyPayment,
   returnSale,
 } from "@/lib/finance.functions";
+import { SaleDocumentDialog } from "@/components/SaleDocumentDialog";
 import { useBusiness } from "@/hooks/useBusiness";
 import { computeInvoiceTotals, formatNepaliNumber } from "@/lib/business-accounting";
 import { parsePosMoney, posPaymentAccountType, type PosPaymentMethod } from "@/lib/pos-checkout";
@@ -61,6 +62,7 @@ function SalesRoute() {
     >
       {({ businessId, currency, can }) => (
         <SalesContent
+          key={businessId}
           businessId={businessId}
           currency={currency}
           canWrite={can("sales:write")}
@@ -98,14 +100,14 @@ function SalesContent({
   setCreateOpen: (v: boolean) => void;
 }) {
   const queryClient = useQueryClient();
-  const { business, settings } = useBusiness();
+  const { settings } = useBusiness();
   const [search, setSearch] = useState("");
   const [quickCode, setQuickCode] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [customerFilter, setCustomerFilter] = useState("all");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [printSale, setPrintSale] = useState<any | null>(null);
+  const [printSale, setPrintSale] = useState<string | null>(null);
   const [collectSale, setCollectSale] = useState<any | null>(null);
   const [collectAmt, setCollectAmt] = useState("0");
   const [collectAcc, setCollectAcc] = useState("");
@@ -516,7 +518,7 @@ function SalesContent({
             variant="ghost"
             className="h-7 w-7"
             title="Print / PDF"
-            onClick={() => setPrintSale(s)}
+            onClick={() => setPrintSale(s.id)}
           >
             <Printer className="h-3.5 w-3.5" />
           </Button>
@@ -691,7 +693,7 @@ function SalesContent({
                     <HandCoins className="mr-1.5 h-3.5 w-3.5 text-success" /> Collect
                   </Button>
                 )}
-              <Button size="sm" variant="outline" onClick={() => setPrintSale(s)}>
+              <Button size="sm" variant="outline" onClick={() => setPrintSale(s.id)}>
                 <Printer className="mr-1.5 h-3.5 w-3.5" /> Print / PDF
               </Button>
               {canReturn && s.status !== "returned" && s.status !== "cancelled" && (
@@ -1075,117 +1077,14 @@ function SalesContent({
         </DialogContent>
       </Dialog>
 
-      {/* Print / PDF Preview */}
-      <Dialog open={Boolean(printSale)} onOpenChange={(o) => !o && setPrintSale(null)}>
-        <DialogContent className="sm:max-w-2xl">
-          {printSale && (
-            <div className="space-y-5">
-              <div className="flex items-start justify-between border-b border-border pb-4">
-                <div className="space-y-1">
-                  {business?.logo_url && (
-                    <img
-                      src={business.logo_url}
-                      alt={business.name}
-                      className="h-10 w-auto object-contain mb-1"
-                    />
-                  )}
-                  <div className="text-sm font-bold">{business?.name}</div>
-                  <div className="text-[11px] text-muted-foreground">
-                    {[
-                      business?.address,
-                      business?.phone,
-                      business?.tax_id ? `PAN/VAT: ${business.tax_id}` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </div>
-                  <h2 className="text-lg font-bold pt-2">{printSale.invoice_number}</h2>
-                  <p className="text-xs text-muted-foreground">
-                    Issued: {new Date(printSale.issued_at).toLocaleString()}
-                  </p>
-                  <p className="text-sm font-medium mt-1">
-                    Customer: {printSale.parties?.name || "Walk-in Customer"}
-                  </p>
-                </div>
-                <Button size="sm" className="no-print" onClick={() => window.print()}>
-                  <Printer className="mr-1.5 h-4 w-4" /> Print / Save PDF
-                </Button>
-              </div>
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-border text-left text-muted-foreground">
-                    <th className="py-2">Item</th>
-                    <th className="py-2 text-right">Qty</th>
-                    <th className="py-2 text-right">Rate</th>
-                    <th className="py-2 text-right">Tax</th>
-                    <th className="py-2 text-right">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(printSale.sales_items ?? []).map((it: any) => (
-                    <tr key={it.id} className="border-b border-border/50">
-                      <td className="py-2 font-medium">{it.item_name}</td>
-                      <td className="py-2 text-right font-mono">{it.quantity}</td>
-                      <td className="py-2 text-right font-mono">
-                        {formatNepaliNumber(it.unit_price_minor, currency)}
-                      </td>
-                      <td className="py-2 text-right font-mono">
-                        {formatNepaliNumber(it.tax_minor, currency)}
-                      </td>
-                      <td className="py-2 text-right font-mono font-semibold">
-                        {formatNepaliNumber(it.line_total_minor, currency)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div className="ml-auto max-w-xs space-y-1 text-xs">
-                <div className="flex justify-between">
-                  <span>Subtotal:</span>
-                  <span className="font-mono">
-                    {formatNepaliNumber(printSale.subtotal_minor, currency)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Discount:</span>
-                  <span className="font-mono">
-                    -{formatNepaliNumber(printSale.discount_minor, currency)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Tax:</span>
-                  <span className="font-mono">
-                    {formatNepaliNumber(printSale.tax_minor, currency)}
-                  </span>
-                </div>
-                <div className="flex justify-between border-t border-border pt-1.5 font-bold text-sm">
-                  <span>Grand Total:</span>
-                  <span className="font-mono">
-                    {formatNepaliNumber(printSale.total_minor, currency)}
-                  </span>
-                </div>
-                <div className="flex justify-between text-success">
-                  <span>Paid:</span>
-                  <span className="font-mono">
-                    {formatNepaliNumber(printSale.paid_minor, currency)}
-                  </span>
-                </div>
-                <div className="flex justify-between text-destructive">
-                  <span>Balance Due:</span>
-                  <span className="font-mono">
-                    {formatNepaliNumber(printSale.due_minor, currency)}
-                  </span>
-                </div>
-              </div>
-              {settings?.invoice_footer_note && (
-                <p className="border-t border-border pt-3 text-center text-xs text-muted-foreground">
-                  {settings.invoice_footer_note}
-                </p>
-              )}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {printSale && (
+        <SaleDocumentDialog
+          key={businessId + printSale}
+          businessId={businessId}
+          saleId={printSale}
+          onClose={() => setPrintSale(null)}
+        />
+      )}
 
       <Dialog
         open={Boolean(conversion)}

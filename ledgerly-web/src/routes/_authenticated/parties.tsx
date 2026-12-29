@@ -13,6 +13,7 @@ import {
 import { downloadCsvFile } from "@/lib/csv-export";
 import { formatNepaliNumber } from "@/lib/business-accounting";
 import { toMinor } from "@/lib/money";
+import { PartyStatementShare } from "@/components/PartyStatementShare";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
 import { DataColumn, DataTable, KpiCard, StatusBadge } from "@/components/ds";
 import { Button } from "@/components/ui/button";
@@ -56,11 +57,12 @@ function PartiesRoute() {
         </Button>
       }
     >
-      {({ businessId, currency, can }) => (
+      {({ businessId, currency, can, roleName }) => (
         <PartiesContent
           businessId={businessId}
           currency={currency}
           canWrite={can("parties:write")}
+          canShare={roleName === "Owner"}
           addOpen={addOpen}
           setAddOpen={setAddOpen}
         />
@@ -73,12 +75,14 @@ function PartiesContent({
   businessId,
   currency,
   canWrite,
+  canShare,
   addOpen,
   setAddOpen,
 }: {
   businessId: string;
   currency: string;
   canWrite: boolean;
+  canShare: boolean;
   addOpen: boolean;
   setAddOpen: (v: boolean) => void;
 }) {
@@ -515,6 +519,13 @@ function PartiesContent({
                 </div>
               </div>
 
+              {canShare && selectedPartyId && (
+                <PartyStatementShare
+                  key={`${businessId}:${selectedPartyId}`}
+                  businessId={businessId}
+                  partyId={selectedPartyId}
+                />
+              )}
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground">

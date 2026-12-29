@@ -146,6 +146,71 @@ export const getBusinessContext = createServerFn({ method: "GET" })
     };
   });
 
+// Operating-period control: DB policies and triggers are authoritative.
+export const getBusinessPeriodControl = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((v: unknown) =>
+    z.object({ business_id: z.string().uuid(), history: z.boolean().optional() }).parse(v),
+  )
+  .handler(async ({ data, context }) => {
+    const access = await resolveUserPermissions(context.supabase, data.business_id, context.userId);
+    if (
+      !access.permissions.includes("reports:view") &&
+      !access.permissions.includes("settings:manage")
+    )
+      throw new Error("Forbidden: accounting period access.");
+    const client = db(context.supabase);
+    const { data: state, error } = await client
+      .from("business_period_state")
+      .select("business_id,closed_through,revision,updated_at")
+      .eq("business_id", data.business_id)
+      .single();
+    if (error || !state)
+      throw new Error("Accounting period controls are unavailable. Apply the migration first.");
+    let history: import("@/lib/fiscal-lock").FiscalLockEvent[] = [];
+    if (data.history && access.permissions.includes("settings:manage")) {
+      const result = await client
+        .from("business_period_events")
+        .select("id,revision,action,previous_through,closed_through,reason,created_at")
+        .eq("business_id", data.business_id)
+        .order("revision", { ascending: false })
+        .limit(25);
+      if (result.error) throw new Error("Unable to read accounting lock history.");
+      history = result.data ?? [];
+    }
+    return {
+      state: state as import("@/lib/fiscal-lock").FiscalLockState,
+      history,
+      canManage: access.roleKey === "owner",
+    };
+  });
+
+export const changeBusinessPeriodControl = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((v: unknown) =>
+    z
+      .object({
+        business_id: z.string().uuid(),
+        through: z.string().date().nullable(),
+        expected_revision: z.number().int().nonnegative().max(2147483646),
+        reason: z.string().trim().min(5).max(500),
+      })
+      .parse(v),
+  )
+  .handler(async ({ data, context }) => {
+    const access = await resolveUserPermissions(context.supabase, data.business_id, context.userId);
+    if (access.roleKey !== "owner")
+      throw new Error("Forbidden: only the owner can change the accounting lock.");
+    const { data: state, error } = await db(context.supabase).rpc("set_business_period_lock", {
+      _business_id: data.business_id,
+      _through: data.through,
+      _expected_revision: data.expected_revision,
+      _reason: data.reason,
+    });
+    if (error || !state) throw new Error(error?.message || "Unable to change accounting period.");
+    return state as import("@/lib/fiscal-lock").FiscalLockState;
+  });
+
 export const updateBusinessSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) => businessSettingsInput.parse(v))
@@ -731,11 +796,33 @@ export const listSales = createServerFn({ method: "GET" })
     const client = db(context.supabase);
     const { data: rows, error } = await client
       .from("sales")
-      .select("*, parties(name, phone), sales_items(*)")
+      .select(
+        "*, parties(name, phone), sales_items(id,product_id,item_name,quantity,unit_price_minor,discount_minor,tax_rate_bps,tax_minor,line_total_minor)",
+      )
       .eq("business_id", data.business_id)
       .order("issued_at", { ascending: false });
     if (error) throw new Error(error.message);
     return rows ?? [];
+  });
+
+/** Read one persisted sale for a receipt. Do not expose purchase costs or unrelated records. */
+export const getSaleForPrint = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((v: unknown) =>
+    z.object({ business_id: z.string().uuid(), sale_id: z.string().uuid() }).parse(v),
+  )
+  .handler(async ({ data, context }) => {
+    await assertPermission(context.supabase, data.business_id, context.userId, "sales:read");
+    const { data: sale, error } = await db(context.supabase)
+      .from("sales")
+      .select(
+        "id,business_id,invoice_number,sale_type,status,issued_at,subtotal_minor,discount_minor,tax_minor,total_minor,paid_minor,due_minor,due_date,notes,parties(name),sales_items(id,item_name,quantity,unit_price_minor,discount_minor,tax_minor,line_total_minor)",
+      )
+      .eq("business_id", data.business_id)
+      .eq("id", data.sale_id)
+      .maybeSingle();
+    if (error || !sale) throw new Error("Invoice is not available in this business.");
+    return sale as import("@/lib/sale-document").SalePrintRecord;
   });
 
 export const createSale = createServerFn({ method: "POST" })
