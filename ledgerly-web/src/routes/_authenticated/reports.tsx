@@ -1,3 +1,4 @@
+import { BsReportFilter } from "@/components/BsReportFilter";
 import { OutstandingAging } from "@/components/OutstandingAging";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
@@ -256,9 +257,9 @@ function ReportsContent({
   return (
     <div className="space-y-6">
       <p className="text-xs text-muted-foreground">
-        Date filters use UTC Gregorian dates. Inventory and party balances show current balances,
-        not historical snapshots. Fiscal presets only change the date filter. The posting lock is
-        not a statutory close.
+        Date filters use Nepal-local civil dates stored as Gregorian dates. Inventory and party
+        balances show current balances, not historical snapshots. Fiscal presets only change the
+        date filter. The posting lock is not a statutory close.
       </p>
       {/* Date & Export Controls */}
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 no-print">
@@ -331,12 +332,20 @@ function ReportsContent({
         </div>
       </div>
 
+      <BsReportFilter
+        from={from}
+        to={to}
+        onChange={(start, end) => {
+          setFrom(start);
+          setTo(end);
+        }}
+      />
       <section className="rounded-xl border p-4 space-y-3" aria-label="Document tax summary">
         <h2 className="font-semibold">Document tax summary</h2>
         <p className="text-sm text-muted-foreground">
-          Nepal time (AD dates). Configured fiscal filters use Gregorian months, not Bikram Sambat.
-          Includes active invoices and bills only; not a statutory VAT return or tax-credit
-          calculation.
+          Nepal time (AD dates). Configured Gregorian fiscal filters are separate from the BS
+          reporting presets. Includes active invoices and bills only; not a statutory VAT return or
+          tax-credit calculation.
         </p>
         {tax ? (
           <>

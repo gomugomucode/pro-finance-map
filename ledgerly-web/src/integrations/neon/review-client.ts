@@ -5,6 +5,17 @@ type ReviewDatabase = Database & {
     Functions: {
       review_google_identity_verified: { Args: Record<string, never>; Returns: boolean };
       review_business_access: { Args: Record<string, never>; Returns: unknown };
+      review_pilot_workspaces: { Args: Record<string, never>; Returns: unknown };
+      review_pilot_summary: { Args: { _business_id: string }; Returns: unknown };
+      review_pilot_post: {
+        Args: {
+          _business_id: string;
+          _request_id: string;
+          _kind: string;
+          _payload: import("../supabase/types").Json;
+        };
+        Returns: string;
+      };
       review_accept_migrated_staff_invites: { Args: Record<string, never>; Returns: number };
     };
   };
