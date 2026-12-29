@@ -14,6 +14,7 @@ await db.exec(readFileSync(migrationDir+'/20261229051427_quotation_conversion.sq
 await db.exec("grant truncate on all tables in schema public to authenticated, anon");
 await db.exec(readFileSync(migrationDir+'/20261229090000_business_period_lock.sql','utf8'));
 await db.exec(readFileSync(migrationDir+'/20261229100000_party_statement_shares.sql','utf8'));
+await db.exec(readFileSync(migrationDir+'/20261229110000_outstanding_aging.sql','utf8'));
 assert.equal((await db.query("select has_table_privilege('authenticated','public.sales','truncate') as allowed")).rows[0].allowed,false);
 assert.equal((await db.query("select has_table_privilege('anon','public.business_period_events','truncate') as allowed")).rows[0].allowed,false);
 await db.exec(`set request.jwt.claim.sub = '${owner}';`);
@@ -240,4 +241,20 @@ await db.exec(`reset role; set role authenticated; set request.jwt.claim.sub = '
 await one("select revoke_party_statement_share($1,$2,$3)",[biz,party,share]);
 assert.equal((await one("select read_party_statement_share($1) s",[token])).s,null);
 console.log("PASS: statement shares owner-only, token digest not bearer, tenant scope, snapshot immutability, expiry and revocation.");
+// Current due report reads only open documents, excludes quotations and respects tenant/report permissions.
+const datedSale=(await one("select record_business_sale($1,$2,$3::jsonb,0,0,'credit',null,now(),current_date-31) id",[biz,party,items])).id;
+const datedBill=(await one("select record_business_purchase($1,$2,$3::jsonb,0,0,'credit',null,now(),current_date+3) id",[biz,supplier,purchaseItems])).id;
+const report=(await one("select get_business_outstanding_aging($1) r",[biz])).r;
+assert.equal(report.documents.find(d=>d.id===datedSale).kind,'receivable');
+assert.equal(report.documents.find(d=>d.id===datedBill).kind,'payable');
+assert.ok(!report.documents.some(d=>d.id===historicQuote || d.id===sale || d.id===purchase));
+assert.ok(report.documents.every(d=>/^\d+$/.test(d.amount_minor) && !('phone' in d)));
+const due=Number(report.documents.find(d=>d.id===datedSale).amount_minor);
+await one("select record_party_payment($1,$2,'in',$3,$4,$5)",[biz,party,due,a,datedSale]);
+assert.ok(!(await one("select get_business_outstanding_aging($1) r",[biz])).r.documents.some(d=>d.id===datedSale));
+await db.exec(`set request.jwt.claim.sub = '${other}'`);
+await assert.rejects(one("select get_business_outstanding_aging($1)",[biz]),/Forbidden/);
+await db.exec("reset role; set request.jwt.claim.sub = ''; set role anon");
+await assert.rejects(one("select get_business_outstanding_aging($1)",[biz]),/permission denied/);
+console.log("PASS: current aging snapshot excludes settled/quotes/returns, respects tenant permissions and refreshes after settlement.");
 await db.close();

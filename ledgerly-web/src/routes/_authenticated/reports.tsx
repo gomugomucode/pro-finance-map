@@ -1,3 +1,4 @@
+import { OutstandingAging } from "@/components/OutstandingAging";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -27,12 +28,26 @@ function ReportsRoute() {
       requiredPermission="reports:view"
     >
       {({ businessId, currency, can }) => (
-        <ReportsContent
-          key={businessId}
-          businessId={businessId}
-          currency={currency}
-          canExport={can("reports:export")}
-        />
+        <Tabs key={businessId} defaultValue="financial" className="space-y-4">
+          <TabsList className="no-print">
+            <TabsTrigger value="financial">Financial reports</TabsTrigger>
+            <TabsTrigger value="aging">Outstanding aging</TabsTrigger>
+          </TabsList>
+          <TabsContent value="financial">
+            <ReportsContent
+              businessId={businessId}
+              currency={currency}
+              canExport={can("reports:export")}
+            />
+          </TabsContent>
+          <TabsContent value="aging">
+            <OutstandingAging
+              businessId={businessId}
+              currency={currency}
+              canExport={can("reports:export")}
+            />
+          </TabsContent>
+        </Tabs>
       )}
     </BusinessPageShell>
   );
