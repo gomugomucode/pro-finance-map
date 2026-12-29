@@ -36,17 +36,35 @@ export function computeLineTotals(line: InvoiceLineInput): ComputedInvoiceLine {
   if (!Number.isFinite(line.quantity) || line.quantity <= 0) {
     throw new Error(`Invalid quantity for "${line.itemName}": must be > 0`);
   }
-  if (!Number.isInteger(line.unitPriceMinor) || line.unitPriceMinor < 0) {
+  const milliQuantity = Math.round(line.quantity * 1000);
+  if (
+    !Number.isSafeInteger(milliQuantity) ||
+    Math.abs(line.quantity * 1000 - milliQuantity) > 1e-6 ||
+    milliQuantity === 0
+  ) {
+    throw new Error("Quantity must have at most three decimal places.");
+  }
+  if (!Number.isSafeInteger(line.unitPriceMinor) || line.unitPriceMinor < 0) {
     throw new Error(
       `Invalid unit price for "${line.itemName}": must be non-negative integer minor units`,
     );
   }
   const discount = Math.max(0, Math.round(line.discountMinor ?? 0));
   const taxBps = Math.max(0, Math.min(10_000, Math.round(line.taxRateBps ?? 0)));
-  const gross = Math.round(line.quantity * line.unitPriceMinor);
+  // Match PostgreSQL numeric(14,3) half-up rounding rather than binary floating-point.
+  const gross = Number((BigInt(milliQuantity) * BigInt(line.unitPriceMinor) + 500n) / 1000n);
+  if (
+    !Number.isSafeInteger(gross) ||
+    !Number.isSafeInteger(discount) ||
+    !Number.isInteger(taxBps)
+  ) {
+    throw new Error("Invoice line exceeds supported monetary precision.");
+  }
   const lineSubtotalMinor = Math.max(0, gross - discount);
-  const lineTaxMinor = Math.round((lineSubtotalMinor * taxBps) / 10_000);
+  const lineTaxMinor = Number((BigInt(lineSubtotalMinor) * BigInt(taxBps) + 5000n) / 10000n);
   const lineTotalMinor = lineSubtotalMinor + lineTaxMinor;
+  if (!Number.isSafeInteger(lineTotalMinor))
+    throw new Error("Invoice line exceeds supported monetary precision.");
 
   return {
     ...line,

@@ -1,3 +1,4 @@
+import { downloadCsvFile } from "@/lib/csv-export";
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -326,14 +327,7 @@ function DashboardContent({
       ["Net Profit", ((rep ? rep.pnl.netProfitMinor : dash.kpis.netProfitMinor) ?? 0) / 100],
       ["Outstanding Receivables", dash.kpis.receivableMinor / 100],
     ];
-    const csv = rows.map((r) => r.map((c) => `"${String(c)}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `khataflow-dashboard-${preset}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsvFile(`ledgerly-dashboard-${preset}.csv`, rows);
   };
 
   if (dashQuery.isError)

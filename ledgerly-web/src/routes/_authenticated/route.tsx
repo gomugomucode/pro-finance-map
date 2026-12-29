@@ -51,6 +51,7 @@ import {
   PanelLeftOpen,
   Plus,
   Receipt,
+  ScanBarcode,
   Search,
   Settings,
   ShoppingBag,
@@ -118,6 +119,7 @@ const BUSINESS_NAV_GROUPS: NavGroupDef[] = [
     heading: "TRANSACTIONS",
     items: [
       { label: "Sales", to: "/sales", icon: Receipt },
+      { label: "Quick POS", to: "/pos", icon: ScanBarcode },
       { label: "Purchases", to: "/purchases", icon: ShoppingBag },
       { label: "Expenses", to: "/expenses", icon: Wallet },
     ],
@@ -147,6 +149,7 @@ const BUSINESS_NAV_GROUPS: NavGroupDef[] = [
 const ROUTE_LABELS: Record<string, string> = {
   "/business": "Dashboard",
   "/sales": "Sales",
+  "/pos": "Quick POS",
   "/purchases": "Purchases",
   "/expenses": "Expenses",
   "/parties": "Customers & Suppliers",
