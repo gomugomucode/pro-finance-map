@@ -57,6 +57,10 @@ export function validateCreateSearch(search: Record<string, unknown>): { create?
   return search.create === true || search.create === "true" ? { create: true } : {};
 }
 
+export function canUsePos(can: (permission: BusinessPermission) => boolean) {
+  return can("sales:read") && can("sales:write") && can("inventory:read") && can("parties:read");
+}
+
 const READ_PERMISSIONS: Record<string, BusinessPermission> = {
   "/business": "dashboard:view",
   "/sales": "sales:read",
@@ -78,6 +82,7 @@ export function canOpenBusinessRoute(
   hasBusiness: boolean,
 ) {
   if (to === "/business") return supportsBusinessModules && (!hasBusiness || can("dashboard:view"));
+  if (to === "/pos") return supportsBusinessModules && hasBusiness && canUsePos(can);
   if (to === "/neon-hub") return false;
   const permission = READ_PERMISSIONS[to];
   return permission ? supportsBusinessModules && hasBusiness && can(permission) : true;

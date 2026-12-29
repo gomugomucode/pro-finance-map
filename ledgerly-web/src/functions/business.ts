@@ -637,6 +637,56 @@ export const adjustProductStock = createServerFn({ method: "POST" })
   });
 
 // ============ SALES & PURCHASES ============
+// Checkout-specific projection: do not send cost prices, account balances, bank details,
+// customer phone numbers or transaction history to the register.
+export const getPosCatalog = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((v: unknown) => z.object({ business_id: z.string().uuid() }).parse(v))
+  .handler(async ({ data, context }) => {
+    for (const permission of [
+      "sales:read",
+      "sales:write",
+      "inventory:read",
+      "parties:read",
+    ] as const) {
+      await assertPermission(context.supabase, data.business_id, context.userId, permission);
+    }
+    const client = db(context.supabase);
+    const [products, customers, accounts] = await Promise.all([
+      client
+        .from("products")
+        .select(
+          "id,name,sku,barcode,unit,selling_price_minor,wholesale_price_minor,tax_rate_bps,current_stock,track_inventory",
+        )
+        .eq("business_id", data.business_id)
+        .eq("is_archived", false)
+        .order("name")
+        .limit(1000),
+      client
+        .from("parties")
+        .select("id,name")
+        .eq("business_id", data.business_id)
+        .eq("is_archived", false)
+        .in("type", ["customer", "both"])
+        .order("name")
+        .limit(1000),
+      client
+        .from("business_accounts")
+        .select("id,name,account_type")
+        .eq("business_id", data.business_id)
+        .eq("is_archived", false)
+        .order("name")
+        .limit(1000),
+    ]);
+    if (products.error || customers.error || accounts.error)
+      throw new Error("Could not load register catalog.");
+    return {
+      products: (products.data ?? []) as import("@/lib/pos-checkout").PosProduct[],
+      customers: (customers.data ?? []) as import("@/lib/pos-checkout").PosCustomer[],
+      accounts: (accounts.data ?? []) as import("@/lib/pos-checkout").PosAccount[],
+    };
+  });
+
 export const listSales = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) => z.object({ business_id: z.string().uuid() }).parse(v))

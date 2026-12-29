@@ -10,7 +10,9 @@ import {
   updateProduct,
 } from "@/lib/finance.functions";
 import { computeInventoryValuation, formatNepaliNumber } from "@/lib/business-accounting";
-import { toMinor } from "@/lib/money";
+import { parsePosMoney as parseMoneyInput } from "@/lib/pos-checkout";
+import { BarcodeLabelDialog } from "@/components/BarcodeLabelDialog";
+import type { LabelProduct } from "@/lib/barcode-labels";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
 import { DataColumn, DataTable, KpiCard, StatusBadge } from "@/components/ds";
 import { Button } from "@/components/ui/button";
@@ -27,7 +29,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ArrowUpDown, Loader2, Package, Pencil, Plus } from "lucide-react";
+import { ArrowUpDown, Loader2, Package, Pencil, Plus, Printer } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/inventory")({
   validateSearch: validateCreateSearch,
@@ -85,6 +87,7 @@ function InventoryContent({
   const [catFilter, setCatFilter] = useState("all");
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [adjustProd, setAdjustProd] = useState<any | null>(null);
+  const [labelProd, setLabelProd] = useState<LabelProduct | null>(null);
   const [editProd, setEditProd] = useState<any | null>(null);
   const [newCatName, setNewCatName] = useState("");
   const [adjDir, setAdjDir] = useState<"in" | "out">("in");
@@ -98,6 +101,9 @@ function InventoryContent({
   const [categoryId, setCategoryId] = useState("none");
   const [purchasePrice, setPurchasePrice] = useState("0");
   const [sellingPrice, setSellingPrice] = useState("0");
+  const [wholesalePrice, setWholesalePrice] = useState("");
+  const [mrp, setMrp] = useState("");
+  const [taxPct, setTaxPct] = useState("0");
   const [stock, setStock] = useState("0");
   const [minThreshold, setMinThreshold] = useState("5");
 
@@ -131,21 +137,35 @@ function InventoryContent({
           sku: sku || null,
           barcode: barcode || null,
           unit,
-          purchase_price_minor: toMinor(Number(purchasePrice) || 0),
-          selling_price_minor: toMinor(Number(sellingPrice) || 0),
+          purchase_price_minor: parseMoneyInput(purchasePrice),
+          selling_price_minor: parseMoneyInput(sellingPrice),
+          wholesale_price_minor: wholesalePrice.trim() ? parseMoneyInput(wholesalePrice) : null,
+          mrp_minor: mrp.trim() ? parseMoneyInput(mrp) : null,
           current_stock: Number(stock) || 0,
           min_stock_threshold: Number(minThreshold) || 0,
-          tax_rate_bps: 0,
+          tax_rate_bps: parseMoneyInput(taxPct),
           track_inventory: true,
         },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["business_products", businessId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["business_products", businessId] }),
+        queryClient.invalidateQueries({ queryKey: ["pos_catalog", businessId] }),
+      ]);
       toast.success("Product added to inventory.");
       setAddOpen(false);
       setName("");
       setSku("");
       setBarcode("");
+      setPurchasePrice("0");
+      setSellingPrice("0");
+      setWholesalePrice("");
+      setMrp("");
+      setTaxPct("0");
+      setUnit("pcs");
+      setStock("0");
+      setMinThreshold("5");
+      setCategoryId("none");
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to create product"),
   });
@@ -161,13 +181,21 @@ function InventoryContent({
           sku: editProd.sku || null,
           barcode: editProd.barcode || null,
           unit: editProd.unit,
-          purchase_price_minor: toMinor(Number(editProd.purchaseMajor) || 0),
-          selling_price_minor: toMinor(Number(editProd.sellingMajor) || 0),
+          purchase_price_minor: parseMoneyInput(editProd.purchaseMajor),
+          selling_price_minor: parseMoneyInput(editProd.sellingMajor),
+          wholesale_price_minor: editProd.wholesaleMajor.trim()
+            ? parseMoneyInput(editProd.wholesaleMajor)
+            : null,
+          mrp_minor: editProd.mrpMajor.trim() ? parseMoneyInput(editProd.mrpMajor) : null,
+          tax_rate_bps: parseMoneyInput(editProd.taxPct),
           min_stock_threshold: Number(editProd.min_stock_threshold) || 0,
         },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["business_products", businessId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["business_products", businessId] }),
+        queryClient.invalidateQueries({ queryKey: ["pos_catalog", businessId] }),
+      ]);
       toast.success("Product updated.");
       setEditProd(null);
     },
@@ -186,7 +214,10 @@ function InventoryContent({
         },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["business_products", businessId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["business_products", businessId] }),
+        queryClient.invalidateQueries({ queryKey: ["pos_catalog", businessId] }),
+      ]);
       toast.success("Stock adjusted.");
       setAdjustProd(null);
       setAdjNote("");
@@ -198,7 +229,10 @@ function InventoryContent({
     mutationFn: () =>
       createProductCategory({ data: { business_id: businessId, name: newCatName } }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["business_products", businessId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["business_products", businessId] }),
+        queryClient.invalidateQueries({ queryKey: ["pos_catalog", businessId] }),
+      ]);
       toast.success("Category created.");
       setNewCatName("");
     },
@@ -260,9 +294,21 @@ function InventoryContent({
       align: "right",
       sortValue: (p) => p.selling_price_minor,
       render: (p) => (
-        <span className="font-mono font-semibold">
-          {formatNepaliNumber(p.selling_price_minor, currency)}
-        </span>
+        <div className="space-y-0.5">
+          <span className="font-mono font-semibold">
+            {formatNepaliNumber(p.selling_price_minor, currency)}
+          </span>
+          {p.wholesale_price_minor != null && (
+            <div className="text-xs text-muted-foreground">
+              Wholesale: {formatNepaliNumber(p.wholesale_price_minor, currency)}
+            </div>
+          )}
+          {p.mrp_minor != null && (
+            <div className="text-xs text-muted-foreground">
+              MRP: {formatNepaliNumber(p.mrp_minor, currency)}
+            </div>
+          )}
+        </div>
       ),
     },
     {
@@ -299,6 +345,12 @@ function InventoryContent({
                   category_id: p.category_id ?? "none",
                   purchaseMajor: (p.purchase_price_minor / 100).toString(),
                   sellingMajor: (p.selling_price_minor / 100).toString(),
+                  wholesaleMajor:
+                    p.wholesale_price_minor == null
+                      ? ""
+                      : (p.wholesale_price_minor / 100).toString(),
+                  mrpMajor: p.mrp_minor == null ? "" : (p.mrp_minor / 100).toString(),
+                  taxPct: (p.tax_rate_bps / 100).toString(),
                 })
               }
             >
@@ -311,6 +363,17 @@ function InventoryContent({
               onClick={() => setAdjustProd(p)}
             >
               <ArrowUpDown className="mr-1 h-3 w-3" /> Adjust
+            </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7"
+              title="Print barcode labels"
+              aria-label="Print barcode labels"
+              disabled={!p.barcode && !p.sku}
+              onClick={() => setLabelProd(p)}
+            >
+              <Printer className="h-3.5 w-3.5" />
             </Button>
           </div>
         ) : null,
@@ -505,6 +568,12 @@ function InventoryContent({
                             category_id: p.category_id ?? "none",
                             purchaseMajor: (p.purchase_price_minor / 100).toString(),
                             sellingMajor: (p.selling_price_minor / 100).toString(),
+                            wholesaleMajor:
+                              p.wholesale_price_minor == null
+                                ? ""
+                                : (p.wholesale_price_minor / 100).toString(),
+                            mrpMajor: p.mrp_minor == null ? "" : (p.mrp_minor / 100).toString(),
+                            taxPct: (p.tax_rate_bps / 100).toString(),
                           })
                         }
                       >
@@ -512,6 +581,14 @@ function InventoryContent({
                       </Button>
                       <Button size="sm" variant="outline" onClick={() => setAdjustProd(p)}>
                         <ArrowUpDown className="mr-1.5 h-3.5 w-3.5" /> Adjust Stock
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={!p.barcode && !p.sku}
+                        onClick={() => setLabelProd(p)}
+                      >
+                        <Printer className="mr-1.5 h-3.5 w-3.5" /> Labels
                       </Button>
                     </div>
                   )}
@@ -597,6 +674,7 @@ function InventoryContent({
               <div className="space-y-1.5">
                 <Label>Purchase Price</Label>
                 <Input
+                  required
                   type="number"
                   step="0.01"
                   min="0"
@@ -607,11 +685,51 @@ function InventoryContent({
               <div className="space-y-1.5">
                 <Label>Selling Price</Label>
                 <Input
+                  required
                   type="number"
                   step="0.01"
                   min="0"
                   value={sellingPrice}
                   onChange={(e) => setSellingPrice(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="product-wholesale">Wholesale price</Label>
+                <Input
+                  id="product-wholesale"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="Optional"
+                  value={wholesalePrice}
+                  onChange={(e) => setWholesalePrice(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="product-mrp">MRP</Label>
+                <Input
+                  id="product-mrp"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="Optional"
+                  value={mrp}
+                  onChange={(e) => setMrp(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="product-tax">Tax rate (%)</Label>
+                <Input
+                  id="product-tax"
+                  required
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="100"
+                  value={taxPct}
+                  onChange={(e) => setTaxPct(e.target.value)}
                 />
               </div>
             </div>
@@ -711,6 +829,8 @@ function InventoryContent({
                   <Input
                     type="number"
                     step="0.01"
+                    min="0"
+                    required
                     value={editProd.purchaseMajor}
                     onChange={(e) => setEditProd({ ...editProd, purchaseMajor: e.target.value })}
                   />
@@ -720,8 +840,49 @@ function InventoryContent({
                   <Input
                     type="number"
                     step="0.01"
+                    min="0"
+                    required
                     value={editProd.sellingMajor}
                     onChange={(e) => setEditProd({ ...editProd, sellingMajor: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-wholesale">Wholesale price</Label>
+                  <Input
+                    id="edit-wholesale"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="Optional"
+                    value={editProd.wholesaleMajor}
+                    onChange={(e) => setEditProd({ ...editProd, wholesaleMajor: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-mrp">MRP</Label>
+                  <Input
+                    id="edit-mrp"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="Optional"
+                    value={editProd.mrpMajor}
+                    onChange={(e) => setEditProd({ ...editProd, mrpMajor: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-tax">Tax rate (%)</Label>
+                  <Input
+                    id="edit-tax"
+                    required
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="100"
+                    value={editProd.taxPct}
+                    onChange={(e) => setEditProd({ ...editProd, taxPct: e.target.value })}
                   />
                 </div>
               </div>
@@ -764,6 +925,15 @@ function InventoryContent({
           )}
         </SheetContent>
       </Sheet>
+
+      {canWrite && labelProd && (
+        <BarcodeLabelDialog
+          key={labelProd.id}
+          product={labelProd}
+          currency={currency}
+          onClose={() => setLabelProd(null)}
+        />
+      )}
 
       <Dialog open={Boolean(adjustProd)} onOpenChange={(o) => !o && setAdjustProd(null)}>
         <DialogContent className="sm:max-w-md">

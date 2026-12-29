@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as NeonReviewRouteImport } from './routes/neon-review'
 import { Route as AuthenticatedAccountsRouteImport } from './routes/_authenticated/accounts'
 import { Route as AuthenticatedAnalyticsRouteImport } from './routes/_authenticated/analytics'
 import { Route as AuthenticatedBudgetsRouteImport } from './routes/_authenticated/budgets'
@@ -33,6 +34,7 @@ import { Route as AuthenticatedMerchantsRouteImport } from './routes/_authentica
 import { Route as AuthenticatedNeonHubRouteImport } from './routes/_authenticated/neon-hub'
 import { Route as AuthenticatedNotificationsRouteImport } from './routes/_authenticated/notifications'
 import { Route as AuthenticatedPartiesRouteImport } from './routes/_authenticated/parties'
+import { Route as AuthenticatedPosRouteImport } from './routes/_authenticated/pos'
 import { Route as AuthenticatedPurchasesRouteImport } from './routes/_authenticated/purchases'
 import { Route as AuthenticatedRecurringRouteImport } from './routes/_authenticated/recurring'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
@@ -62,6 +64,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NeonReviewRoute = NeonReviewRouteImport.update({
+  id: '/neon-review',
+  path: '/neon-review',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAccountsRoute = AuthenticatedAccountsRouteImport.update({
@@ -173,6 +180,11 @@ const AuthenticatedPartiesRoute = AuthenticatedPartiesRouteImport.update({
   path: '/parties',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPosRoute = AuthenticatedPosRouteImport.update({
+  id: '/pos',
+  path: '/pos',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedPurchasesRoute = AuthenticatedPurchasesRouteImport.update({
   id: '/purchases',
   path: '/purchases',
@@ -259,6 +271,7 @@ const ApiNeonUploadRoute = ApiNeonUploadRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/neon-review': typeof NeonReviewRoute
   '/accounts': typeof AuthenticatedAccountsRoute
   '/analytics': typeof AuthenticatedAnalyticsRoute
   '/budgets': typeof AuthenticatedBudgetsRoute
@@ -280,6 +293,7 @@ export interface FileRoutesByFullPath {
   '/neon-hub': typeof AuthenticatedNeonHubRoute
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/parties': typeof AuthenticatedPartiesRoute
+  '/pos': typeof AuthenticatedPosRoute
   '/purchases': typeof AuthenticatedPurchasesRoute
   '/recurring': typeof AuthenticatedRecurringRoute
   '/reports': typeof AuthenticatedReportsRoute
@@ -300,6 +314,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/neon-review': typeof NeonReviewRoute
   '/accounts': typeof AuthenticatedAccountsRoute
   '/analytics': typeof AuthenticatedAnalyticsRoute
   '/budgets': typeof AuthenticatedBudgetsRoute
@@ -321,6 +336,7 @@ export interface FileRoutesByTo {
   '/neon-hub': typeof AuthenticatedNeonHubRoute
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/parties': typeof AuthenticatedPartiesRoute
+  '/pos': typeof AuthenticatedPosRoute
   '/purchases': typeof AuthenticatedPurchasesRoute
   '/recurring': typeof AuthenticatedRecurringRoute
   '/reports': typeof AuthenticatedReportsRoute
@@ -343,6 +359,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/neon-review': typeof NeonReviewRoute
   '/_authenticated/accounts': typeof AuthenticatedAccountsRoute
   '/_authenticated/analytics': typeof AuthenticatedAnalyticsRoute
   '/_authenticated/budgets': typeof AuthenticatedBudgetsRoute
@@ -364,6 +381,7 @@ export interface FileRoutesById {
   '/_authenticated/neon-hub': typeof AuthenticatedNeonHubRoute
   '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
   '/_authenticated/parties': typeof AuthenticatedPartiesRoute
+  '/_authenticated/pos': typeof AuthenticatedPosRoute
   '/_authenticated/purchases': typeof AuthenticatedPurchasesRoute
   '/_authenticated/recurring': typeof AuthenticatedRecurringRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
@@ -386,6 +404,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/neon-review'
     | '/accounts'
     | '/analytics'
     | '/budgets'
@@ -407,6 +426,7 @@ export interface FileRouteTypes {
     | '/neon-hub'
     | '/notifications'
     | '/parties'
+    | '/pos'
     | '/purchases'
     | '/recurring'
     | '/reports'
@@ -427,6 +447,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/neon-review'
     | '/accounts'
     | '/analytics'
     | '/budgets'
@@ -448,6 +469,7 @@ export interface FileRouteTypes {
     | '/neon-hub'
     | '/notifications'
     | '/parties'
+    | '/pos'
     | '/purchases'
     | '/recurring'
     | '/reports'
@@ -469,6 +491,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/neon-review'
     | '/_authenticated/accounts'
     | '/_authenticated/analytics'
     | '/_authenticated/budgets'
@@ -490,6 +513,7 @@ export interface FileRouteTypes {
     | '/_authenticated/neon-hub'
     | '/_authenticated/notifications'
     | '/_authenticated/parties'
+    | '/_authenticated/pos'
     | '/_authenticated/purchases'
     | '/_authenticated/recurring'
     | '/_authenticated/reports'
@@ -512,6 +536,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  NeonReviewRoute: typeof NeonReviewRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiNeonRealtimeSealRoute: typeof ApiNeonRealtimeSealRoute
   ApiNeonStatusRoute: typeof ApiNeonStatusRoute
@@ -539,6 +564,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/neon-review': {
+      id: '/neon-review'
+      path: '/neon-review'
+      fullPath: '/neon-review'
+      preLoaderRoute: typeof NeonReviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/accounts': {
@@ -688,6 +720,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPartiesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/pos': {
+      id: '/_authenticated/pos'
+      path: '/pos'
+      fullPath: '/pos'
+      preLoaderRoute: typeof AuthenticatedPosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/purchases': {
       id: '/_authenticated/purchases'
       path: '/purchases'
@@ -825,6 +864,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedNeonHubRoute: typeof AuthenticatedNeonHubRoute
   AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
   AuthenticatedPartiesRoute: typeof AuthenticatedPartiesRoute
+  AuthenticatedPosRoute: typeof AuthenticatedPosRoute
   AuthenticatedPurchasesRoute: typeof AuthenticatedPurchasesRoute
   AuthenticatedRecurringRoute: typeof AuthenticatedRecurringRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
@@ -861,6 +901,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedNeonHubRoute: AuthenticatedNeonHubRoute,
   AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
   AuthenticatedPartiesRoute: AuthenticatedPartiesRoute,
+  AuthenticatedPosRoute: AuthenticatedPosRoute,
   AuthenticatedPurchasesRoute: AuthenticatedPurchasesRoute,
   AuthenticatedRecurringRoute: AuthenticatedRecurringRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
@@ -882,6 +923,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  NeonReviewRoute: NeonReviewRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiNeonRealtimeSealRoute: ApiNeonRealtimeSealRoute,
   ApiNeonStatusRoute: ApiNeonStatusRoute,
