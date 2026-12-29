@@ -1,3 +1,4 @@
+import { isOverdue, nepalToday } from "@/lib/outstanding-aging";
 import { createFileRoute } from "@tanstack/react-router";
 import { validateCreateSearch } from "@/lib/business-workflows";
 import { useMemo, useState } from "react";
@@ -154,6 +155,7 @@ function SalesContent({
   const [saleType, setSaleType] = useState<"invoice" | "quotation">("invoice");
   const [discountMajor, setDiscountMajor] = useState("0");
   const [paidMajor, setPaidMajor] = useState("0");
+  const [dueDate, setDueDate] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [accountId, setAccountId] = useState<string>("");
   const [notes, setNotes] = useState("");
@@ -204,6 +206,7 @@ function SalesContent({
           discount_minor: toMinor(Number(discountMajor) || 0),
           paid_minor: toMinor(Number(paidMajor) || 0),
           payment_method: paymentMethod,
+          due_date: dueDate || null,
           account_id: accountId || accounts[0]?.id || null,
           notes: notes || null,
           items: lines.map((l) => ({
@@ -220,6 +223,7 @@ function SalesContent({
       await invalidateAll();
       toast.success("Sale recorded and inventory/ledger updated.");
       setCreateOpen(false);
+      setDueDate("");
       setLines([
         {
           product_id: "",
@@ -332,7 +336,10 @@ function SalesContent({
   });
 
   const filtered = sales.filter((s: any) => {
-    const matchStatus = statusFilter === "all" || saleStatus(s) === statusFilter;
+    const matchStatus =
+      statusFilter === "overdue"
+        ? isOverdue(s, nepalToday())
+        : statusFilter === "all" || saleStatus(s) === statusFilter;
     const matchCust = customerFilter === "all" || s.party_id === customerFilter;
     const d = s.issued_at.slice(0, 10);
     const matchFrom = !fromDate || d >= fromDate;
@@ -441,6 +448,21 @@ function SalesContent({
       render: (s) => (
         <span className="text-xs text-muted-foreground">
           {new Date(s.issued_at).toLocaleDateString()}
+        </span>
+      ),
+    },
+    {
+      key: "due_date",
+      header: "Due date",
+      sortValue: (s) => s.due_date || "",
+      render: (s) => (
+        <span
+          className={
+            isOverdue(s, nepalToday()) ? "text-destructive font-semibold" : "text-muted-foreground"
+          }
+        >
+          {s.due_date || "—"}
+          {isOverdue(s, nepalToday()) && <span className="block text-xs">Overdue</span>}
         </span>
       ),
     },
@@ -601,6 +623,7 @@ function SalesContent({
                 <SelectItem value="paid">Paid</SelectItem>
                 <SelectItem value="partial">Partial</SelectItem>
                 <SelectItem value="unpaid">Unpaid</SelectItem>
+                <SelectItem value="overdue">Overdue</SelectItem>
                 <SelectItem value="returned">Returned</SelectItem>
                 <SelectItem value="cancelled">Cancelled</SelectItem>
                 <SelectItem value="draft">Open quotation</SelectItem>
@@ -645,6 +668,18 @@ function SalesContent({
                 <div className="text-xs text-muted-foreground">
                   {new Date(s.issued_at).toLocaleDateString()}
                 </div>
+                {s.due_date && (
+                  <p
+                    className={
+                      isOverdue(s, nepalToday())
+                        ? "text-xs text-destructive"
+                        : "text-xs text-muted-foreground"
+                    }
+                  >
+                    Due {s.due_date}
+                    {isOverdue(s, nepalToday()) ? " · Overdue" : ""}
+                  </p>
+                )}
               </div>
               {statusLabel(s)}
             </div>
@@ -1010,6 +1045,18 @@ function SalesContent({
               </div>
             )}
 
+            <div className="space-y-1.5">
+              <Label htmlFor="sale-due-date">Payment due date (optional)</Label>
+              <Input
+                id="sale-due-date"
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Used for overdue tracking; leave empty if no date was agreed.
+              </p>
+            </div>
             <div className="space-y-1.5">
               <Label>Notes</Label>
               <Input

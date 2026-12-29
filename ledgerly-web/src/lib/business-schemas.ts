@@ -1,3 +1,4 @@
+import { calendarDate } from "./outstanding-aging";
 import { z } from "zod";
 
 export const businessCreateInput = z.object({
@@ -92,7 +93,7 @@ export const createSaleInput = z.object({
   payment_method: z.string().max(40).default("cash"),
   account_id: z.string().uuid().optional().nullable(),
   issued_at: z.string().optional(),
-  due_date: z.string().optional().nullable(),
+  due_date: calendarDate.optional().nullable(),
   notes: z.string().max(500).optional().nullable(),
 });
 
@@ -114,7 +115,7 @@ export const createPurchaseInput = z.object({
   payment_method: z.string().max(40).default("cash"),
   account_id: z.string().uuid().optional().nullable(),
   billed_at: z.string().optional(),
-  due_date: z.string().optional().nullable(),
+  due_date: calendarDate.optional().nullable(),
   notes: z.string().max(500).optional().nullable(),
 });
 

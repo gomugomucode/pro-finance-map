@@ -75,6 +75,7 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
   const [account, setAccount] = useState("");
   const [payMode, setPayMode] = useState<"full" | "partial">("full");
   const [partial, setPartial] = useState("");
+  const [dueDate, setDueDate] = useState("");
   const [message, setMessage] = useState("");
   const [saved, setSaved] = useState<string | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
@@ -192,11 +193,14 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
       if (JSON.stringify(current.items) !== JSON.stringify(fresh.items))
         throw new Error("Catalog prices changed. Review the updated cart before charging.");
       sent = true;
-      const result = await createSale({ data: fresh });
+      const result = await createSale({
+        data: { ...fresh, due_date: due > 0 ? dueDate || null : null },
+      });
       sent = false;
       setCart([]);
       setCustomer("");
       setPartial("");
+      setDueDate("");
       setPayMode("full");
       setSaved(result.id);
       setReceiptOpen(true);
@@ -622,6 +626,18 @@ function Register({ businessId, currency }: { businessId: string; currency: stri
                 <dd>{money(Math.max(0, due))}</dd>
               </div>
             </dl>
+            {due > 0 && (
+              <div className="space-y-1">
+                <Label htmlFor="pos-due">Payment due date (optional)</Label>
+                <Input
+                  id="pos-due"
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  disabled={blocked}
+                />
+              </div>
+            )}
             {(totals.error || (cart.length > 0 && paymentError)) && (
               <p role="status" className="text-xs text-destructive">
                 {totals.error || paymentError}

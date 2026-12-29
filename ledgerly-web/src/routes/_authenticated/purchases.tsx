@@ -1,3 +1,4 @@
+import { isOverdue, nepalToday } from "@/lib/outstanding-aging";
 import { createFileRoute } from "@tanstack/react-router";
 import { validateCreateSearch } from "@/lib/business-workflows";
 import { useMemo, useState } from "react";
@@ -117,6 +118,7 @@ function PurchasesContent({
   const [accountId, setAccountId] = useState("");
   const [discountMajor, setDiscountMajor] = useState("0");
   const [paidMajor, setPaidMajor] = useState("0");
+  const [dueDate, setDueDate] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("bank");
   const [lines, setLines] = useState([
     { product_id: "", item_name: "", quantity: 1, unit_cost: "0", tax_pct: "0" },
@@ -144,6 +146,7 @@ function PurchasesContent({
   const invalidateAll = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["business_purchases", businessId] }),
+      queryClient.invalidateQueries({ queryKey: ["business_reports", businessId] }),
       queryClient.invalidateQueries({ queryKey: ["business_dashboard", businessId] }),
       queryClient.invalidateQueries({ queryKey: ["business_products", businessId] }),
       queryClient.invalidateQueries({ queryKey: ["business_parties", businessId] }),
@@ -160,6 +163,7 @@ function PurchasesContent({
           discount_minor: toMinor(Number(discountMajor) || 0),
           paid_minor: toMinor(Number(paidMajor) || 0),
           payment_method: paymentMethod,
+          due_date: dueDate || null,
           account_id: accountId || accounts[0]?.id || null,
           items: lines.map((l) => ({
             product_id: l.product_id || null,
@@ -175,6 +179,7 @@ function PurchasesContent({
       await invalidateAll();
       toast.success("Purchase recorded and inventory increased.");
       setOpen(false);
+      setDueDate("");
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to save purchase"),
   });
@@ -218,7 +223,10 @@ function PurchasesContent({
   const totalDue = valid.reduce((s: number, p: any) => s + Number(p.due_minor), 0);
 
   const filtered = purchases.filter((p: any) => {
-    const matchStatus = statusFilter === "all" || p.status === statusFilter;
+    const matchStatus =
+      statusFilter === "overdue"
+        ? isOverdue(p, nepalToday())
+        : statusFilter === "all" || p.status === statusFilter;
     const matchSearch =
       !search ||
       p.bill_number.toLowerCase().includes(search.toLowerCase()) ||
@@ -247,6 +255,21 @@ function PurchasesContent({
       render: (p) => (
         <span className="text-xs text-muted-foreground">
           {new Date(p.billed_at).toLocaleDateString()}
+        </span>
+      ),
+    },
+    {
+      key: "due_date",
+      header: "Due date",
+      sortValue: (p) => p.due_date || "",
+      render: (p) => (
+        <span
+          className={
+            isOverdue(p, nepalToday()) ? "text-destructive font-semibold" : "text-muted-foreground"
+          }
+        >
+          {p.due_date || "—"}
+          {isOverdue(p, nepalToday()) && <span className="block text-xs">Overdue</span>}
         </span>
       ),
     },
@@ -374,6 +397,7 @@ function PurchasesContent({
               <SelectItem value="paid">Paid</SelectItem>
               <SelectItem value="partial">Partial</SelectItem>
               <SelectItem value="unpaid">Unpaid</SelectItem>
+              <SelectItem value="overdue">Overdue</SelectItem>
               <SelectItem value="returned">Returned</SelectItem>
             </SelectContent>
           </Select>
@@ -387,6 +411,18 @@ function PurchasesContent({
               </div>
               <StatusBadge status={p.status} />
             </div>
+            {p.due_date && (
+              <p
+                className={
+                  isOverdue(p, nepalToday())
+                    ? "text-xs text-destructive"
+                    : "text-xs text-muted-foreground"
+                }
+              >
+                Due {p.due_date}
+                {isOverdue(p, nepalToday()) ? " · Overdue" : ""}
+              </p>
+            )}
             <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/40 p-2.5 text-xs">
               <div>
                 <div className="text-[11px] text-muted-foreground">Total</div>
@@ -650,6 +686,18 @@ function PurchasesContent({
               </div>
             </div>
 
+            <div className="space-y-1.5">
+              <Label htmlFor="purchase-due-date">Payment due date (optional)</Label>
+              <Input
+                id="purchase-due-date"
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Used for overdue tracking; leave empty if no date was agreed.
+              </p>
+            </div>
             {preview && (
               <div className="rounded-xl border border-border bg-muted/30 p-3 text-xs flex justify-between">
                 <span>
