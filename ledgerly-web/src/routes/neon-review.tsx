@@ -7,7 +7,15 @@ export const Route = createFileRoute("/neon-review")({
   component: NeonReviewPage,
 });
 
-type Status = "loading" | "signed-out" | "verified" | "unverified" | "error" | "disabled";
+type Status =
+  | "loading"
+  | "signed-out"
+  | "verified"
+  | "unverified"
+  | "session-error"
+  | "identity-error"
+  | "error"
+  | "disabled";
 
 function NeonReviewPage() {
   const client = useRef<ReturnType<typeof getNeonReviewClient> | null>(null);
@@ -15,12 +23,21 @@ function NeonReviewPage() {
   const [busy, setBusy] = useState(false);
 
   async function verify(c: NonNullable<typeof client.current>) {
-    const session = await c.auth.getSession();
-    if (session.error) throw new Error("Session check failed");
-    if (!session.data?.session) return "signed-out" as const;
-    const result = await c.rpc("review_google_identity_verified", {});
-    if (result.error || typeof result.data !== "boolean") throw new Error("Identity check failed");
-    return result.data ? ("verified" as const) : ("unverified" as const);
+    // A session transport error is not evidence of a verified identity or signed-out state.
+    try {
+      const session = await c.auth.getSession();
+      if (session.error) return "session-error" as const;
+      if (!session.data?.session) return "signed-out" as const;
+    } catch {
+      return "session-error" as const;
+    }
+    try {
+      const result = await c.rpc("review_google_identity_verified", {});
+      if (result.error || typeof result.data !== "boolean") return "identity-error" as const;
+      return result.data ? ("verified" as const) : ("unverified" as const);
+    } catch {
+      return "identity-error" as const;
+    }
   }
 
   useEffect(() => {
@@ -85,6 +102,10 @@ function NeonReviewPage() {
       "Your original Google identity matches the migrated account. Financial access remains disabled during review.",
     unverified:
       "Your session is signed in, but the original Google identity could not be verified. Financial access remains disabled.",
+    "session-error":
+      "Neon session check failed. Try starting a fresh Google sign-in, or retry the session check. No financial data was requested.",
+    "identity-error":
+      "Signed in, but the identity checkpoint could not run. No financial data was requested.",
     error:
       "Verification could not be completed. Retry or sign out. No financial data was requested.",
     disabled: "Neon migration review is disabled in this environment.",
@@ -94,18 +115,22 @@ function NeonReviewPage() {
     <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-5 p-6">
       <h1 className="text-2xl font-semibold">Ledgerly Google account verification</h1>
       <p role="status">{messages[status]}</p>
-      {status === "signed-out" && (
+      {(status === "signed-out" || status === "session-error") && client.current && (
         <Button disabled={busy} onClick={signIn}>
           Continue with Google
         </Button>
       )}
-      {(status === "verified" || status === "unverified" || status === "error") &&
+      {(status === "verified" ||
+        status === "unverified" ||
+        status === "identity-error" ||
+        status === "session-error" ||
+        status === "error") &&
         client.current && (
           <Button variant="outline" disabled={busy} onClick={signOut}>
             Sign out of Neon
           </Button>
         )}
-      {status === "error" && (
+      {(status === "error" || status === "session-error" || status === "identity-error") && (
         <Button variant="outline" onClick={() => window.location.reload()}>
           Retry
         </Button>

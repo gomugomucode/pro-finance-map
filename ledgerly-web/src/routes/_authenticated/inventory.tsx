@@ -6,11 +6,13 @@ import {
   adjustProductStock,
   createProduct,
   createProductCategory,
+  importInventoryCsv,
   listProducts,
   updateProduct,
 } from "@/lib/finance.functions";
 import { computeInventoryValuation, formatNepaliNumber } from "@/lib/business-accounting";
 import { parsePosMoney as parseMoneyInput } from "@/lib/pos-checkout";
+import { InventoryImportDialog } from "@/components/InventoryImportDialog";
 import { BarcodeLabelDialog } from "@/components/BarcodeLabelDialog";
 import type { LabelProduct } from "@/lib/barcode-labels";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
@@ -83,6 +85,7 @@ function InventoryContent({
   setAddOpen: (v: boolean) => void;
 }) {
   const queryClient = useQueryClient();
+  const [importOpen, setImportOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("all");
   const [lowStockOnly, setLowStockOnly] = useState(false);
@@ -453,6 +456,16 @@ function InventoryContent({
         />
       </div>
 
+      {canWrite && (
+        <div className="flex justify-end">
+          <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+            Import products (CSV)
+          </Button>
+        </div>
+      )}
+      {canWrite && importOpen && (
+        <InventoryImportDialog businessId={businessId} onClose={() => setImportOpen(false)} />
+      )}
       <Tabs defaultValue="products">
         <TabsList>
           <TabsTrigger value="products">Product Catalog</TabsTrigger>

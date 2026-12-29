@@ -20,3 +20,14 @@ Business dashboard, sales and quotation records, purchases, expenses, parties an
 - External SMS/WhatsApp delivery, shared ledger links, true spreadsheet import, fiscal year closing, and quotation conversion are not added in this change.
 - POS records payments, but is not a payment gateway. The existing sale API lacks an explicit client idempotency token: uncertain submission errors require checking Sales before retrying.
 - Neon review and production migration remain separate; no production data or configuration changes are included here.
+
+## Phase 3 additions
+
+- Quotation conversion preserves the quotation and links the invoice via the existing parent_sale_id. It locks the quotation, checks tenant and payment account, invokes the same posting RPC, closes the original without reversal, and returns the same invoice on retry. Collection controls are limited to actual invoices. A converted quotation displays its linked invoice number instead of looking like a cancelled sale.
+- Fiscal-year reporting offers current and previous Gregorian periods based on the configured start month. Sales, purchases, expenses, stock movements and cash flow are date-filtered, paginated and fail closed rather than showing misleading zeros on query errors. Party and inventory balances are explicitly current balances. This is not a statutory fiscal close, immutable period lock, historical balance sheet, or Bikram Sambat fiscal calendar.
+- Product CSV import has a template, local preview, strict columns and amounts, 200-row batch limit, required SKU, normalized in-file code uniqueness, server-side revalidation and a single atomic insert. Existing items are not overwritten; opening movements use the existing database trigger. CSV works in spreadsheet applications; native XLSX import is not implemented.
+- Party statements can be exported as spreadsheet-safe CSV, with complete-ledger checks. Payment reminders offer copy and a user-opened WhatsApp draft using an explicit international number, not automatic delivery. No public ledger URLs or external financial data transfers occur automatically.
+
+### Release blockers
+- Statutory closing/irreversible period locking, native XLSX import, public ledger sharing with expiring authorization, and actual provider-driven SMS/WhatsApp delivery remain pending.
+- Neon preview integration is isolated. Auth/session errors and identity checkpoint errors are distinguished, with explicit retry or fresh Google sign-in. Production still requires real signed-in validation, custom Google OAuth credentials, complete identity reconciliation, web/mobile provider conversion, storage and security validation.

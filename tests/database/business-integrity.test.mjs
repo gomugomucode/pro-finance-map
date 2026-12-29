@@ -9,6 +9,7 @@ await db.exec(`create schema auth; create table auth.users(id uuid primary key, 
 await db.exec(readFileSync(migrationDir+'/20260727000000_business_platform_v7.sql','utf8'));
 await db.exec(readFileSync(migrationDir+'/20261226000000_business_integrity_guards.sql','utf8'));
 await db.exec(readFileSync(migrationDir+'/20261228000000_business_security_consolidation.sql','utf8'));
+await db.exec(readFileSync(migrationDir+'/20261229051427_quotation_conversion.sql','utf8'));
 await db.exec(`set request.jwt.claim.sub = '${owner}';`);
 async function one(q,params=[]){return (await db.query(q,params)).rows[0]}
 const biz = (await one("select public.create_business_with_defaults('Test one','retail','NPR') id")).id;
@@ -85,6 +86,22 @@ const quote = (await one("select record_business_sale($1,$2,$3::jsonb,0,0,'cash'
 await assert.rejects(one("select reverse_business_document($1,$2,'sale')",[biz,quote]),/Quotation must be cancelled/);
 await one("select reverse_business_document($1,$2,'sale',true)",[biz,quote]);
 assert.equal(Number((await one("select current_stock from products where id=$1",[product])).current_stock),10);
+// Draft quotations are not financial entries. Conversion posts exactly once.
+const openQuote = (await one("select record_business_sale($1,$2,$3::jsonb,0,0,'credit',null,now(),null,null,'quotation') id",[biz,party,items])).id;
+const quoteStock = Number((await one("select current_stock from products where id=$1",[product])).current_stock);
+const quoteParty = Number((await one("select current_balance_minor from parties where id=$1",[party])).current_balance_minor);
+await assert.rejects(one("select convert_business_quotation($1,$2,1000,'cash',$3)",[biz,openQuote,b]),/Payment account/);
+await assert.rejects(one("select convert_business_quotation($1,$2)",[biz2,openQuote]),/Forbidden|not found/);
+assert.equal(Number((await one("select current_stock from products where id=$1",[product])).current_stock),quoteStock);
+const converted = (await one("select convert_business_quotation($1,$2,1000,'cash',$3) id",[biz,openQuote,a])).id;
+assert.equal((await one("select convert_business_quotation($1,$2,1000,'cash',$3) id",[biz,openQuote,a])).id,converted);
+assert.equal((await one("select parent_sale_id from sales where id=$1",[converted])).parent_sale_id,openQuote);
+assert.equal((await one("select status from sales where id=$1",[openQuote])).status,'cancelled');
+assert.equal(Number((await one("select current_stock from products where id=$1",[product])).current_stock),quoteStock-2);
+assert.equal(Number((await one("select current_balance_minor from parties where id=$1",[party])).current_balance_minor),quoteParty+1000);
+await one("select reverse_business_document($1,$2,'sale')",[biz,converted]);
+await assert.rejects(one("select convert_business_quotation($1,$2)",[biz,quote]),/not open/);
+console.log("PASS: quotation conversion atomic, tenant scoped, linked, retry safe, and stock/ledger reconciled.");
 await assert.rejects(one("update businesses set owner_id=$2 where id=$1 returning id",[biz,other]),/ownership cannot be changed/);
 const ownerRole = (await one("select id from roles where key='owner' and business_id is null")).id;
 await assert.rejects(one("insert into business_members(business_id,user_id,invited_email,role_id) values($1,$2,'owner-invite@example.test',$3) returning id",[biz,other,ownerRole]),/row-level security/);
@@ -99,6 +116,13 @@ assert.equal(Number((await one("select current_stock from products where id=$1",
 const opened = (await one("insert into parties(business_id,type,name,opening_balance_minor,current_balance_minor) values($1,'customer','Opening',500,500) returning id",[biz])).id;
 assert.equal((await one("select count(*)::int n from ledger_entries where party_id=$1 and entry_type='opening'",[opened])).n,1);
 await assert.rejects(one("insert into parties(business_id,type,name,opening_balance_minor,current_balance_minor) values($1,'customer','Invalid',500,900) returning id",[biz]),/Invalid opening balance/);
+// Bulk catalog import uses one INSERT: opening movements are atomic and duplicate SKU rolls back all rows.
+const imported = (await db.query("insert into products(business_id,name,sku,current_stock,purchase_price_minor) values($1,'Bulk One','BULK-001',2.125,150),($1,'Bulk Two','BULK-002',1,200) returning id",[biz])).rows;
+assert.equal(imported.length,2);
+for (const row of imported) assert.equal((await one("select count(*)::int n from stock_movements where product_id=$1 and movement_type='opening'",[row.id])).n,1);
+await assert.rejects(db.query("insert into products(business_id,name,sku,current_stock) values($1,'Should rollback','BULK-003',1),($1,'Duplicate','BULK-001',1)",[biz]),/duplicate key/);
+assert.equal((await one("select count(*)::int n from products where business_id=$1 and sku='BULK-003'",[biz])).n,0);
+console.log("PASS: bulk inventory insert and opening movements are atomic.");
 // Exercise distinct operational roles with real RLS, including disabled membership.
 const managerUser = '00000000-0000-0000-0000-000000000003';
 const accountantUser = '00000000-0000-0000-0000-000000000004';
@@ -117,6 +141,7 @@ await db.exec(`set request.jwt.claim.sub = '${accountantUser}'`);
 await one("select record_business_expense_atomic($1,'Accountant test',50,$2)",[biz,a]);
 await assert.rejects(one("select adjust_business_stock_atomic($1,$2,'in',1)",[biz,product]),/Forbidden/);
 await assert.rejects(one("select record_business_sale($1,$2,$3::jsonb,0,1000,'cash',$4)",[biz,party,items,a]),/Forbidden/);
+await assert.rejects(one("select convert_business_quotation($1,$2)",[biz,openQuote]),/Forbidden/);
 await db.exec(`set request.jwt.claim.sub = '${owner}'`);
 await db.query("update business_members set status='disabled' where id=$1",[managerMember]);
 await db.exec(`set request.jwt.claim.sub = '${managerUser}'`);

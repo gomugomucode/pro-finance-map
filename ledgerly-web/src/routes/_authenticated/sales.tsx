@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cancelSale,
+  convertQuotation,
   createSale,
   listBusinessAccounts,
   listParties,
@@ -14,6 +15,7 @@ import {
 } from "@/lib/finance.functions";
 import { useBusiness } from "@/hooks/useBusiness";
 import { computeInvoiceTotals, formatNepaliNumber } from "@/lib/business-accounting";
+import { parsePosMoney, posPaymentAccountType, type PosPaymentMethod } from "@/lib/pos-checkout";
 import { toMinor } from "@/lib/money";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
 import { ConfirmDialog, DataColumn, DataTable, KpiCard, StatusBadge } from "@/components/ds";
@@ -107,6 +109,10 @@ function SalesContent({
   const [collectSale, setCollectSale] = useState<any | null>(null);
   const [collectAmt, setCollectAmt] = useState("0");
   const [collectAcc, setCollectAcc] = useState("");
+  const [conversion, setConversion] = useState<any | null>(null);
+  const [conversionMethod, setConversionMethod] = useState<PosPaymentMethod>("credit");
+  const [conversionAccount, setConversionAccount] = useState("");
+  const [conversionPaid, setConversionPaid] = useState("0");
   const [confirmAction, setConfirmAction] = useState<{
     type: "return" | "cancel";
     sale: any;
@@ -130,6 +136,11 @@ function SalesContent({
   });
 
   const sales = salesQuery.data ?? [];
+  const convertedQuotes = new Map(
+    sales
+      .filter((s: any) => s.sale_type === "invoice" && s.parent_sale_id)
+      .map((s: any) => [s.parent_sale_id, s.invoice_number]),
+  );
   const customers = (partiesQuery.data ?? []).filter(
     (p) => p.type === "customer" || p.type === "both",
   );
@@ -172,6 +183,8 @@ function SalesContent({
   const invalidateAll = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["business_sales", businessId] }),
+      queryClient.invalidateQueries({ queryKey: ["pos_catalog", businessId] }),
+      queryClient.invalidateQueries({ queryKey: ["business_reports", businessId] }),
       queryClient.invalidateQueries({ queryKey: ["business_dashboard", businessId] }),
       queryClient.invalidateQueries({ queryKey: ["business_products", businessId] }),
       queryClient.invalidateQueries({ queryKey: ["business_parties", businessId] }),
@@ -246,6 +259,54 @@ function SalesContent({
     onError: (err) => toast.error(err instanceof Error ? err.message : "Cancellation failed"),
   });
 
+  function openConversion(s: any) {
+    setConversion(s);
+    setConversionMethod(s.party_id ? "credit" : "cash");
+    setConversionPaid(s.party_id ? "0" : (s.total_minor / 100).toFixed(2));
+    setConversionAccount("");
+  }
+  const conversionMutation = useMutation({
+    mutationFn: () => {
+      if (!conversion) throw new Error("Select a quotation.");
+      const paid = conversionMethod === "credit" ? 0 : parsePosMoney(conversionPaid);
+      if (
+        paid > conversion.total_minor ||
+        (!conversion.party_id && paid !== conversion.total_minor)
+      )
+        throw new Error(
+          "Walk-in invoices must be paid in full, and payment cannot exceed the total.",
+        );
+      if (conversionMethod !== "credit" && (paid <= 0 || !conversionAccount))
+        throw new Error("Choose a payment account and a positive amount.");
+      return convertQuotation({
+        data: {
+          business_id: businessId,
+          quotation_id: conversion.id,
+          paid_minor: paid,
+          payment_method: conversionMethod,
+          account_id: conversionMethod === "credit" ? null : conversionAccount,
+        },
+      });
+    },
+    onSuccess: async () => {
+      await invalidateAll();
+      setConversion(null);
+      toast.success("Quotation converted to invoice.");
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Conversion failed"),
+  });
+  const saleStatus = (s: any) => (convertedQuotes.has(s.id) ? "converted" : s.status);
+  const isOpenQuote = (s: any) =>
+    s.sale_type === "quotation" && s.status === "draft" && !convertedQuotes.has(s.id);
+  const statusLabel = (s: any) =>
+    convertedQuotes.has(s.id) ? (
+      <span className="text-xs font-medium text-success">
+        Converted · {String(convertedQuotes.get(s.id))}
+      </span>
+    ) : (
+      <StatusBadge status={s.status} />
+    );
+
   const collectMutation = useMutation({
     mutationFn: () =>
       recordPartyPayment({
@@ -269,7 +330,7 @@ function SalesContent({
   });
 
   const filtered = sales.filter((s: any) => {
-    const matchStatus = statusFilter === "all" || s.status === statusFilter;
+    const matchStatus = statusFilter === "all" || saleStatus(s) === statusFilter;
     const matchCust = customerFilter === "all" || s.party_id === customerFilter;
     const d = s.issued_at.slice(0, 10);
     const matchFrom = !fromDate || d >= fromDate;
@@ -418,7 +479,7 @@ function SalesContent({
       key: "status",
       header: "Status",
       sortValue: (s) => s.status,
-      render: (s) => <StatusBadge status={s.status} />,
+      render: statusLabel,
     },
     {
       key: "actions",
@@ -426,20 +487,30 @@ function SalesContent({
       align: "right",
       render: (s) => (
         <div className="inline-flex items-center gap-1">
-          {s.party_id && s.due_minor > 0 && s.status !== "cancelled" && s.status !== "returned" && (
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7"
-              title="Collect Payment"
-              onClick={() => {
-                setCollectSale(s);
-                setCollectAmt((s.due_minor / 100).toString());
-              }}
-            >
-              <HandCoins className="h-3.5 w-3.5 text-success" />
+          {canWrite && isOpenQuote(s) && (
+            <Button size="sm" variant="outline" onClick={() => openConversion(s)}>
+              Convert
             </Button>
           )}
+          {canWrite &&
+            s.sale_type === "invoice" &&
+            s.party_id &&
+            s.due_minor > 0 &&
+            s.status !== "cancelled" &&
+            s.status !== "returned" && (
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7"
+                title="Collect Payment"
+                onClick={() => {
+                  setCollectSale(s);
+                  setCollectAmt((s.due_minor / 100).toString());
+                }}
+              >
+                <HandCoins className="h-3.5 w-3.5 text-success" />
+              </Button>
+            )}
           <Button
             size="icon"
             variant="ghost"
@@ -530,7 +601,8 @@ function SalesContent({
                 <SelectItem value="unpaid">Unpaid</SelectItem>
                 <SelectItem value="returned">Returned</SelectItem>
                 <SelectItem value="cancelled">Cancelled</SelectItem>
-                <SelectItem value="draft">Quotation</SelectItem>
+                <SelectItem value="draft">Open quotation</SelectItem>
+                <SelectItem value="converted">Converted quotation</SelectItem>
               </SelectContent>
             </Select>
             <Select value={customerFilter} onValueChange={setCustomerFilter}>
@@ -572,7 +644,7 @@ function SalesContent({
                   {new Date(s.issued_at).toLocaleDateString()}
                 </div>
               </div>
-              <StatusBadge status={s.status} />
+              {statusLabel(s)}
             </div>
             <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/40 p-2.5 text-xs">
               <div>
@@ -597,7 +669,14 @@ function SalesContent({
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {s.party_id &&
+              {canWrite && isOpenQuote(s) && (
+                <Button size="sm" variant="outline" onClick={() => openConversion(s)}>
+                  Convert to invoice
+                </Button>
+              )}
+              {canWrite &&
+                s.sale_type === "invoice" &&
+                s.party_id &&
                 s.due_minor > 0 &&
                 s.status !== "cancelled" &&
                 s.status !== "returned" && (
@@ -1104,6 +1183,92 @@ function SalesContent({
                 </p>
               )}
             </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(conversion)}
+        onOpenChange={(open) => !open && !conversionMutation.isPending && setConversion(null)}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Convert quotation to invoice</DialogTitle>
+          </DialogHeader>
+          {conversion && (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!conversionMutation.isPending) conversionMutation.mutate();
+              }}
+            >
+              <p className="text-sm text-muted-foreground">
+                Original {conversion.invoice_number} ·{" "}
+                {formatNepaliNumber(conversion.total_minor, currency)}. This posts stock and ledger
+                movements and closes the quotation.
+              </p>
+              <div className="space-y-1">
+                <Label>Payment method</Label>
+                <Select
+                  value={conversionMethod}
+                  onValueChange={(v: PosPaymentMethod) => {
+                    setConversionMethod(v);
+                    setConversionAccount("");
+                    setConversionPaid(
+                      v === "credit" ? "0" : (conversion.total_minor / 100).toFixed(2),
+                    );
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {conversion.party_id && <SelectItem value="credit">Unpaid / credit</SelectItem>}
+                    <SelectItem value="cash">Cash</SelectItem>
+                    <SelectItem value="bank_transfer">Bank transfer</SelectItem>
+                    <SelectItem value="qr_wallet">QR wallet</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {conversionMethod !== "credit" && (
+                <>
+                  <div className="space-y-1">
+                    <Label htmlFor="conversion-paid">Amount paid</Label>
+                    <Input
+                      id="conversion-paid"
+                      inputMode="decimal"
+                      value={conversionPaid}
+                      onChange={(e) => setConversionPaid(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Payment account</Label>
+                    <Select value={conversionAccount} onValueChange={setConversionAccount}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Choose account" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {accounts
+                          .filter(
+                            (a) =>
+                              !a.is_archived &&
+                              a.account_type === posPaymentAccountType(conversionMethod),
+                          )
+                          .map((a) => (
+                            <SelectItem key={a.id} value={a.id}>
+                              {a.name}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </>
+              )}
+              <Button type="submit" disabled={conversionMutation.isPending} className="w-full">
+                {conversionMutation.isPending ? "Converting…" : "Create invoice"}
+              </Button>
+            </form>
           )}
         </DialogContent>
       </Dialog>
