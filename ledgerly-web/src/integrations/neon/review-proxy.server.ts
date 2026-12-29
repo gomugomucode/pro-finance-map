@@ -15,10 +15,18 @@ const response = (status: number) =>
     { status, headers: { "Cache-Control": "no-store" } },
   );
 
-/** Never reactivate the retired production auth API. Only the designated preview
- * origin may use this narrow SDK-backed OAuth proxy. */
+/** Exact-origin SDK-backed OAuth proxy. Production requires explicit auth-only opt-in. */
 export function reviewProxyConfig(request: Request, path: string, env: Env) {
-  if (env.VERCEL_ENV !== "preview" || env.VITE_NEON_REVIEW_ENABLED !== "true") return response(410);
+  // Production may expose only the explicit Auth-only checkpoint, never migration RPCs.
+  const productionCanary =
+    env.VERCEL_ENV === "production" &&
+    env.NEON_AUTH_CANARY_PRODUCTION === "true" &&
+    env.VITE_NEON_REVIEW_MODE === "auth-only";
+  if (
+    (env.VERCEL_ENV !== "preview" && !productionCanary) ||
+    env.VITE_NEON_REVIEW_ENABLED !== "true"
+  )
+    return response(410);
   const origin = env.NEON_REVIEW_ORIGIN;
   const cookieSecret = env.NEON_REVIEW_COOKIE_SECRET;
   const url = new URL(request.url);

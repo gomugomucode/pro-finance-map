@@ -26,7 +26,7 @@ export function KpiCard({
 }: KpiCardProps) {
   if (loading) {
     return (
-      <div className={cn("card-elevated p-5 space-y-3", className)}>
+      <div className={cn("card-elevated min-w-0 p-4 space-y-3", className)}>
         <div className="flex items-center justify-between">
           <Skeleton className="h-3.5 w-24" />
           <Skeleton className="h-7 w-7 rounded-md" />
@@ -48,10 +48,13 @@ export function KpiCard({
 
   return (
     <div
-      className={cn("card-elevated p-5 transition-colors hover:border-foreground/15", className)}
+      className={cn(
+        "card-elevated min-w-0 p-4 sm:p-5 transition-colors hover:border-foreground/15",
+        className,
+      )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-muted-foreground truncate">{label}</span>
+        <span className="text-xs font-medium text-muted-foreground break-words">{label}</span>
         {icon && (
           <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-border bg-muted/50 text-muted-foreground">
             {icon}
@@ -59,12 +62,12 @@ export function KpiCard({
         )}
       </div>
 
-      <div className="mt-2.5 kpi-value text-foreground truncate">{value}</div>
+      <div className="mt-2.5 kpi-value text-foreground break-words">{value}</div>
 
       {comparison && (
         <div className={cn("mt-2 inline-flex items-center gap-1 text-xs font-medium", toneClass)}>
           <TrendIcon className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{comparison}</span>
+          <span className="min-w-0 break-words">{comparison}</span>
         </div>
       )}
     </div>
