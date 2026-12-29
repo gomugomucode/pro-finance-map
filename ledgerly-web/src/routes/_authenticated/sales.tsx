@@ -1,17 +1,18 @@
+import { useProfile } from "@/hooks/useProfile";
+import { useBusinessWrite } from "@/hooks/useBusinessWrite";
+import { PendingBusinessWrite } from "@/components/PendingBusinessWrite";
 import { isOverdue, nepalToday } from "@/lib/outstanding-aging";
 import { createFileRoute } from "@tanstack/react-router";
 import { validateCreateSearch } from "@/lib/business-workflows";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cancelSale,
   convertQuotation,
-  createSale,
   listBusinessAccounts,
   listParties,
   listProducts,
   listSales,
-  recordPartyPayment,
   returnSale,
 } from "@/lib/finance.functions";
 import { SaleDocumentDialog } from "@/components/SaleDocumentDialog";
@@ -42,11 +43,14 @@ export const Route = createFileRoute("/_authenticated/sales")({
 });
 
 function SalesRoute() {
+  const { profile } = useProfile();
   const { create } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const createOpen = create === true;
+  const [createOpen, setOpen] = useState(create === true);
+  useEffect(() => setOpen(create === true), [create]);
   const setCreateOpen = (value: boolean) => {
-    void navigate({ search: value ? { create: true } : {}, replace: true });
+    setOpen(value);
+    if (navigator.onLine) void navigate({ search: value ? { create: true } : {}, replace: true });
   };
 
   return (
@@ -61,17 +65,23 @@ function SalesRoute() {
         </Button>
       }
     >
-      {({ businessId, currency, can }) => (
-        <SalesContent
-          key={businessId}
-          businessId={businessId}
-          currency={currency}
-          canWrite={can("sales:write")}
-          canReturn={can("sales:return")}
-          createOpen={createOpen}
-          setCreateOpen={setCreateOpen}
-        />
-      )}
+      {({ businessId, currency, can }) =>
+        profile?.id ? (
+          <SalesContent
+            userId={profile.id}
+            key={profile.id + businessId}
+            businessId={businessId}
+            currency={currency}
+            canWrite={can("sales:write")}
+            canPay={can("parties:read") && can("parties:write")}
+            canReturn={can("sales:return")}
+            createOpen={createOpen}
+            setCreateOpen={setCreateOpen}
+          />
+        ) : (
+          <p role="status">Checking signed-in user…</p>
+        )
+      }
     </BusinessPageShell>
   );
 }
@@ -86,21 +96,27 @@ interface DraftLine {
 }
 
 function SalesContent({
+  userId,
   businessId,
   currency,
   canWrite,
+  canPay,
   canReturn,
   createOpen,
   setCreateOpen,
 }: {
+  userId: string;
   businessId: string;
   currency: string;
   canWrite: boolean;
+  canPay: boolean;
   canReturn: boolean;
   createOpen: boolean;
   setCreateOpen: (v: boolean) => void;
 }) {
   const queryClient = useQueryClient();
+  const paymentQueue = useBusinessWrite(userId, businessId, "payment");
+  const saleQueue = useBusinessWrite(userId, businessId, "sale");
   const { settings } = useBusiness();
   const [search, setSearch] = useState("");
   const [quickCode, setQuickCode] = useState("");
@@ -197,29 +213,33 @@ function SalesContent({
   };
 
   const createMutation = useMutation({
+    networkMode: "always",
     mutationFn: () =>
-      createSale({
-        data: {
-          business_id: businessId,
-          party_id: partyId === "walkin" ? null : partyId,
-          sale_type: saleType,
-          discount_minor: toMinor(Number(discountMajor) || 0),
-          paid_minor: toMinor(Number(paidMajor) || 0),
-          payment_method: paymentMethod,
-          due_date: dueDate || null,
-          account_id: accountId || accounts[0]?.id || null,
-          notes: notes || null,
-          items: lines.map((l) => ({
-            product_id: l.product_id || null,
-            item_name: l.item_name,
-            quantity: Number(l.quantity),
-            unit_price_minor: toMinor(Number(l.unit_price) || 0),
-            discount_minor: toMinor(Number(l.discount) || 0),
-            tax_rate_bps: Math.round((Number(l.tax_pct) || 0) * 100),
-          })),
-        },
+      saleQueue.submit({
+        business_id: businessId,
+        party_id: partyId === "walkin" ? null : partyId,
+        sale_type: saleType,
+        discount_minor: toMinor(Number(discountMajor) || 0),
+        paid_minor: toMinor(Number(paidMajor) || 0),
+        payment_method: paymentMethod,
+        due_date: dueDate || null,
+        account_id: accountId || accounts[0]?.id || null,
+        notes: notes || null,
+        items: lines.map((l) => ({
+          product_id: l.product_id || null,
+          item_name: l.item_name,
+          quantity: Number(l.quantity),
+          unit_price_minor: toMinor(Number(l.unit_price) || 0),
+          discount_minor: toMinor(Number(l.discount) || 0),
+          tax_rate_bps: Math.round((Number(l.tax_pct) || 0) * 100),
+        })),
       }),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (!result) {
+        toast.info("Saved in this tab; sync after reconnecting.");
+        setCreateOpen(false);
+        return;
+      }
       await invalidateAll();
       toast.success("Sale recorded and inventory/ledger updated.");
       setCreateOpen(false);
@@ -314,20 +334,24 @@ function SalesContent({
     );
 
   const collectMutation = useMutation({
+    networkMode: "always",
     mutationFn: () =>
-      recordPartyPayment({
-        data: {
-          business_id: businessId,
-          party_id: collectSale.party_id,
-          direction: "in",
-          sale_id: collectSale.id,
-          amount_minor: toMinor(Number(collectAmt) || 0),
-          account_id: collectAcc || accounts[0]?.id || null,
-          payment_method: "cash",
-          note: `Collection for ${collectSale.invoice_number}`,
-        },
+      paymentQueue.submit({
+        business_id: businessId,
+        party_id: collectSale.party_id,
+        direction: "in",
+        sale_id: collectSale.id,
+        amount_minor: toMinor(Number(collectAmt) || 0),
+        account_id: collectAcc || accounts[0]?.id || null,
+        payment_method: "cash",
+        note: `Collection for ${collectSale.invoice_number}`,
       }),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (!result) {
+        toast.info("Saved in this tab; sync after reconnecting.");
+        setCollectSale(null);
+        return;
+      }
       await invalidateAll();
       toast.success("Payment collected.");
       setCollectSale(null);
@@ -527,6 +551,9 @@ function SalesContent({
                 variant="ghost"
                 className="h-7 w-7"
                 title="Collect Payment"
+                disabled={
+                  !canPay || !paymentQueue.ready || !!paymentQueue.pending || !!paymentQueue.error
+                }
                 onClick={() => {
                   setCollectSale(s);
                   setCollectAmt((s.due_minor / 100).toString());
@@ -575,6 +602,10 @@ function SalesContent({
 
   return (
     <div className="space-y-6">
+      {canPay && (
+        <PendingBusinessWrite queue={paymentQueue} canWrite={canPay} onSynced={invalidateAll} />
+      )}
+      <PendingBusinessWrite queue={saleQueue} canWrite={canWrite} onSynced={invalidateAll} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 no-print">
         <KpiCard
           label="Total Sales"
@@ -720,6 +751,12 @@ function SalesContent({
                   <Button
                     size="sm"
                     variant="outline"
+                    disabled={
+                      !canPay ||
+                      !paymentQueue.ready ||
+                      !!paymentQueue.pending ||
+                      !!paymentQueue.error
+                    }
                     onClick={() => {
                       setCollectSale(s);
                       setCollectAmt((s.due_minor / 100).toString());
@@ -758,7 +795,10 @@ function SalesContent({
       />
 
       {/* Slide-Over Invoice Creation Drawer */}
-      <Sheet open={createOpen && canWrite} onOpenChange={setCreateOpen}>
+      <Sheet
+        open={createOpen && canWrite && saleQueue.ready && !saleQueue.pending && !saleQueue.error}
+        onOpenChange={setCreateOpen}
+      >
         <SheetContent className="w-full sm:max-w-2xl overflow-y-auto">
           <SheetHeader className="border-b border-border pb-4">
             <SheetTitle>Create Sales Invoice / Quotation</SheetTitle>
@@ -1068,7 +1108,13 @@ function SalesContent({
 
             <Button
               type="submit"
-              disabled={createMutation.isPending || !preview}
+              disabled={
+                createMutation.isPending ||
+                !preview ||
+                !saleQueue.ready ||
+                !!saleQueue.pending ||
+                !!saleQueue.error
+              }
               className="w-full"
             >
               {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -1079,7 +1125,16 @@ function SalesContent({
       </Sheet>
 
       {/* Collect Payment Dialog */}
-      <Dialog open={Boolean(collectSale)} onOpenChange={(o) => !o && setCollectSale(null)}>
+      <Dialog
+        open={
+          Boolean(collectSale) &&
+          canPay &&
+          paymentQueue.ready &&
+          !paymentQueue.pending &&
+          !paymentQueue.error
+        }
+        onOpenChange={(o) => !o && setCollectSale(null)}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Collect Payment — {collectSale?.invoice_number}</DialogTitle>
@@ -1117,7 +1172,17 @@ function SalesContent({
                 </SelectContent>
               </Select>
             </div>
-            <Button type="submit" disabled={collectMutation.isPending} className="w-full">
+            <Button
+              type="submit"
+              disabled={
+                collectMutation.isPending ||
+                !canPay ||
+                !paymentQueue.ready ||
+                !!paymentQueue.pending ||
+                !!paymentQueue.error
+              }
+              className="w-full"
+            >
               Record Payment
             </Button>
           </form>

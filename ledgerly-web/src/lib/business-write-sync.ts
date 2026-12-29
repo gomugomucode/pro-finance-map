@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { businessExpenseInput, createPurchaseInput } from "./business-schemas";
+import {
+  businessExpenseInput,
+  createPurchaseInput,
+  createSaleInput,
+  partyPaymentInput,
+} from "./business-schemas";
 
 const common = { user_id: z.string().uuid(), request_id: z.string().uuid() };
 export const businessWriteInput = z.discriminatedUnion("kind", [
@@ -15,6 +20,20 @@ export const businessWriteInput = z.discriminatedUnion("kind", [
       ...common,
       kind: z.literal("expense"),
       payload: businessExpenseInput.omit({ occurred_at: true }).strict(),
+    })
+    .strict(),
+  z
+    .object({
+      ...common,
+      kind: z.literal("sale"),
+      payload: createSaleInput.omit({ issued_at: true }).strict(),
+    })
+    .strict(),
+  z
+    .object({
+      ...common,
+      kind: z.literal("payment"),
+      payload: partyPaymentInput.omit({ paid_at: true }).strict(),
     })
     .strict(),
 ]);

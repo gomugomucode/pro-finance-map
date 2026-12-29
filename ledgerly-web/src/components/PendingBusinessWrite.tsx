@@ -20,7 +20,11 @@ export function PendingBusinessWrite({
         <p className="text-sm">
           {queue.pending.kind === "purchase"
             ? `${queue.pending.payload.items.length} purchase items`
-            : queue.pending.payload.title}
+            : queue.pending.kind === "sale"
+              ? `${queue.pending.payload.items.length} sale items`
+              : queue.pending.kind === "payment"
+                ? "Party payment"
+                : queue.pending.payload.title}
         </p>
       )}
       <div className="flex flex-wrap gap-2">

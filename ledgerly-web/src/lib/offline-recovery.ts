@@ -2,7 +2,7 @@ import { z } from "zod";
 import { pendingPosKey, readPendingPos, posSyncInput } from "./pos-sync";
 import { writeKey, readBusinessWrite, businessWriteInput } from "./business-write-sync";
 
-export type RecoveryKind = "pos" | "purchase" | "expense";
+export type RecoveryKind = "pos" | "purchase" | "expense" | "sale" | "payment";
 const pos = posSyncInput
   .extend({ queued_at: z.string().datetime(), attempted: z.boolean() })
   .strict();
@@ -13,6 +13,8 @@ const payload = z
     pos: pos.nullable(),
     purchase: businessWriteInput.nullable(),
     expense: businessWriteInput.nullable(),
+    sale: businessWriteInput.nullable().default(null),
+    payment: businessWriteInput.nullable().default(null),
   })
   .strict();
 type Payload = z.infer<typeof payload>;
@@ -60,15 +62,16 @@ function validate(
     throw new Error("Recovery file belongs to a different account or business.");
   if (p.pos && (p.pos.user_id !== user || p.pos.business_id !== business))
     throw new Error("Invalid pending sale scope.");
-  for (const kind of ["purchase", "expense"] as const) {
+  for (const kind of ["purchase", "expense", "sale", "payment"] as const) {
     const w = p[kind];
     if (w && (w.kind !== kind || w.user_id !== user || w.payload.business_id !== business))
       throw new Error("Invalid pending write scope.");
   }
-  for (const kind of ["pos", "purchase", "expense"] as const)
+  for (const kind of ["pos", "purchase", "expense", "sale", "payment"] as const)
     if (p[kind] && !allowed.includes(kind))
       throw new Error("Current role cannot access a record in this recovery file.");
-  if (!p.pos && !p.purchase && !p.expense) throw new Error("No pending records to recover.");
+  if (!p.pos && !p.purchase && !p.expense && !p.sale && !p.payment)
+    throw new Error("No pending records to recover.");
   return p;
 }
 export async function exportRecovery(
@@ -85,6 +88,8 @@ export async function exportRecovery(
       pos: readPendingPos(storage, user, business),
       purchase: readBusinessWrite(storage, user, business, "purchase"),
       expense: readBusinessWrite(storage, user, business, "expense"),
+      sale: readBusinessWrite(storage, user, business, "sale"),
+      payment: readBusinessWrite(storage, user, business, "payment"),
     },
     user,
     business,
@@ -134,10 +139,12 @@ export function restoreRecovery(
   allowed: readonly RecoveryKind[],
 ) {
   const p = validate(data, user, business, allowed);
-  const entries: [[string, unknown], [string, unknown], [string, unknown]] = [
+  const entries: [string, unknown][] = [
     [pendingPosKey(user, business), p.pos],
     [writeKey(user, business, "purchase"), p.purchase],
     [writeKey(user, business, "expense"), p.expense],
+    [writeKey(user, business, "sale"), p.sale],
+    [writeKey(user, business, "payment"), p.payment],
   ];
   const writes = entries
     .filter(([, v]) => v !== null)

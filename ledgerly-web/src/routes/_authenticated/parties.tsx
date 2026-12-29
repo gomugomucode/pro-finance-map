@@ -1,3 +1,6 @@
+import { useProfile } from "@/hooks/useProfile";
+import { useBusinessWrite } from "@/hooks/useBusinessWrite";
+import { PendingBusinessWrite } from "@/components/PendingBusinessWrite";
 import { createFileRoute } from "@tanstack/react-router";
 import { validateCreateSearch } from "@/lib/business-workflows";
 import { useState } from "react";
@@ -9,7 +12,6 @@ import {
   getPartyLedger,
   listBusinessAccounts,
   listParties,
-  recordPartyPayment,
   updateParty,
 } from "@/lib/finance.functions";
 import { downloadCsvFile } from "@/lib/csv-export";
@@ -41,6 +43,7 @@ export const Route = createFileRoute("/_authenticated/parties")({
 });
 
 function PartiesRoute() {
+  const { profile } = useProfile();
   const { create } = Route.useSearch();
   const navigate = Route.useNavigate();
   const addOpen = create === true;
@@ -60,21 +63,28 @@ function PartiesRoute() {
         </Button>
       }
     >
-      {({ businessId, currency, can, roleName }) => (
-        <PartiesContent
-          businessId={businessId}
-          currency={currency}
-          canWrite={can("parties:write")}
-          canShare={roleName === "Owner"}
-          addOpen={addOpen}
-          setAddOpen={setAddOpen}
-        />
-      )}
+      {({ businessId, currency, can, roleName }) =>
+        profile?.id ? (
+          <PartiesContent
+            userId={profile.id}
+            key={profile.id + businessId}
+            businessId={businessId}
+            currency={currency}
+            canWrite={can("parties:write")}
+            canShare={roleName === "Owner"}
+            addOpen={addOpen}
+            setAddOpen={setAddOpen}
+          />
+        ) : (
+          <p role="status">Checking signed-in user…</p>
+        )
+      }
     </BusinessPageShell>
   );
 }
 
 function PartiesContent({
+  userId,
   businessId,
   currency,
   canWrite,
@@ -82,6 +92,7 @@ function PartiesContent({
   addOpen,
   setAddOpen,
 }: {
+  userId: string;
   businessId: string;
   currency: string;
   canWrite: boolean;
@@ -90,6 +101,8 @@ function PartiesContent({
   setAddOpen: (v: boolean) => void;
 }) {
   const queryClient = useQueryClient();
+  const canPay = canWrite;
+  const paymentQueue = useBusinessWrite(userId, businessId, "payment");
   const [tab, setTab] = useState("all");
   const [balanceFilter, setBalanceFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -187,19 +200,23 @@ function PartiesContent({
   });
 
   const paymentMutation = useMutation({
+    networkMode: "always",
     mutationFn: () =>
-      recordPartyPayment({
-        data: {
-          business_id: businessId,
-          party_id: paymentParty.id,
-          direction: payDir,
-          amount_minor: toMinor(Number(payAmount) || 0),
-          account_id: payAccId || accounts[0]?.id || null,
-          payment_method: payMethod,
-          note: payNote || null,
-        },
+      paymentQueue.submit({
+        business_id: businessId,
+        party_id: paymentParty.id,
+        direction: payDir,
+        amount_minor: toMinor(Number(payAmount) || 0),
+        account_id: payAccId || accounts[0]?.id || null,
+        payment_method: payMethod,
+        note: payNote || null,
       }),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (!result) {
+        toast.info("Saved in this tab; sync after reconnecting.");
+        setPaymentParty(null);
+        return;
+      }
       await queryClient.invalidateQueries({ queryKey: ["business_parties", businessId] });
       await queryClient.invalidateQueries({ queryKey: ["party_ledger", businessId] });
       await queryClient.invalidateQueries({ queryKey: ["business_accounts", businessId] });
@@ -324,6 +341,9 @@ function PartiesContent({
                 size="sm"
                 variant="outline"
                 className="h-7 text-xs"
+                disabled={
+                  !canPay || !paymentQueue.ready || !!paymentQueue.pending || !!paymentQueue.error
+                }
                 onClick={() => {
                   setPaymentParty(p);
                   setPayDir(p.current_balance_minor < 0 ? "out" : "in");
@@ -351,6 +371,15 @@ function PartiesContent({
 
   return (
     <div className="space-y-6">
+      {canPay && (
+        <PendingBusinessWrite
+          queue={paymentQueue}
+          canWrite={canPay}
+          onSynced={async () => {
+            await queryClient.invalidateQueries();
+          }}
+        />
+      )}
       <div className="grid gap-4 sm:grid-cols-3 no-print">
         <KpiCard
           label="Receivable (To Collect)"
@@ -446,6 +475,12 @@ function PartiesContent({
                     <Button
                       size="sm"
                       variant="outline"
+                      disabled={
+                        !canPay ||
+                        !paymentQueue.ready ||
+                        !!paymentQueue.pending ||
+                        !!paymentQueue.error
+                      }
                       onClick={() => {
                         setPaymentParty(p);
                         setPayDir(p.current_balance_minor < 0 ? "out" : "in");
@@ -846,7 +881,16 @@ function PartiesContent({
       </Dialog>
 
       {/* Payment Dialog */}
-      <Dialog open={Boolean(paymentParty)} onOpenChange={(o) => !o && setPaymentParty(null)}>
+      <Dialog
+        open={
+          Boolean(paymentParty) &&
+          canPay &&
+          paymentQueue.ready &&
+          !paymentQueue.pending &&
+          !paymentQueue.error
+        }
+        onOpenChange={(o) => !o && setPaymentParty(null)}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Record Payment — {paymentParty?.name}</DialogTitle>
@@ -921,7 +965,17 @@ function PartiesContent({
                 placeholder="Reference or note"
               />
             </div>
-            <Button type="submit" disabled={paymentMutation.isPending} className="w-full">
+            <Button
+              type="submit"
+              disabled={
+                paymentMutation.isPending ||
+                !canPay ||
+                !paymentQueue.ready ||
+                !!paymentQueue.pending ||
+                !!paymentQueue.error
+              }
+              className="w-full"
+            >
               Confirm Payment
             </Button>
           </form>
