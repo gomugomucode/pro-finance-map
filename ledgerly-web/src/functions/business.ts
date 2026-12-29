@@ -1,3 +1,4 @@
+import { businessWriteInput } from "@/lib/business-write-sync";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
@@ -847,6 +848,22 @@ export const createSale = createServerFn({ method: "POST" })
     return { id: saleId as string };
   });
 
+export const syncBusinessWrite = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((v: unknown) => businessWriteInput.parse(v))
+  .handler(async ({ data, context }) => {
+    if (data.user_id !== context.userId) throw new Error("The signed-in account changed.");
+    const { data: id, error } = await db(context.supabase).rpc("sync_business_write", {
+      _business_id: data.payload.business_id,
+      _request_id: data.request_id,
+      _kind: data.kind,
+      _payload: data.payload,
+    });
+    if (error || typeof id !== "string")
+      throw new Error(error?.message ?? "Posting not confirmed.");
+    return { id };
+  });
+
 export const syncPosSale = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v: unknown) => posSyncInput.parse(v))
@@ -861,6 +878,30 @@ export const syncPosSale = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     if (typeof id !== "string") throw new Error("Unconfirmed POS posting.");
     return { id };
+  });
+
+export const setPartyReminderConsent = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((v: unknown) =>
+    z
+      .object({
+        business_id: z.string().uuid(),
+        party_id: z.string().uuid(),
+        channel: z.enum(["sms", "whatsapp"]),
+        enabled: z.boolean(),
+      })
+      .strict()
+      .parse(v),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await db(context.supabase).rpc("set_party_reminder_consent", {
+      _business_id: data.business_id,
+      _party_id: data.party_id,
+      _channel: data.channel,
+      _enabled: data.enabled,
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true };
   });
 
 export const createPartyFollowup = createServerFn({ method: "POST" })

@@ -31,6 +31,9 @@ jobs:
       - name: Run isolated PostgreSQL business and authorization tests
         run: npm run test:business
 
+      - name: Test disabled-by-default reminder worker (mock provider)
+        run: node tools/reminders/worker.test.mjs
+
       - name: Verify isolated Neon review schema
         run: node tools/neon/test-review-schema.mjs
 

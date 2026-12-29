@@ -1,3 +1,4 @@
+import { hasPendingBusinessWrite, clearPendingBusinessWrites } from "@/lib/business-write-sync";
 import { useState, useEffect, type ComponentType } from "react";
 import {
   createFileRoute,
@@ -270,13 +271,14 @@ function AppLayout() {
   const onSignOut = async () => {
     try {
       if (
-        hasPendingPos(sessionStorage) &&
+        (hasPendingPos(sessionStorage) || hasPendingBusinessWrite(sessionStorage)) &&
         !window.confirm(
-          "A pending POS sale is stored in this tab. Signing out clears it; check Sales history before discarding. Sign out?",
+          "Pending business records are stored in this tab. Signing out clears them; check the ledger before discarding. Sign out?",
         )
       )
         return;
       clearPendingPos(sessionStorage);
+      clearPendingBusinessWrites(sessionStorage);
     } catch {
       // Storage unavailable; continue sign-out rather than prevent account security.
     }

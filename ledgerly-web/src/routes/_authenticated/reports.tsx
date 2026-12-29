@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useBusiness } from "@/hooks/useBusiness";
-import { fiscalPeriod } from "@/lib/fiscal-period";
+import { nepalReportPreset, nepalReportRange, documentTaxSummary } from "@/lib/nepal-reporting";
 import { downloadCsvFile } from "@/lib/csv-export";
 import { getBusinessReports, getBusinessPeriodControl } from "@/lib/finance.functions";
 import { formatNepaliNumber } from "@/lib/business-accounting";
@@ -75,35 +75,10 @@ function ReportsContent({
   const applyPreset = (
     preset: "today" | "week" | "month" | "year" | "fiscal" | "previous fiscal" | "all",
   ) => {
-    const now = new Date();
-    const iso = (d: Date) => d.toISOString().slice(0, 10);
-    if (preset === "fiscal" || preset === "previous fiscal") {
-      if (!settings) return;
-      const period = fiscalPeriod(
-        settings.fiscal_year_start_month,
-        now,
-        preset === "fiscal" ? 0 : -1,
-      );
-      setFrom(period.from);
-      setTo(period.to);
-    } else if (preset === "all") {
-      setFrom("");
-      setTo("");
-    } else if (preset === "today") {
-      setFrom(iso(now));
-      setTo(iso(now));
-    } else if (preset === "week") {
-      const start = new Date(now);
-      start.setDate(now.getDate() - 7);
-      setFrom(iso(start));
-      setTo(iso(now));
-    } else if (preset === "month") {
-      setFrom(iso(new Date(now.getFullYear(), now.getMonth(), 1)));
-      setTo(iso(now));
-    } else if (preset === "year") {
-      setFrom(iso(new Date(now.getFullYear(), 0, 1)));
-      setTo(iso(now));
-    }
+    if ((preset === "fiscal" || preset === "previous fiscal") && !settings) return;
+    const period = nepalReportPreset(preset, new Date(), settings?.fiscal_year_start_month);
+    setFrom(period.from);
+    setTo(period.to);
   };
 
   const { data, isLoading, isError, refetch } = useQuery({
@@ -112,8 +87,7 @@ function ReportsContent({
       getBusinessReports({
         data: {
           business_id: businessId,
-          from: from ? `${from}T00:00:00.000Z` : undefined,
-          to: to ? `${to}T23:59:59.999Z` : undefined,
+          ...nepalReportRange(from, to),
         },
       }),
   });
@@ -161,6 +135,15 @@ function ReportsContent({
     );
   }
 
+  let tax: {
+    sales: ReturnType<typeof documentTaxSummary>;
+    purchases: ReturnType<typeof documentTaxSummary>;
+  } | null = null;
+  try {
+    tax = { sales: documentTaxSummary(data.sales), purchases: documentTaxSummary(data.purchases) };
+  } catch {
+    /* Do not silently convert invalid monetary data to zero. */
+  }
   const exportCurrentTab = () => {
     if (activeTab === "sales") {
       downloadCsv(
@@ -306,6 +289,8 @@ function ReportsContent({
           )}
           <Input
             type="date"
+            aria-label="Report start date (AD, Nepal time)"
+            min="1986-01-01"
             value={from}
             onChange={(e) => {
               setFrom(e.target.value);
@@ -315,6 +300,8 @@ function ReportsContent({
           />
           <Input
             type="date"
+            aria-label="Report end date (AD, Nepal time)"
+            min="1986-01-01"
             value={to}
             onChange={(e) => {
               setTo(e.target.value);
@@ -344,6 +331,71 @@ function ReportsContent({
         </div>
       </div>
 
+      <section className="rounded-xl border p-4 space-y-3" aria-label="Document tax summary">
+        <h2 className="font-semibold">Document tax summary</h2>
+        <p className="text-sm text-muted-foreground">
+          Nepal time (AD dates). Configured fiscal filters use Gregorian months, not Bikram Sambat.
+          Includes active invoices and bills only; not a statutory VAT return or tax-credit
+          calculation.
+        </p>
+        {tax ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <KpiCard
+                label="Recorded sales tax"
+                value={formatNepaliNumber(tax.sales.tax, currency)}
+              />
+              <KpiCard
+                label="Recorded purchase tax"
+                value={formatNepaliNumber(tax.purchases.tax, currency)}
+              />
+            </div>
+            {canExport && (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    "document-tax-summary.csv",
+                    [
+                      "Period start AD",
+                      "Period end AD",
+                      "Kind",
+                      "Documents",
+                      "Amount excluding recorded tax",
+                      "Recorded tax",
+                      "Currency",
+                    ],
+                    [
+                      [
+                        from,
+                        to,
+                        "Sales",
+                        tax!.sales.count,
+                        tax!.sales.net / 100,
+                        tax!.sales.tax / 100,
+                        currency,
+                      ],
+                      [
+                        from,
+                        to,
+                        "Purchases",
+                        tax!.purchases.count,
+                        tax!.purchases.net / 100,
+                        tax!.purchases.tax / 100,
+                        currency,
+                      ],
+                    ],
+                  )
+                }
+              >
+                Export document tax summary
+              </Button>
+            )}
+          </>
+        ) : (
+          <p role="alert">Tax summary unavailable: invalid monetary data.</p>
+        )}
+      </section>
       {/* Financial Summary KPIs */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard

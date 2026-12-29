@@ -1,11 +1,13 @@
+import { useProfile } from "@/hooks/useProfile";
+import { useBusinessWrite } from "@/hooks/useBusinessWrite";
+import { PendingBusinessWrite } from "@/components/PendingBusinessWrite";
 import { createFileRoute } from "@tanstack/react-router";
 import { validateCreateSearch } from "@/lib/business-workflows";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
   createBusinessDocument,
-  createBusinessExpense,
   createExpenseCategory,
   listBusinessAccounts,
   listBusinessDocuments,
@@ -35,11 +37,18 @@ export const Route = createFileRoute("/_authenticated/expenses")({
 });
 
 function ExpensesRoute() {
+  const { profile } = useProfile();
   const { create } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const open = create === true;
+  const [open, setDialogOpen] = useState(create === true);
+  useEffect(() => {
+    setDialogOpen(create === true);
+  }, [create]);
   const setOpen = (value: boolean) => {
-    void navigate({ search: value ? { create: true } : {}, replace: true });
+    setDialogOpen(value);
+    // Updating router search can trigger a network navigation; offline form actions must remain
+    // in the already-loaded document. Deep-link search cleanup can wait until online.
+    if (navigator.onLine) void navigate({ search: value ? { create: true } : {}, replace: true });
   };
 
   return (
@@ -54,26 +63,34 @@ function ExpensesRoute() {
         </Button>
       }
     >
-      {({ businessId, currency, can }) => (
-        <ExpensesContent
-          businessId={businessId}
-          currency={currency}
-          canWrite={can("expenses:write")}
-          open={open}
-          setOpen={setOpen}
-        />
-      )}
+      {({ businessId, currency, can }) =>
+        profile?.id ? (
+          <ExpensesContent
+            key={profile.id + businessId}
+            userId={profile.id}
+            businessId={businessId}
+            currency={currency}
+            canWrite={can("expenses:write")}
+            open={open}
+            setOpen={setOpen}
+          />
+        ) : (
+          <p role="status">Checking signed-in user…</p>
+        )
+      }
     </BusinessPageShell>
   );
 }
 
 function ExpensesContent({
+  userId,
   businessId,
   currency,
   canWrite,
   open,
   setOpen,
 }: {
+  userId: string;
   businessId: string;
   currency: string;
   canWrite: boolean;
@@ -81,6 +98,7 @@ function ExpensesContent({
   setOpen: (v: boolean) => void;
 }) {
   const queryClient = useQueryClient();
+  const queue = useBusinessWrite(userId, businessId, "expense");
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("all");
   const [fromDate, setFromDate] = useState("");
@@ -131,46 +149,57 @@ function ExpensesContent({
   const totalMinor = filtered.reduce((s, e) => s + e.amount_minor, 0);
 
   const createMutation = useMutation({
+    networkMode: "always",
     mutationFn: async () => {
-      const expense = await createBusinessExpense({
-        data: {
-          business_id: businessId,
-          category_id: categoryId === "none" ? null : categoryId,
-          account_id: accountId || accounts[0]?.id || null,
-          title,
-          amount_minor: toMinor(Number(amount) || 0),
-          payment_method: paymentMethod,
-          vendor_name: vendorName || null,
-          notes: notes || null,
-        },
+      if (receiptFile && !navigator.onLine)
+        throw new Error("Remove the receipt before saving offline; attach it after syncing.");
+      const expense = await queue.submit({
+        business_id: businessId,
+        category_id: categoryId === "none" ? null : categoryId,
+        account_id: accountId || accounts[0]?.id || null,
+        title,
+        amount_minor: toMinor(Number(amount) || 0),
+        payment_method: paymentMethod,
+        vendor_name: vendorName || null,
+        notes: notes || null,
       });
-      if (receiptFile) {
-        const path = `business/${businessId}/${Date.now()}_${receiptFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-        const { error: upErr } = await supabase.storage.from("receipts").upload(path, receiptFile);
-        if (!upErr) {
-          await createBusinessDocument({
-            data: {
-              business_id: businessId,
-              entity_type: "expense",
-              entity_id: expense.id,
-              file_name: receiptFile.name,
-              storage_path: path,
-              mime_type: receiptFile.type || "application/octet-stream",
-              size_bytes: receiptFile.size,
-            },
-          });
+      if (expense && receiptFile) {
+        try {
+          const path = `business/${businessId}/${Date.now()}_${receiptFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+          const { error: upErr } = await supabase.storage
+            .from("receipts")
+            .upload(path, receiptFile);
+          if (!upErr) {
+            await createBusinessDocument({
+              data: {
+                business_id: businessId,
+                entity_type: "expense",
+                entity_id: expense.id,
+                file_name: receiptFile.name,
+                storage_path: path,
+                mime_type: receiptFile.type || "application/octet-stream",
+                size_bytes: receiptFile.size,
+              },
+            });
+          } else {
+            toast.warning("Expense posted, but receipt upload failed. Attach it separately.");
+          }
+        } catch {
+          toast.warning("Expense posted, but receipt attachment failed.");
         }
       }
       return expense;
     },
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["business_expenses", businessId] }),
-        queryClient.invalidateQueries({ queryKey: ["business_dashboard", businessId] }),
-        queryClient.invalidateQueries({ queryKey: ["business_accounts", businessId] }),
-        queryClient.invalidateQueries({ queryKey: ["business_documents", businessId] }),
-      ]);
-      toast.success("Expense recorded.");
+    onSuccess: async (result) => {
+      if (result)
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["business_expenses", businessId] }),
+          queryClient.invalidateQueries({ queryKey: ["business_dashboard", businessId] }),
+          queryClient.invalidateQueries({ queryKey: ["business_accounts", businessId] }),
+          queryClient.invalidateQueries({ queryKey: ["business_documents", businessId] }),
+        ]);
+      if (result) toast.success("Expense recorded.");
+      else toast.info("Pending expense saved in this tab. Sync after reconnecting.");
       setOpen(false);
       setTitle("");
       setAmount("0");
@@ -276,6 +305,22 @@ function ExpensesContent({
 
   return (
     <div className="space-y-6">
+      <PendingBusinessWrite
+        queue={queue}
+        canWrite={canWrite}
+        onSynced={async () => {
+          await Promise.all(
+            [
+              "business_expenses",
+              "business_dashboard",
+              "business_accounts",
+              "business_reports",
+              "business_documents",
+            ].map((key) => queryClient.invalidateQueries({ queryKey: [key, businessId] })),
+          );
+          toast.success("Expense synced.");
+        }}
+      />
       <div className="grid gap-4 sm:grid-cols-3">
         <KpiCard
           label="Filtered Expenses"
@@ -390,7 +435,7 @@ function ExpensesContent({
         )}
       />
 
-      <Sheet open={open && canWrite} onOpenChange={setOpen}>
+      <Sheet open={open && canWrite && !queue.pending && !queue.error} onOpenChange={setOpen}>
         <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
           <SheetHeader className="border-b border-border pb-4">
             <SheetTitle>Record Business Expense</SheetTitle>
@@ -490,7 +535,18 @@ function ExpensesContent({
                 onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
               />
             </div>
-            <Button type="submit" disabled={createMutation.isPending} className="w-full">
+            <Button
+              type="submit"
+              disabled={
+                createMutation.isPending ||
+                !queue.ready ||
+                !!queue.pending ||
+                !!queue.error ||
+                queue.busy ||
+                !canWrite
+              }
+              className="w-full"
+            >
               {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Save Expense
             </Button>

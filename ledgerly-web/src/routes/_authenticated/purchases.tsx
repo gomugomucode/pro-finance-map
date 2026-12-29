@@ -1,10 +1,12 @@
+import { useProfile } from "@/hooks/useProfile";
+import { useBusinessWrite } from "@/hooks/useBusinessWrite";
+import { PendingBusinessWrite } from "@/components/PendingBusinessWrite";
 import { isOverdue, nepalToday } from "@/lib/outstanding-aging";
 import { createFileRoute } from "@tanstack/react-router";
 import { validateCreateSearch } from "@/lib/business-workflows";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  createPurchase,
   listBusinessAccounts,
   listParties,
   listProducts,
@@ -37,11 +39,18 @@ export const Route = createFileRoute("/_authenticated/purchases")({
 });
 
 function PurchasesRoute() {
+  const { profile } = useProfile();
   const { create } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const open = create === true;
+  const [open, setDialogOpen] = useState(create === true);
+  useEffect(() => {
+    setDialogOpen(create === true);
+  }, [create]);
   const setOpen = (value: boolean) => {
-    void navigate({ search: value ? { create: true } : {}, replace: true });
+    setDialogOpen(value);
+    // Updating router search can trigger a network navigation; offline form actions must remain
+    // in the already-loaded document. Deep-link search cleanup can wait until online.
+    if (navigator.onLine) void navigate({ search: value ? { create: true } : {}, replace: true });
   };
 
   return (
@@ -56,26 +65,34 @@ function PurchasesRoute() {
         </Button>
       }
     >
-      {({ businessId, currency, can }) => (
-        <PurchasesContent
-          businessId={businessId}
-          currency={currency}
-          canWrite={can("purchases:write")}
-          open={open}
-          setOpen={setOpen}
-        />
-      )}
+      {({ businessId, currency, can }) =>
+        profile?.id ? (
+          <PurchasesContent
+            key={profile.id + businessId}
+            userId={profile.id}
+            businessId={businessId}
+            currency={currency}
+            canWrite={can("purchases:write")}
+            open={open}
+            setOpen={setOpen}
+          />
+        ) : (
+          <p role="status">Checking signed-in user…</p>
+        )
+      }
     </BusinessPageShell>
   );
 }
 
 function PurchasesContent({
+  userId,
   businessId,
   currency,
   canWrite,
   open,
   setOpen,
 }: {
+  userId: string;
   businessId: string;
   currency: string;
   canWrite: boolean;
@@ -83,6 +100,7 @@ function PurchasesContent({
   setOpen: (v: boolean) => void;
 }) {
   const queryClient = useQueryClient();
+  const queue = useBusinessWrite(userId, businessId, "purchase");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [confirmReturn, setConfirmReturn] = useState<any | null>(null);
@@ -155,6 +173,7 @@ function PurchasesContent({
   };
 
   const createMutation = useMutation({
+    networkMode: "always",
     mutationFn: () => {
       if (
         lines.some(
@@ -166,29 +185,29 @@ function PurchasesContent({
       ) {
         throw new Error("Enter a valid cost for every purchase item.");
       }
-      return createPurchase({
-        data: {
-          business_id: businessId,
-          party_id: partyId === "cash_supplier" ? null : partyId,
-          discount_minor: toMinor(Number(discountMajor) || 0),
-          paid_minor: toMinor(Number(paidMajor) || 0),
-          payment_method: paymentMethod,
-          due_date: dueDate || null,
-          account_id: accountId || accounts[0]?.id || null,
-          items: lines.map((l) => ({
-            product_id: l.product_id || null,
-            item_name: l.item_name,
-            quantity: Number(l.quantity),
-            unit_cost_minor: toMinor(Number(l.unit_cost) || 0),
-            discount_minor: 0,
-            tax_rate_bps: Math.round((Number(l.tax_pct) || 0) * 100),
-          })),
-        },
+      return queue.submit({
+        business_id: businessId,
+        party_id: partyId === "cash_supplier" ? null : partyId,
+        discount_minor: toMinor(Number(discountMajor) || 0),
+        paid_minor: toMinor(Number(paidMajor) || 0),
+        payment_method: paymentMethod,
+        due_date: dueDate || null,
+        account_id: accountId || accounts[0]?.id || null,
+        items: lines.map((l) => ({
+          product_id: l.product_id || null,
+          item_name: l.item_name,
+          quantity: Number(l.quantity),
+          unit_cost_minor: toMinor(Number(l.unit_cost) || 0),
+          discount_minor: 0,
+          tax_rate_bps: Math.round((Number(l.tax_pct) || 0) * 100),
+        })),
       });
     },
-    onSuccess: async () => {
-      await invalidateAll();
-      toast.success("Purchase recorded and inventory increased.");
+    onSuccess: async (result) => {
+      if (result) {
+        await invalidateAll();
+        toast.success("Purchase recorded and inventory increased.");
+      } else toast.info("Pending purchase saved in this tab. Sync after reconnecting.");
       setOpen(false);
       setDueDate("");
     },
@@ -361,6 +380,7 @@ function PurchasesContent({
 
   return (
     <div className="space-y-6">
+      <PendingBusinessWrite queue={queue} canWrite={canWrite} onSynced={invalidateAll} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label="Total Purchases"
@@ -486,7 +506,7 @@ function PurchasesContent({
         )}
       />
 
-      <Sheet open={open && canWrite} onOpenChange={setOpen}>
+      <Sheet open={open && canWrite && !queue.pending && !queue.error} onOpenChange={setOpen}>
         <SheetContent className="w-full sm:max-w-2xl overflow-y-auto">
           <SheetHeader className="border-b border-border pb-4">
             <SheetTitle>Record Purchase Bill</SheetTitle>
@@ -729,7 +749,18 @@ function PurchasesContent({
               </div>
             )}
 
-            <Button type="submit" disabled={createMutation.isPending} className="w-full">
+            <Button
+              type="submit"
+              disabled={
+                createMutation.isPending ||
+                !queue.ready ||
+                !!queue.pending ||
+                !!queue.error ||
+                queue.busy ||
+                !canWrite
+              }
+              className="w-full"
+            >
               {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Save Purchase Bill
             </Button>
