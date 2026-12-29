@@ -452,4 +452,16 @@ await assert.rejects(one("select * from vat_identity_snapshots"),/permission den
 await db.exec(`set request.jwt.claim.sub = '${managerUser}'`);
 await assert.rejects(one("select * from read_vat_identity_snapshots($1)",[biz]),/Forbidden/);
 console.log("PASS: VAT identity captured at posting, no historical backfill, private table and revoked role denial");
+await db.exec("reset role");
+await db.exec(readFileSync(migrationDir+'/20261229180000_vat_rate_review.sql','utf8'));
+await db.exec(`set role authenticated; set request.jwt.claim.sub = '${owner}'`);
+const vatRates=(await db.query("select * from read_vat_rate_review($1)",[biz])).rows;
+assert.ok(vatRates.some(r=>r.document_kind==="sale"&&r.rate_bps===1300&&Number(r.tax_minor)>0));
+assert.ok(vatRates.some(r=>r.document_kind==="purchase"));
+const saleRecorded=(await one("select coalesce(sum(tax_minor),0) tax from sales where business_id=$1 and sale_type='invoice' and status in ('paid','partial','unpaid')",[biz])).tax;
+assert.equal(vatRates.filter(r=>r.document_kind==="sale").reduce((acc,r)=>acc+Number(r.tax_minor),0),Number(saleRecorded));
+await assert.rejects(one("select * from read_vat_rate_review($1,now(),now()-interval '1 day')",[biz]),/Invalid date range/);
+await db.exec(`set request.jwt.claim.sub = '${managerUser}'`);
+await assert.rejects(one("select * from read_vat_rate_review($1)",[biz]),/Forbidden/);
+console.log("PASS VAT line rate reconciliation, recorded tax totals, range and revoked role denial");
 await db.close();

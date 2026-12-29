@@ -10,7 +10,8 @@ with required(name) as (values
   ('public.sync_pos_sale(uuid,uuid,jsonb)'),
   ('public.review_google_identity_verified()'),
   ('public.review_business_access()'),
-  ('public.review_pilot_post(uuid,uuid,text,jsonb)')
+  ('public.review_pilot_post(uuid,uuid,text,jsonb)'),
+  ('public.read_vat_rate_review(uuid,timestamptz,timestamptz)')
 )
 select
   to_regclass('neon_auth."user"') is not null as auth_schema_present,

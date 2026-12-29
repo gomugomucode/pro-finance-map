@@ -1,5 +1,6 @@
 import pg from "pg";
 import { pathToFileURL } from "node:url";
+import { sourceAuditQuery,targetAuditQuery,archiveAccessQuery,verifyAuditHistory } from "./reconcile-audit-history.mjs";
 
 // Counts only, never print URLs, user IDs, document rows, or authentication material.
 // Run during the controlled migration freeze; independent snapshots are not atomic across databases.
@@ -20,7 +21,7 @@ async function inspect(url, names, target) {
  try {
   await client.query("begin isolation level repeatable read read only");
   const catalog=(await client.query("select tablename from pg_tables where schemaname='public' order by tablename")).rows.map(r=>r.tablename);
-  const counts={};
+  const counts=Object.create(null);
   for(const name of names??catalog){
     if(catalog.includes(name))counts[name]=(await client.query("select count(*)::text n from public."+quote(name))).rows[0].n;
   }
@@ -28,7 +29,14 @@ async function inspect(url, names, target) {
   let mapped=null;
   if(target && (await client.query("select to_regclass('ledgerly_migration_private.user_mapping') is not null present")).rows[0].present)
    mapped=(await client.query("select count(*)::text n from ledgerly_migration_private.user_mapping")).rows[0].n;
-  return {counts,users,mapped};
+  let audit=null,archiveAccess=null;
+  if(catalog.includes("audit_logs")){
+   if(target){
+    const exists=(await client.query("select to_regclass('ledgerly_migration_private.source_tables') is not null present")).rows[0].present;
+    if(exists&&mapped!==null){audit=(await client.query(targetAuditQuery)).rows;archiveAccess=(await client.query(archiveAccessQuery)).rows;}
+   }else audit=(await client.query(sourceAuditQuery)).rows;
+  }
+  return {counts,users,mapped,audit,archiveAccess};
  } finally {await client.end();}
 }
 async function main(){
@@ -36,9 +44,14 @@ async function main(){
   const source=await inspect(process.env.SOURCE_DATABASE_URL,undefined,false);
   const target=await inspect(process.env.TARGET_DATABASE_URL,Object.keys(source.counts),true);
   const result=compareCounts(source.counts,target.counts,source.users,target.users,target.mapped);
-  console.log(JSON.stringify(result,null,2));
+  const audit=source.audit&&target.audit&&target.archiveAccess
+    ? verifyAuditHistory(source.audit,target.audit,target.archiveAccess,source.counts.audit_logs,target.counts.audit_logs)
+    : null;
+  const unresolved=result.discrepancies.filter(d=>d.relation!=="audit_logs"||!audit?.reconciled);
+  const reconciliationCheck=result.identityCountsMatch&&unresolved.length===0&&(!source.audit||audit?.reconciled===true);
+  console.log(JSON.stringify({...result,audit,unresolved,reconciliationCheck},null,2));
   console.log("Count parity is necessary, not proof of row equality, identity subject mapping or reconciled balances.");
-  if(!result.countsMatch)process.exitCode=1;
+  if(!reconciliationCheck)process.exitCode=1;
  }catch{console.error("Reconciliation failed. Check read-only database access, target schema, and verified TLS configuration.");process.exitCode=1;}
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)await main();

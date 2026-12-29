@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {verifyAuditHistory} from "./reconcile-audit-history.mjs";
+const a={scope:"active",rows:126,fingerprint:"a".repeat(64)};
+const h={scope:"historical",rows:111,fingerprint:"b".repeat(64)};
+const actual={...a,scope:"actual_active"};
+const permissions=[{rolname:"authenticated",schema_usage:false,table_access:false},{rolname:"anonymous",schema_usage:false,table_access:false}];
+const verify=(target= [a,h,actual],access=permissions)=>verifyAuditHistory([a,h],target,access,"237","126");
+assert.equal(verify().reconciled,true);
+assert.equal(verify([a,{...h,fingerprint:"c".repeat(64)},actual]).reconciled,false);
+assert.equal(verify([a,h,{...actual,fingerprint:"c".repeat(64)}]).activeMatches,false);
+assert.equal(verify([a,h,actual],[...permissions,{rolname:"anon",schema_usage:false,table_access:true}]).archivePrivate,false);
+assert.equal(verify([a,h,actual],[permissions[0]]).archivePrivate,false);
+console.log("PASS audit archive integrity, active mapping, mismatch and private access gates");

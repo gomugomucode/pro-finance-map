@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { pendingWorkspaceKinds, syncWorkspace } from "@/lib/workspace-sync";
+import { pendingWorkspaceKinds, syncWorkspace, snapshotWorkspace } from "@/lib/workspace-sync";
 import { syncBusinessWrite, syncPosSale } from "@/lib/finance.functions";
 import type { RecoveryKind } from "@/lib/offline-recovery";
 
@@ -19,6 +19,9 @@ export function WorkspaceSync({
   const [kinds, setKinds] = useState<RecoveryKind[]>([]);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [online, setOnline] = useState(true);
+  const [armed, setArmed] = useState(false);
+  const planned = useRef<ReadonlyMap<RecoveryKind, string> | null>(null);
   const mounted = useRef(false);
   const lock = useRef(false);
   const query = useQueryClient();
@@ -32,17 +35,32 @@ export function WorkspaceSync({
   useEffect(() => {
     mounted.current = true;
     refresh();
+    setOnline(navigator.onLine);
+    const disconnected = () => setOnline(false);
+    const reconnected = () => {
+      setOnline(true);
+      const expected = planned.current;
+      planned.current = null;
+      setArmed(false);
+      if (expected) void sync(expected);
+    };
+    window.addEventListener("offline", disconnected);
+    window.addEventListener("online", reconnected);
     return () => {
+      planned.current = null;
+      window.removeEventListener("offline", disconnected);
+      window.removeEventListener("online", reconnected);
       mounted.current = false;
     };
   }, [user, business, allowed.join(",")]);
-  async function sync() {
+  async function sync(expectedSlots?: ReadonlyMap<RecoveryKind, string>) {
     if (
       lock.current ||
       !navigator.onLine ||
-      !window.confirm(
-        "Post pending records in the displayed order? Posting uses the current server accounting date and current permissions.",
-      )
+      (!expectedSlots &&
+        !window.confirm(
+          "Post pending records in the displayed order? Posting uses the current server accounting date and current permissions.",
+        ))
     )
       return;
     lock.current = true;
@@ -51,6 +69,7 @@ export function WorkspaceSync({
     try {
       const result = await syncWorkspace({
         storage: sessionStorage,
+        expectedSlots,
         user,
         business,
         allowed,
@@ -85,6 +104,29 @@ export function WorkspaceSync({
       if (mounted.current) setBusy(false);
     }
   }
+  function arm() {
+    if (armed) {
+      planned.current = null;
+      setArmed(false);
+      setStatus("Reconnect sync cancelled.");
+      return;
+    }
+    try {
+      const snapshot = snapshotWorkspace(sessionStorage, user, business, allowed);
+      if (!snapshot.size || navigator.onLine) return;
+      if (
+        !window.confirm(
+          "Automatically post exactly these pending records once the connection returns, while this workspace stays open? Server posting date and permissions will be rechecked.",
+        )
+      )
+        return;
+      planned.current = snapshot;
+      setArmed(true);
+      setStatus("Reconnect sync armed for reviewed records only. Keep this page open.");
+    } catch {
+      setStatus("Could not review pending records.");
+    }
+  }
   return (
     <section
       aria-label="Workspace offline sync"
@@ -96,11 +138,23 @@ export function WorkspaceSync({
         records individually if their posting order matters.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={busy || !kinds.length} onClick={() => void sync()}>
+        <Button
+          size="sm"
+          disabled={busy || !kinds.length || !online || armed}
+          onClick={() => void sync()}
+        >
           Sync pending records
         </Button>
         <Button size="sm" variant="outline" disabled={busy} onClick={refresh}>
           Refresh pending list
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy || (!armed && (online || !kinds.length))}
+          onClick={arm}
+        >
+          {armed ? "Cancel reconnect sync" : "Sync once when online"}
         </Button>
       </div>
       {status && (
