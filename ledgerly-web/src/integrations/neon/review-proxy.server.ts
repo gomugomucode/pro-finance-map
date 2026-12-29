@@ -1,5 +1,6 @@
 import { handleAuthProxyRequest } from "@neon/auth/server";
-import { resolveReviewEndpoints } from "./review-policy";
+import { resolveReviewEndpoints, reviewMode } from "./review-policy";
+import { validateNeonReviewEndpoint } from "./review-endpoints";
 
 type Env = Record<string, string | undefined>;
 const endpoints = new Map([
@@ -33,10 +34,13 @@ export function reviewProxyConfig(request: Request, path: string, env: Env) {
   )
     return response(403);
   try {
-    const { auth } = resolveReviewEndpoints(
-      env.VITE_NEON_REVIEW_AUTH_URL,
-      env.VITE_NEON_REVIEW_DATA_URL,
-    );
+    const mode = reviewMode(env.VITE_NEON_REVIEW_MODE);
+    // The provider-only canary has no Data API and never offers bearer tokens.
+    if (mode === "auth-only" && path === "token") return response(404);
+    const auth =
+      mode === "auth-only"
+        ? validateNeonReviewEndpoint(env.VITE_NEON_REVIEW_AUTH_URL, "auth")
+        : resolveReviewEndpoints(env.VITE_NEON_REVIEW_AUTH_URL, env.VITE_NEON_REVIEW_DATA_URL).auth;
     return { baseUrl: auth.href.replace(/\/$/, ""), cookieSecret };
   } catch {
     return response(503);

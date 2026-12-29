@@ -39,3 +39,14 @@ describe("Neon review connection policy", () => {
     }
   });
 });
+
+it("never allows a cross-origin Data API in auth-only or invalid mode", () => {
+  for (const mode of ["auth-only", "unknown"]) {
+    expect(
+      reviewDataOrigin(new URL(origin + "/neon-review"), {
+        ...env,
+        VITE_NEON_REVIEW_MODE: mode,
+      }),
+    ).toBeNull();
+  }
+});

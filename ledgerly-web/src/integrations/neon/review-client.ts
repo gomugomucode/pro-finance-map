@@ -21,7 +21,7 @@ type ReviewDatabase = Database & {
   };
 };
 
-import { resolveReviewEndpoints } from "./review-policy";
+import { resolveReviewEndpoints, reviewMode } from "./review-policy";
 export { validateNeonReviewEndpoint } from "./review-endpoints";
 
 export function createNeonReviewClient(config: {
@@ -45,6 +45,8 @@ export function createNeonReviewClient(config: {
 export function getNeonReviewClient() {
   if (typeof window === "undefined")
     throw new Error("Neon review browser client requires a browser");
+  if (reviewMode(import.meta.env.VITE_NEON_REVIEW_MODE) !== "migration")
+    throw new Error("Financial review is unavailable in auth-only mode");
   return createNeonReviewClient({
     enabled: import.meta.env.VITE_NEON_REVIEW_ENABLED === "true",
     authUrl: import.meta.env.VITE_NEON_REVIEW_AUTH_URL,
