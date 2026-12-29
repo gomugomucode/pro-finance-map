@@ -9,12 +9,14 @@ export function VatReviewRegister({
   sales,
   purchases,
   parties,
+  identities,
   currency,
   canExport,
 }: {
   sales: Inputs[0];
   purchases: Inputs[1];
   parties: Inputs[2];
+  identities: Inputs[3];
   currency: string;
   canExport: boolean;
 }) {
@@ -22,7 +24,7 @@ export function VatReviewRegister({
   let rows: ReturnType<typeof vatRegister>;
   let months: ReturnType<typeof vatMonthlyReview>;
   try {
-    rows = vatRegister(sales, purchases, parties);
+    rows = vatRegister(sales, purchases, parties, identities);
     months = vatMonthlyReview(rows);
   } catch {
     return <p role="alert">VAT register unavailable: invalid recorded document data.</p>;
@@ -33,9 +35,10 @@ export function VatReviewRegister({
     <section className="space-y-3 min-w-0 rounded-xl border p-4" aria-label="VAT review register">
       <h2 className="font-semibold">Nepal VAT review register</h2>
       <p className="text-sm text-muted-foreground">
-        Draft reconciliation only, not an IRD return. PAN/VAT is the current party record, not a
-        historical snapshot. Zero-tax documents require classification; purchase tax is not
-        necessarily eligible for credit. Reversals remain visible for review.
+        Draft reconciliation only, not an IRD return. New documents preserve the party identity at
+        posting. Older documents use current master data and are flagged as unverified. Zero-tax
+        documents require classification; purchase tax is not necessarily eligible for credit.
+        Reversals remain visible for review.
       </p>
       <section className="space-y-2 min-w-0" aria-label="Monthly VAT reconciliation">
         <h3 className="font-medium">Monthly VAT reconciliation</h3>
@@ -129,7 +132,8 @@ export function VatReviewRegister({
                 "BS date",
                 "Document",
                 "Party",
-                "Current PAN/VAT",
+                "PAN/VAT",
+                "Identity source",
                 "Status",
                 "Total",
                 "Recorded VAT",
@@ -143,6 +147,7 @@ export function VatReviewRegister({
                 r.number,
                 r.party,
                 r.taxId,
+                r.identitySource,
                 r.status,
                 r.total / 100,
                 r.tax / 100,
@@ -168,7 +173,7 @@ export function VatReviewRegister({
                 "Type",
                 "AD / BS date",
                 "Document",
-                "Party / current PAN",
+                "Party / PAN (source)",
                 "Status",
                 "Total",
                 "Recorded VAT",
@@ -192,7 +197,9 @@ export function VatReviewRegister({
                 <td className="p-2">{r.number}</td>
                 <td className="p-2">
                   {r.party || "—"}
-                  <div>{r.taxId || "—"}</div>
+                  <div>
+                    {r.taxId || "—"} · {r.identitySource}
+                  </div>
                 </td>
                 <td className="p-2">{r.status}</td>
                 <td className="p-2">{money(r.total)}</td>

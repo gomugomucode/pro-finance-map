@@ -14,6 +14,12 @@ type Document = {
   billed_at?: string;
   sale_type?: string;
 };
+export type VatIdentity = {
+  id: string;
+  document_kind: "sale" | "purchase";
+  party_name: string | null;
+  tax_id: string | null;
+};
 type Party = { id: string; tax_number?: string | null };
 function minor(value: unknown) {
   if (typeof value !== "number" && (typeof value !== "string" || !/^\d+$/.test(value)))
@@ -23,7 +29,13 @@ function minor(value: unknown) {
   return n;
 }
 
-export function vatRegister(sales: Document[], purchases: Document[], parties: Party[]) {
+export function vatRegister(
+  sales: Document[],
+  purchases: Document[],
+  parties: Party[],
+  identities: VatIdentity[] = [],
+) {
+  const captured = new Map(identities.map((v) => [v.document_kind + ":" + v.id, v]));
   const currentTaxIds = new Map(parties.map((p) => [p.id, p.tax_number ?? ""]));
   function row(doc: Document, kind: "Sale" | "Purchase") {
     const date = new Date((kind === "Sale" ? doc.issued_at : doc.billed_at) ?? "");
@@ -32,12 +44,16 @@ export function vatRegister(sales: Document[], purchases: Document[], parties: P
     const total = minor(doc.total_minor);
     const tax = minor(doc.tax_minor);
     if (tax > total) throw new Error("Invalid VAT register tax");
-    const taxId = currentTaxIds.get(doc.party_id ?? "") ?? "";
+    const snapshot = captured.get(kind.toLowerCase() + ":" + doc.id);
+    const taxId = snapshot
+      ? (snapshot.tax_id ?? "")
+      : (currentTaxIds.get(doc.party_id ?? "") ?? "");
     const active = ["paid", "partial", "unpaid"].includes(doc.status);
     const flags = [
       !active ? "Reversal/status requires review" : "",
       tax === 0 ? "Zero tax: classification unknown" : "",
-      !taxId ? "Current PAN/VAT unavailable" : "",
+      !taxId ? "PAN/VAT unavailable" : "",
+      !snapshot ? "Historical identity unavailable (current record only)" : "",
     ].filter(Boolean);
     return {
       id: doc.id,
@@ -45,7 +61,8 @@ export function vatRegister(sales: Document[], purchases: Document[], parties: P
       ad,
       bs: bsDateLabel(ad),
       number: kind === "Sale" ? (doc.invoice_number ?? "") : (doc.bill_number ?? ""),
-      party: doc.parties?.name ?? "",
+      party: snapshot ? (snapshot.party_name ?? "") : (doc.parties?.name ?? ""),
+      identitySource: snapshot ? "At posting" : "Current record only",
       taxId,
       status: doc.status,
       total,

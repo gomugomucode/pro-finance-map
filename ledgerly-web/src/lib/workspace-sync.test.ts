@@ -1,0 +1,115 @@
+import { expect, it } from "vitest";
+import { syncWorkspace, pendingWorkspaceKinds } from "./workspace-sync";
+import { storeBusinessWrite, businessWriteInput, readBusinessWrite } from "./business-write-sync";
+import {
+  saveDeviceCheckpoint,
+  restoreDeviceCheckpoint,
+  hasDeviceCheckpoint,
+  removeDeviceCheckpoint,
+} from "./device-recovery";
+const user = "00000000-0000-4000-8000-000000000001",
+  business = "00000000-0000-4000-8000-000000000002";
+function storage(): Storage {
+  const m = new Map<string, string>();
+  return {
+    get length() {
+      return m.size;
+    },
+    clear() {
+      m.clear();
+    },
+    getItem: (k) => m.get(k) ?? null,
+    key: (i) => [...m.keys()][i] ?? null,
+    setItem: (k, v) => {
+      m.set(k, v);
+    },
+    removeItem: (k) => {
+      m.delete(k);
+    },
+  };
+}
+const expense = businessWriteInput.parse({
+  kind: "expense",
+  user_id: user,
+  request_id: user,
+  payload: {
+    business_id: business,
+    title: "Secret fixture",
+    amount_minor: 100,
+    payment_method: "cash",
+  },
+});
+const cash = businessWriteInput.parse({
+  kind: "cash",
+  user_id: user,
+  request_id: business,
+  payload: { business_id: business, account_id: user, tx_type: "inflow", amount_minor: 100 },
+});
+it("stops on failure, clears only acknowledged records and preserves idempotency", async () => {
+  const s = storage();
+  storeBusinessWrite(s, expense);
+  storeBusinessWrite(s, cash);
+  const calls: string[] = [];
+  const result = await syncWorkspace({
+    storage: s,
+    user,
+    business,
+    allowed: ["expense", "cash"],
+    active: () => true,
+    online: () => true,
+    postPos: async () => ({ id: "pos" }),
+    post: async (write) => {
+      calls.push(write.request_id);
+      if (write.kind === "cash") throw Error("network");
+      return { id: "ok" };
+    },
+  });
+  expect(result).toEqual({ confirmed: 1, blocked: "cash" });
+  expect(calls).toEqual([user, business]);
+  expect(readBusinessWrite(s, user, business, "expense")).toBeNull();
+  expect(readBusinessWrite(s, user, business, "cash")).toEqual(cash);
+});
+it("does not post revoked kinds or clear a replaced slot; stops when workspace changes", async () => {
+  const s = storage();
+  storeBusinessWrite(s, expense);
+  storeBusinessWrite(s, cash);
+  expect(pendingWorkspaceKinds(s, user, business, ["cash"])).toEqual(["cash"]);
+  let active = true;
+  const replacement = businessWriteInput.parse({ ...expense, request_id: business });
+  await syncWorkspace({
+    storage: s,
+    user,
+    business,
+    allowed: ["expense", "cash"],
+    active: () => active,
+    online: () => true,
+    postPos: async () => ({ id: "pos" }),
+    post: async () => {
+      storeBusinessWrite(s, replacement);
+      active = false;
+      return { id: "ok" };
+    },
+  });
+  expect(readBusinessWrite(s, user, business, "expense")).toEqual(replacement);
+  expect(readBusinessWrite(s, user, business, "cash")).toEqual(cash);
+});
+it("encrypted checkpoint survives a fresh tab, rejects replacement and wrong passphrase", async () => {
+  const s = storage(),
+    device = storage(),
+    fresh = storage();
+  storeBusinessWrite(s, expense);
+  const pass = "long test passphrase";
+  await saveDeviceCheckpoint(s, device, user, business, ["expense"], pass);
+  expect(device.getItem(device.key(0)!)).not.toContain("Secret fixture");
+  expect(hasDeviceCheckpoint(device, user, business)).toBe(true);
+  await expect(saveDeviceCheckpoint(s, device, user, business, ["expense"], pass)).rejects.toThrow(
+    /already exists/,
+  );
+  await expect(
+    restoreDeviceCheckpoint(fresh, device, user, business, ["expense"], "wrong passphrase"),
+  ).rejects.toThrow();
+  expect(await restoreDeviceCheckpoint(fresh, device, user, business, ["expense"], pass)).toBe(1);
+  expect(readBusinessWrite(fresh, user, business, "expense")).toEqual(expense);
+  removeDeviceCheckpoint(device, user, business);
+  expect(hasDeviceCheckpoint(device, user, business)).toBe(false);
+});

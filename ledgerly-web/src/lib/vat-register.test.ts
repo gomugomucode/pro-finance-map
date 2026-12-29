@@ -19,7 +19,7 @@ it("uses Nepal local date and preserves recorded tax without inferring a taxable
     tax: 1300,
     net: 10000,
     taxId: "123456789",
-    review: "",
+    review: "Historical identity unavailable (current record only)",
   });
   expect(row.bs).toContain("BS");
 });
@@ -62,4 +62,27 @@ it("labels dates outside BS coverage rather than guessing a month", () => {
     vatRegister([{ ...base, issued_at: "2024-01-01T00:00:00Z" }], [], []),
   );
   expect(month.period).toBe("2024-01 AD (BS unavailable)");
+});
+
+it("uses posting identity even after the master record changes, without inventing absent PAN", () => {
+  const [row] = vatRegister(
+    [base],
+    [],
+    [{ id: "party", tax_number: "new" }],
+    [{ id: "sale", document_kind: "sale", party_name: "Original", tax_id: "old" }],
+  );
+  expect(row).toMatchObject({
+    taxId: "old",
+    party: "Original",
+    identitySource: "At posting",
+    review: "",
+  });
+  const [missing] = vatRegister(
+    [base],
+    [],
+    [{ id: "party", tax_number: "new" }],
+    [{ id: "sale", document_kind: "sale", party_name: null, tax_id: null }],
+  );
+  expect(missing.taxId).toBe("");
+  expect(missing.review).toContain("PAN/VAT unavailable");
 });

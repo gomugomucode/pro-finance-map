@@ -1,3 +1,4 @@
+import { WorkspaceSync } from "@/components/WorkspaceSync";
 import { PendingRecovery } from "@/components/PendingRecovery";
 import type { RecoveryKind } from "@/lib/offline-recovery";
 import { hasPendingBusinessWrite, clearPendingBusinessWrites } from "@/lib/business-write-sync";
@@ -288,7 +289,7 @@ function AppLayout() {
       if (
         (hasPendingPos(sessionStorage) || hasPendingBusinessWrite(sessionStorage)) &&
         !window.confirm(
-          "Pending business records are stored in this tab. Signing out clears them; check the ledger before discarding. Sign out?",
+          "Pending business records are stored in this tab. Signing out clears them; save an encrypted checkpoint first if needed. An existing encrypted device checkpoint remains until removed. Sign out?",
         )
       )
         return;
@@ -810,6 +811,21 @@ function AppLayout() {
                   business={activeBusinessId}
                   allowed={recoveryKinds}
                   onRestored={() => setRecoveryRevision((n) => n + 1)}
+                />
+              )}
+            {!isPersonalMode &&
+              pathname === "/business" &&
+              profile?.id &&
+              activeBusinessId &&
+              recoveryKinds.length > 0 && (
+                <WorkspaceSync
+                  key={profile.id + activeBusinessId + recoveryKinds.join() + recoveryRevision}
+                  user={profile.id}
+                  business={activeBusinessId}
+                  allowed={recoveryKinds}
+                  onSynced={() => {
+                    /* dashboard queries are invalidated by WorkspaceSync */
+                  }}
                 />
               )}
             <Outlet key={(activeBusinessId ?? "no-business") + ":" + recoveryRevision} />

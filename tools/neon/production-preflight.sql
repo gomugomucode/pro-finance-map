@@ -4,7 +4,7 @@ with required(name) as (values
   ('businesses'),('business_members'),('business_settings'),('products'),('stock_movements'),
   ('parties'),('sales'),('sales_items'),('purchases'),('purchase_items'),('business_expenses'),
   ('ledger_entries'),('business_accounts'),('account_transactions'),('business_write_requests'),
-  ('pos_sync_requests')
+  ('pos_sync_requests'),('vat_identity_snapshots')
 ), required_functions(signature) as (values
   ('public.sync_business_write(uuid,uuid,text,jsonb)'),
   ('public.sync_pos_sale(uuid,uuid,jsonb)'),
