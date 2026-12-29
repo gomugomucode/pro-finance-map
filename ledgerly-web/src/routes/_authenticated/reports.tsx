@@ -485,6 +485,7 @@ function ReportsContent({
             purchases={data.purchases}
             parties={[...data.customers, ...data.suppliers]}
             identities={data.vatIdentities}
+            rates={data.vatRates}
             currency={currency}
             canExport={canExport}
           />
