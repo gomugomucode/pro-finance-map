@@ -60,3 +60,53 @@ export function vatRegister(sales: Document[], purchases: Document[], parties: P
     ...purchases.map((p) => row(p, "Purchase")),
   ].sort((a, b) => b.ad.localeCompare(a.ad) || a.id.localeCompare(b.id));
 }
+
+/** Monthly Nepal calendar review. Never infer filing liability or deductible input tax. */
+export function vatMonthlyReview(rows: ReturnType<typeof vatRegister>) {
+  type Summary = {
+    period: string;
+    sales: number;
+    salesTax: number;
+    purchases: number;
+    purchaseTax: number;
+    activeCount: number;
+    reviewCount: number;
+    excludedCount: number;
+  };
+  const months = new Map<string, Summary>();
+  function safeAdd(a: number, b: number) {
+    const result = a + b;
+    if (!Number.isSafeInteger(result)) throw new Error("VAT monthly total exceeds safe integer");
+    return result;
+  }
+  for (const row of rows) {
+    // Dates outside the verified BS calendar are explicitly grouped as Gregorian fallbacks.
+    const period = /^\d{4}-\d{2}-\d{2} BS$/.test(row.bs)
+      ? row.bs.slice(0, 7) + " BS"
+      : row.ad.slice(0, 7) + " AD (BS unavailable)";
+    const s = months.get(period) ?? {
+      period,
+      sales: 0,
+      salesTax: 0,
+      purchases: 0,
+      purchaseTax: 0,
+      activeCount: 0,
+      reviewCount: 0,
+      excludedCount: 0,
+    };
+    if (row.review) s.reviewCount++;
+    if (!row.active) s.excludedCount++;
+    else {
+      s.activeCount++;
+      if (row.kind === "Sale") {
+        s.sales = safeAdd(s.sales, row.total);
+        s.salesTax = safeAdd(s.salesTax, row.tax);
+      } else {
+        s.purchases = safeAdd(s.purchases, row.total);
+        s.purchaseTax = safeAdd(s.purchaseTax, row.tax);
+      }
+    }
+    months.set(period, s);
+  }
+  return [...months.values()];
+}

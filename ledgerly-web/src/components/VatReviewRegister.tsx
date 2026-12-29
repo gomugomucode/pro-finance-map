@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { vatRegister } from "@/lib/vat-register";
+import { vatRegister, vatMonthlyReview } from "@/lib/vat-register";
 import { downloadCsvFile } from "@/lib/csv-export";
 import { Button } from "@/components/ui/button";
 import { formatNepaliNumber } from "@/lib/business-accounting";
@@ -20,21 +20,103 @@ export function VatReviewRegister({
 }) {
   const [page, setPage] = useState(0);
   let rows: ReturnType<typeof vatRegister>;
+  let months: ReturnType<typeof vatMonthlyReview>;
   try {
     rows = vatRegister(sales, purchases, parties);
+    months = vatMonthlyReview(rows);
   } catch {
     return <p role="alert">VAT register unavailable: invalid recorded document data.</p>;
   }
   const current = Math.min(page, Math.max(0, Math.ceil(rows.length / 50) - 1));
   const money = (n: number) => formatNepaliNumber(n, currency);
   return (
-    <section className="space-y-3 rounded-xl border p-4" aria-label="VAT review register">
+    <section className="space-y-3 min-w-0 rounded-xl border p-4" aria-label="VAT review register">
       <h2 className="font-semibold">Nepal VAT review register</h2>
       <p className="text-sm text-muted-foreground">
         Draft reconciliation only, not an IRD return. PAN/VAT is the current party record, not a
         historical snapshot. Zero-tax documents require classification; purchase tax is not
         necessarily eligible for credit. Reversals remain visible for review.
       </p>
+      <section className="space-y-2 min-w-0" aria-label="Monthly VAT reconciliation">
+        <h3 className="font-medium">Monthly VAT reconciliation</h3>
+        <p className="text-sm text-muted-foreground">
+          Based on the selected report range, not necessarily complete months. Reversed records are
+          excluded from totals. Purchase tax is recorded tax, not approved input credit.
+        </p>
+        {canExport && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              downloadCsvFile("nepal-monthly-vat-review.csv", [
+                [
+                  "Period",
+                  "Sales gross",
+                  "Recorded sales VAT",
+                  "Purchases gross",
+                  "Recorded purchase VAT",
+                  "Active documents",
+                  "Documents needing review",
+                  "Excluded documents",
+                ],
+                ...months.map((m) => [
+                  m.period,
+                  m.sales / 100,
+                  m.salesTax / 100,
+                  m.purchases / 100,
+                  m.purchaseTax / 100,
+                  m.activeCount,
+                  m.reviewCount,
+                  m.excludedCount,
+                ]),
+              ])
+            }
+          >
+            Export monthly reconciliation
+          </Button>
+        )}
+        <div
+          className="overflow-x-auto"
+          tabIndex={0}
+          role="region"
+          aria-label="Scrollable monthly reconciliation"
+        >
+          <table className="w-full text-sm whitespace-nowrap text-left">
+            <thead>
+              <tr>
+                {[
+                  "Period",
+                  "Sales gross",
+                  "Sales VAT",
+                  "Purchases gross",
+                  "Purchase VAT",
+                  "Active",
+                  "Review",
+                  "Excluded",
+                ].map((h) => (
+                  <th className="p-2" key={h} scope="col">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {months.map((m) => (
+                <tr className="border-t" key={m.period}>
+                  <td className="p-2">{m.period}</td>
+                  <td className="p-2">{money(m.sales)}</td>
+                  <td className="p-2">{money(m.salesTax)}</td>
+                  <td className="p-2">{money(m.purchases)}</td>
+                  <td className="p-2">{money(m.purchaseTax)}</td>
+                  <td className="p-2">{m.activeCount}</td>
+                  <td className="p-2">{m.reviewCount}</td>
+                  <td className="p-2">{m.excludedCount}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
       {canExport && (
         <Button
           variant="outline"

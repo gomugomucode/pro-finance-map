@@ -110,3 +110,50 @@ it("recovers queued sales and payments without weakening role or timestamp valid
     }).success,
   ).toBe(false);
 });
+
+it("recovers stock, transfer and cash slots; rejects unsafe supplied costs and timestamps", async () => {
+  const source = storage(),
+    target = storage();
+  const stock = {
+    kind: "stock",
+    user_id: user,
+    request_id: user,
+    payload: { business_id: business, product_id: user, direction: "in", quantity: 2 },
+  };
+  const transfer = {
+    kind: "transfer",
+    user_id: user,
+    request_id: business,
+    payload: {
+      business_id: business,
+      from_account_id: user,
+      to_account_id: business,
+      amount_minor: 200,
+    },
+  };
+  const cash = {
+    kind: "cash",
+    user_id: user,
+    request_id: user,
+    payload: { business_id: business, account_id: user, tx_type: "inflow", amount_minor: 100 },
+  };
+  for (const w of [stock, transfer, cash]) storeBusinessWrite(source, businessWriteInput.parse(w));
+  const kinds: RecoveryKind[] = ["stock", "transfer", "cash"];
+  const encrypted = await exportRecovery(source, user, business, kinds, pass);
+  const data = await decryptRecovery(encrypted, user, business, kinds, pass);
+  expect(restoreRecovery(target, data, user, business, kinds)).toBe(3);
+  expect(readBusinessWrite(target, user, business, "cash")).toEqual(cash);
+  await expect(decryptRecovery(encrypted, user, business, ["stock"], pass)).rejects.toThrow(
+    /Current role/,
+  );
+  expect(
+    businessWriteInput.safeParse({ ...stock, payload: { ...stock.payload, unit_cost_minor: 0 } })
+      .success,
+  ).toBe(false);
+  expect(
+    businessWriteInput.safeParse({
+      ...transfer,
+      payload: { ...transfer.payload, occurred_at: "2026-01-01" },
+    }).success,
+  ).toBe(false);
+});

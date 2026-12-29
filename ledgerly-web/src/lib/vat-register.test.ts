@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { vatRegister } from "./vat-register";
+import { vatRegister, vatMonthlyReview } from "./vat-register";
 const base = {
   id: "sale",
   status: "paid",
@@ -37,4 +37,29 @@ it("keeps reversals and flags unclassified zero taxes and missing tax IDs, exclu
 it("fails closed on corrupt or unsafe monetary values", () => {
   for (const total_minor of [null, "", -1, 1.2, Number.MAX_SAFE_INTEGER + 1, 0])
     expect(() => vatRegister([{ ...base, total_minor }], [], [])).toThrow();
+});
+
+it("groups Nepal BS months, excludes reversals from amounts and keeps review counts", () => {
+  const rows = vatRegister(
+    [base, { ...base, id: "returned", status: "returned" }],
+    [{ ...base, id: "purchase", billed_at: base.issued_at, tax_minor: 0 }],
+    [],
+  );
+  const [month] = vatMonthlyReview(rows);
+  expect(month.period).toMatch(/^\d{4}-\d{2} BS$/);
+  expect(month).toMatchObject({
+    sales: 11300,
+    salesTax: 1300,
+    purchases: 11300,
+    purchaseTax: 0,
+    activeCount: 2,
+    excludedCount: 1,
+    reviewCount: 3,
+  });
+});
+it("labels dates outside BS coverage rather than guessing a month", () => {
+  const [month] = vatMonthlyReview(
+    vatRegister([{ ...base, issued_at: "2024-01-01T00:00:00Z" }], [], []),
+  );
+  expect(month.period).toBe("2024-01 AD (BS unavailable)");
 });

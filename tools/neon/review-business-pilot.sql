@@ -47,7 +47,7 @@ begin
     raise exception 'Pilot access denied' using errcode='42501';
   end if;
   if _kind='pos' then return public.sync_pos_sale(_business_id,_request_id,_payload); end if;
-  if _kind in ('purchase','expense','sale','payment') then return public.sync_business_write(_business_id,_request_id,_kind,_payload); end if;
+  if _kind in ('purchase','expense','sale','payment','stock','transfer','cash') then return public.sync_business_write(_business_id,_request_id,_kind,_payload); end if;
   raise exception 'Unsupported pilot posting';
 end $$;
 revoke all on function public.review_pilot_post(uuid,uuid,text,jsonb) from public, anonymous, authenticated;

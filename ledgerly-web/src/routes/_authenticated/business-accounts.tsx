@@ -1,12 +1,13 @@
+import { useProfile } from "@/hooks/useProfile";
+import { useBusinessWrite } from "@/hooks/useBusinessWrite";
+import { PendingBusinessWrite } from "@/components/PendingBusinessWrite";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createBusinessAccount,
   listBusinessAccounts,
-  recordAccountManualTx,
   toggleReconcileAccountTx,
-  transferBusinessFunds,
 } from "@/lib/finance.functions";
 import { formatNepaliNumber } from "@/lib/business-accounting";
 import { toMinor } from "@/lib/money";
@@ -31,6 +32,7 @@ export const Route = createFileRoute("/_authenticated/business-accounts")({
 });
 
 function BusinessAccountsRoute() {
+  const { profile } = useProfile();
   const [addOpen, setAddOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
@@ -40,6 +42,7 @@ function BusinessAccountsRoute() {
       title="Business Accounts"
       subtitle="Monitor cash-in-hand, bank accounts, wallets, transfers, and transaction reconciliation."
       requiredPermission="accounts:read"
+      actionPermission="accounts:write"
       actions={
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={() => setManualOpen(true)}>
@@ -54,24 +57,31 @@ function BusinessAccountsRoute() {
         </div>
       }
     >
-      {({ businessId, currency, can }) => (
-        <BusinessAccountsContent
-          businessId={businessId}
-          currency={currency}
-          canWrite={can("accounts:write")}
-          addOpen={addOpen}
-          setAddOpen={setAddOpen}
-          transferOpen={transferOpen}
-          setTransferOpen={setTransferOpen}
-          manualOpen={manualOpen}
-          setManualOpen={setManualOpen}
-        />
-      )}
+      {({ businessId, currency, can }) =>
+        profile?.id ? (
+          <BusinessAccountsContent
+            userId={profile.id}
+            key={profile.id + businessId}
+            businessId={businessId}
+            currency={currency}
+            canWrite={can("accounts:write")}
+            addOpen={addOpen}
+            setAddOpen={setAddOpen}
+            transferOpen={transferOpen}
+            setTransferOpen={setTransferOpen}
+            manualOpen={manualOpen}
+            setManualOpen={setManualOpen}
+          />
+        ) : (
+          <p role="status">Checking signed-in user…</p>
+        )
+      }
     </BusinessPageShell>
   );
 }
 
 function BusinessAccountsContent({
+  userId,
   businessId,
   currency,
   canWrite,
@@ -82,6 +92,7 @@ function BusinessAccountsContent({
   manualOpen,
   setManualOpen,
 }: {
+  userId: string;
   businessId: string;
   currency: string;
   canWrite: boolean;
@@ -93,6 +104,11 @@ function BusinessAccountsContent({
   setManualOpen: (v: boolean) => void;
 }) {
   const queryClient = useQueryClient();
+  const transferQueue = useBusinessWrite(userId, businessId, "transfer");
+  const cashQueue = useBusinessWrite(userId, businessId, "cash");
+  const invalidatePosted = async () => {
+    await queryClient.invalidateQueries({ predicate: (q) => q.queryKey.includes(businessId) });
+  };
   const [search, setSearch] = useState("");
   const [accName, setAccName] = useState("");
   const [accType, setAccType] = useState<"cash" | "bank" | "wallet">("bank");
@@ -140,17 +156,22 @@ function BusinessAccountsContent({
   });
 
   const transferMutation = useMutation({
+    networkMode: "always",
     mutationFn: () =>
-      transferBusinessFunds({
-        data: {
-          business_id: businessId,
-          from_account_id: fromId,
-          to_account_id: toId,
-          amount_minor: toMinor(Number(txAmount) || 0),
-          note: txNote || null,
-        },
+      transferQueue.submit({
+        business_id: businessId,
+        from_account_id: fromId,
+        to_account_id: toId,
+        amount_minor: toMinor(Number(txAmount) || 0),
+        note: txNote || null,
       }),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (!result) {
+        toast.info("Saved in this tab; sync after reconnecting.");
+        setTransferOpen(false);
+        return;
+      }
+      await invalidatePosted();
       await queryClient.invalidateQueries({ queryKey: ["business_accounts", businessId] });
       toast.success("Funds transferred.");
       setTransferOpen(false);
@@ -161,17 +182,22 @@ function BusinessAccountsContent({
   });
 
   const manualMutation = useMutation({
+    networkMode: "always",
     mutationFn: () =>
-      recordAccountManualTx({
-        data: {
-          business_id: businessId,
-          account_id: manAccId || accounts[0]?.id,
-          tx_type: manType,
-          amount_minor: toMinor(Number(manAmount) || 0),
-          note: manNote || null,
-        },
+      cashQueue.submit({
+        business_id: businessId,
+        account_id: manAccId || accounts[0]?.id,
+        tx_type: manType,
+        amount_minor: toMinor(Number(manAmount) || 0),
+        note: manNote || null,
       }),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (!result) {
+        toast.info("Saved in this tab; sync after reconnecting.");
+        setManualOpen(false);
+        return;
+      }
+      await invalidatePosted();
       await queryClient.invalidateQueries({ queryKey: ["business_accounts", businessId] });
       await queryClient.invalidateQueries({ queryKey: ["business_dashboard", businessId] });
       toast.success("Cashflow entry recorded.");
@@ -257,6 +283,16 @@ function BusinessAccountsContent({
 
   return (
     <div className="space-y-6">
+      {canWrite && (
+        <PendingBusinessWrite queue={cashQueue} canWrite={canWrite} onSynced={invalidatePosted} />
+      )}
+      {canWrite && (
+        <PendingBusinessWrite
+          queue={transferQueue}
+          canWrite={canWrite}
+          onSynced={invalidatePosted}
+        />
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {accounts.map((a) => (
           <KpiCard
@@ -385,7 +421,16 @@ function BusinessAccountsContent({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={transferOpen && canWrite} onOpenChange={setTransferOpen}>
+      <Dialog
+        open={
+          transferOpen &&
+          canWrite &&
+          transferQueue.ready &&
+          !transferQueue.pending &&
+          !transferQueue.error
+        }
+        onOpenChange={setTransferOpen}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Transfer Funds</DialogTitle>
@@ -446,14 +491,26 @@ function BusinessAccountsContent({
                 placeholder="Cash deposit to bank"
               />
             </div>
-            <Button type="submit" className="w-full">
+            <Button
+              type="submit"
+              disabled={
+                transferMutation.isPending ||
+                !transferQueue.ready ||
+                !!transferQueue.pending ||
+                !!transferQueue.error
+              }
+              className="w-full"
+            >
               Complete Transfer
             </Button>
           </form>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={manualOpen && canWrite} onOpenChange={setManualOpen}>
+      <Dialog
+        open={manualOpen && canWrite && cashQueue.ready && !cashQueue.pending && !cashQueue.error}
+        onOpenChange={setManualOpen}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Record Direct Cash Inflow / Outflow</DialogTitle>
@@ -513,7 +570,16 @@ function BusinessAccountsContent({
                 placeholder="Owner capital, cash withdrawal, etc."
               />
             </div>
-            <Button type="submit" disabled={manualMutation.isPending} className="w-full">
+            <Button
+              type="submit"
+              disabled={
+                manualMutation.isPending ||
+                !cashQueue.ready ||
+                !!cashQueue.pending ||
+                !!cashQueue.error
+              }
+              className="w-full"
+            >
               Record Entry
             </Button>
           </form>

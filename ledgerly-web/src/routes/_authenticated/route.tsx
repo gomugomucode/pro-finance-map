@@ -195,6 +195,8 @@ function AppLayout() {
   if (can("expenses:read") && can("expenses:write")) recoveryKinds.push("expense");
   if (can("sales:read") && can("sales:write")) recoveryKinds.push("sale");
   if (can("parties:read") && can("parties:write")) recoveryKinds.push("payment");
+  if (can("inventory:read") && can("inventory:write")) recoveryKinds.push("stock");
+  if (can("accounts:read") && can("accounts:write")) recoveryKinds.push("transfer", "cash");
 
   const quickActions = availableBusinessWorkflows(
     can,
@@ -792,9 +794,16 @@ function AppLayout() {
               profile?.id &&
               activeBusinessId &&
               recoveryKinds.length > 0 &&
-              ["/business", "/pos", "/purchases", "/expenses", "/sales", "/parties"].includes(
-                pathname,
-              ) && (
+              [
+                "/business",
+                "/pos",
+                "/purchases",
+                "/expenses",
+                "/sales",
+                "/parties",
+                "/inventory",
+                "/business-accounts",
+              ].includes(pathname) && (
                 <PendingRecovery
                   key={profile.id + activeBusinessId + recoveryKinds.join()}
                   user={profile.id}

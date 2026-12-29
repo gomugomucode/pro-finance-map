@@ -2,7 +2,8 @@ import { z } from "zod";
 import { pendingPosKey, readPendingPos, posSyncInput } from "./pos-sync";
 import { writeKey, readBusinessWrite, businessWriteInput } from "./business-write-sync";
 
-export type RecoveryKind = "pos" | "purchase" | "expense" | "sale" | "payment";
+export type RecoveryKind =
+  "pos" | "purchase" | "expense" | "sale" | "payment" | "stock" | "transfer" | "cash";
 const pos = posSyncInput
   .extend({ queued_at: z.string().datetime(), attempted: z.boolean() })
   .strict();
@@ -15,6 +16,9 @@ const payload = z
     expense: businessWriteInput.nullable(),
     sale: businessWriteInput.nullable().default(null),
     payment: businessWriteInput.nullable().default(null),
+    stock: businessWriteInput.nullable().default(null),
+    transfer: businessWriteInput.nullable().default(null),
+    cash: businessWriteInput.nullable().default(null),
   })
   .strict();
 type Payload = z.infer<typeof payload>;
@@ -23,7 +27,7 @@ const envelope = z
     v: z.literal(1),
     salt: z.string().length(24),
     iv: z.string().length(16),
-    cipher: z.string().max(1500000),
+    cipher: z.string().max(2200000),
   })
   .strict();
 const enc = new TextEncoder();
@@ -62,15 +66,41 @@ function validate(
     throw new Error("Recovery file belongs to a different account or business.");
   if (p.pos && (p.pos.user_id !== user || p.pos.business_id !== business))
     throw new Error("Invalid pending sale scope.");
-  for (const kind of ["purchase", "expense", "sale", "payment"] as const) {
+  for (const kind of [
+    "purchase",
+    "expense",
+    "sale",
+    "payment",
+    "stock",
+    "transfer",
+    "cash",
+  ] as const) {
     const w = p[kind];
     if (w && (w.kind !== kind || w.user_id !== user || w.payload.business_id !== business))
       throw new Error("Invalid pending write scope.");
   }
-  for (const kind of ["pos", "purchase", "expense", "sale", "payment"] as const)
+  for (const kind of [
+    "pos",
+    "purchase",
+    "expense",
+    "sale",
+    "payment",
+    "stock",
+    "transfer",
+    "cash",
+  ] as const)
     if (p[kind] && !allowed.includes(kind))
       throw new Error("Current role cannot access a record in this recovery file.");
-  if (!p.pos && !p.purchase && !p.expense && !p.sale && !p.payment)
+  if (
+    !p.pos &&
+    !p.purchase &&
+    !p.expense &&
+    !p.sale &&
+    !p.payment &&
+    !p.stock &&
+    !p.transfer &&
+    !p.cash
+  )
     throw new Error("No pending records to recover.");
   return p;
 }
@@ -90,6 +120,9 @@ export async function exportRecovery(
       expense: readBusinessWrite(storage, user, business, "expense"),
       sale: readBusinessWrite(storage, user, business, "sale"),
       payment: readBusinessWrite(storage, user, business, "payment"),
+      stock: readBusinessWrite(storage, user, business, "stock"),
+      transfer: readBusinessWrite(storage, user, business, "transfer"),
+      cash: readBusinessWrite(storage, user, business, "cash"),
     },
     user,
     business,
@@ -108,7 +141,7 @@ export async function exportRecovery(
     iv: b64(iv),
     cipher: b64(new Uint8Array(ciphertext)),
   });
-  if (result.length > 1500000) throw new Error("Recovery file is too large.");
+  if (result.length > 2200000) throw new Error("Recovery file is too large.");
   return result;
 }
 export async function decryptRecovery(
@@ -118,7 +151,7 @@ export async function decryptRecovery(
   allowed: readonly RecoveryKind[],
   pass: string,
 ) {
-  if (raw.length > 1600000) throw new Error("Recovery file is too large.");
+  if (raw.length > 2300000) throw new Error("Recovery file is too large.");
   const e = envelope.parse(JSON.parse(raw));
   const salt = bytes(e.salt),
     iv = bytes(e.iv);
@@ -145,6 +178,9 @@ export function restoreRecovery(
     [writeKey(user, business, "expense"), p.expense],
     [writeKey(user, business, "sale"), p.sale],
     [writeKey(user, business, "payment"), p.payment],
+    [writeKey(user, business, "stock"), p.stock],
+    [writeKey(user, business, "transfer"), p.transfer],
+    [writeKey(user, business, "cash"), p.cash],
   ];
   const writes = entries
     .filter(([, v]) => v !== null)

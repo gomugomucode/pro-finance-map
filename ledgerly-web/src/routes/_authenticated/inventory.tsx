@@ -1,9 +1,11 @@
+import { useProfile } from "@/hooks/useProfile";
+import { useBusinessWrite } from "@/hooks/useBusinessWrite";
+import { PendingBusinessWrite } from "@/components/PendingBusinessWrite";
 import { createFileRoute } from "@tanstack/react-router";
 import { validateCreateSearch } from "@/lib/business-workflows";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  adjustProductStock,
   createProduct,
   createProductCategory,
   listProducts,
@@ -38,6 +40,7 @@ export const Route = createFileRoute("/_authenticated/inventory")({
 });
 
 function InventoryRoute() {
+  const { profile } = useProfile();
   const { create } = Route.useSearch();
   const navigate = Route.useNavigate();
   const addOpen = create === true;
@@ -57,26 +60,34 @@ function InventoryRoute() {
         </Button>
       }
     >
-      {({ businessId, currency, can }) => (
-        <InventoryContent
-          businessId={businessId}
-          currency={currency}
-          canWrite={can("inventory:write")}
-          addOpen={addOpen}
-          setAddOpen={setAddOpen}
-        />
-      )}
+      {({ businessId, currency, can }) =>
+        profile?.id ? (
+          <InventoryContent
+            userId={profile.id}
+            key={profile.id + businessId}
+            businessId={businessId}
+            currency={currency}
+            canWrite={can("inventory:write")}
+            addOpen={addOpen}
+            setAddOpen={setAddOpen}
+          />
+        ) : (
+          <p role="status">Checking signed-in user…</p>
+        )
+      }
     </BusinessPageShell>
   );
 }
 
 function InventoryContent({
+  userId,
   businessId,
   currency,
   canWrite,
   addOpen,
   setAddOpen,
 }: {
+  userId: string;
   businessId: string;
   currency: string;
   canWrite: boolean;
@@ -84,6 +95,10 @@ function InventoryContent({
   setAddOpen: (v: boolean) => void;
 }) {
   const queryClient = useQueryClient();
+  const stockQueue = useBusinessWrite(userId, businessId, "stock");
+  const invalidatePosted = async () => {
+    await queryClient.invalidateQueries({ predicate: (q) => q.queryKey.includes(businessId) });
+  };
   const [importOpen, setImportOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("all");
@@ -208,17 +223,22 @@ function InventoryContent({
   });
 
   const adjustMutation = useMutation({
+    networkMode: "always",
     mutationFn: () =>
-      adjustProductStock({
-        data: {
-          business_id: businessId,
-          product_id: adjustProd.id,
-          direction: adjDir,
-          quantity: Number(adjQty),
-          note: adjNote || null,
-        },
+      stockQueue.submit({
+        business_id: businessId,
+        product_id: adjustProd.id,
+        direction: adjDir,
+        quantity: Number(adjQty),
+        note: adjNote || null,
       }),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (!result) {
+        toast.info("Saved in this tab; sync after reconnecting.");
+        setAdjustProd(null);
+        return;
+      }
+      await invalidatePosted();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["business_products", businessId] }),
         queryClient.invalidateQueries({ queryKey: ["pos_catalog", businessId] }),
@@ -367,6 +387,7 @@ function InventoryContent({
               size="sm"
               variant="outline"
               className="h-7 text-xs"
+              disabled={!stockQueue.ready || !!stockQueue.pending || !!stockQueue.error}
               onClick={() => setAdjustProd(p)}
             >
               <ArrowUpDown className="mr-1 h-3 w-3" /> Adjust
@@ -435,6 +456,9 @@ function InventoryContent({
 
   return (
     <div className="space-y-6">
+      {canWrite && (
+        <PendingBusinessWrite queue={stockQueue} canWrite={canWrite} onSynced={invalidatePosted} />
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label="Total Products"
@@ -602,7 +626,12 @@ function InventoryContent({
                       >
                         <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => setAdjustProd(p)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={!stockQueue.ready || !!stockQueue.pending || !!stockQueue.error}
+                        onClick={() => setAdjustProd(p)}
+                      >
                         <ArrowUpDown className="mr-1.5 h-3.5 w-3.5" /> Adjust Stock
                       </Button>
                       <Button
@@ -962,7 +991,16 @@ function InventoryContent({
         />
       )}
 
-      <Dialog open={Boolean(adjustProd)} onOpenChange={(o) => !o && setAdjustProd(null)}>
+      <Dialog
+        open={
+          Boolean(adjustProd) &&
+          canWrite &&
+          stockQueue.ready &&
+          !stockQueue.pending &&
+          !stockQueue.error
+        }
+        onOpenChange={(o) => !o && setAdjustProd(null)}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Adjust Stock — {adjustProd?.name}</DialogTitle>
@@ -1006,7 +1044,16 @@ function InventoryContent({
                 placeholder="Damaged, recount, etc."
               />
             </div>
-            <Button type="submit" disabled={adjustMutation.isPending} className="w-full">
+            <Button
+              type="submit"
+              disabled={
+                adjustMutation.isPending ||
+                !stockQueue.ready ||
+                !!stockQueue.pending ||
+                !!stockQueue.error
+              }
+              className="w-full"
+            >
               Apply Adjustment
             </Button>
           </form>
