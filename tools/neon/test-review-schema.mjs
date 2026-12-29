@@ -96,6 +96,7 @@ try {
   await db.exec("reset role");
   const product=(await one("insert into public.products(business_id,name,current_stock,selling_price_minor,purchase_price_minor,tax_rate_bps) values($1,'Synthetic stock',5,1000,500,0) returning id",[biz])).id;
   const party=(await one("insert into public.parties(business_id,name,type) values($1,'Synthetic party','both') returning id",[biz])).id;
+  const account=(await one("insert into public.business_accounts(business_id,name,account_type) values($1,'Synthetic cash','cash') returning id",[biz])).id;
   const pos=JSON.stringify({party_id:party,account_id:null,paid_minor:0,payment_method:'credit',due_date:null,items:[{product_id:product,item_name:'Synthetic stock',quantity:1,unit_price_minor:1000,discount_minor:0,tax_rate_bps:0}]});
   const purchase=JSON.stringify({business_id:biz,party_id:party,items:[{product_id:product,item_name:'Synthetic stock',quantity:2,unit_cost_minor:500,discount_minor:0,tax_rate_bps:0}],discount_minor:0,paid_minor:0,payment_method:'credit',account_id:null});
   await db.exec(`set role authenticated; set request.jwt.claim.sub = '${users.owner}'`);
@@ -104,8 +105,15 @@ try {
     assert.equal((await one("select review_pilot_post($1,$2,$3,$4::jsonb) id",[biz,id,kind,payload])).id,first);
   }
   assert.equal((await one("select review_pilot_summary($1) result",[biz])).result.sales_minor,"1000");
+  const sale=JSON.stringify({business_id:biz,party_id:party,sale_type:"invoice",items:JSON.parse(pos).items,discount_minor:0,paid_minor:0,payment_method:"credit",account_id:null});
+  const saleId=(await one("select review_pilot_post($1,$2,'sale',$3::jsonb) id",[biz,'41111111-2222-4333-8444-555555555555',sale])).id;
+  assert.equal((await one("select review_pilot_post($1,$2,'sale',$3::jsonb) id",[biz,'41111111-2222-4333-8444-555555555555',sale])).id,saleId);
+  const payment=JSON.stringify({business_id:biz,party_id:party,account_id:account,sale_id:saleId,direction:"in",amount_minor:100,payment_method:"cash"});
+  const payId=(await one("select review_pilot_post($1,$2,'payment',$3::jsonb) id",[biz,'51111111-2222-4333-8444-555555555555',payment])).id;
+  assert.equal((await one("select review_pilot_post($1,$2,'payment',$3::jsonb) id",[biz,'51111111-2222-4333-8444-555555555555',payment])).id,payId);
   await db.exec("reset role");
-  assert.equal(Number((await one("select current_stock from public.products where id=$1",[product])).current_stock),6);
+  assert.equal(Number((await one("select current_stock from public.products where id=$1",[product])).current_stock),5);
+  assert.equal(Number((await one("select due_minor from public.sales where id=$1",[saleId])).due_minor),900);
   await db.exec("set role authenticated");
   for(const role of ['other','disabled','wrong-subject','unverified','unmapped','custom','cashier']){
     await db.exec(`set request.jwt.claim.sub = '${users[role]}'`);
@@ -114,6 +122,6 @@ try {
   await db.exec("reset role; set role anonymous; set request.jwt.claim.sub = ''");
   await assert.rejects(one("select review_pilot_workspaces()"),/permission denied/);
   await assert.rejects(one("select review_pilot_post(null,null,null,null)"),/permission denied/);
-  console.log("PASS Neon pilot: explicit allowlist, verified identity, active role, native retry-safe POS/purchase/expense and direct table denial");
+  console.log("PASS Neon pilot: explicit allowlist, verified identity, active role, native retry-safe POS/purchase/expense/sale/payment and direct table denial");
   console.log('PASS Neon checkpoint: owner, manager, cashier, accountant, custom, disabled, unmapped, wrong subject, unverified, unrelated tenant and anonymous denial; no base grants.');
 } finally {await db.close()}
