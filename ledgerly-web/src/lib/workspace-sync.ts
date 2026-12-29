@@ -23,6 +23,7 @@ type Options = {
   post: (write: BusinessWrite) => Promise<{ id: string }>;
   postPos: (entry: PendingPos) => Promise<{ id: string }>;
   onConfirmed?: (kind: RecoveryKind) => void;
+  expectedSlots?: ReadonlyMap<RecoveryKind, string>;
 };
 export function pendingWorkspaceKinds(
   storage: Storage,
@@ -38,16 +39,45 @@ export function pendingWorkspaceKinds(
         : readBusinessWrite(storage, user, business, kind)) !== null,
   );
 }
+/** Capture exactly the records reviewed by the user before arming reconnect sync. */
+export function snapshotWorkspace(
+  storage: Storage,
+  user: string,
+  business: string,
+  allowed: readonly RecoveryKind[],
+) {
+  return new Map(
+    pendingWorkspaceKinds(storage, user, business, allowed).map((kind) => [
+      kind,
+      storage.getItem(
+        kind === "pos" ? pendingPosKey(user, business) : writeKey(user, business, kind),
+      )!,
+    ]),
+  );
+}
 /** Server checks live identity, role, stock, accounting period and idempotency identity on every request. */
 export async function syncWorkspace(options: Options) {
   const { storage, user, business, allowed, active, online, post, postPos, onConfirmed } = options;
   const kinds = pendingWorkspaceKinds(storage, user, business, allowed);
+  if (
+    options.expectedSlots &&
+    (kinds.length !== options.expectedSlots.size ||
+      kinds.some(
+        (kind) =>
+          storage.getItem(
+            kind === "pos" ? pendingPosKey(user, business) : writeKey(user, business, kind),
+          ) !== options.expectedSlots!.get(kind),
+      ))
+  )
+    throw new Error("Pending records changed; review again.");
   let confirmed = 0;
   for (const kind of kinds) {
     if (!active() || !online()) break;
     const key = kind === "pos" ? pendingPosKey(user, business) : writeKey(user, business, kind);
     const original = storage.getItem(key);
     if (original === null) continue;
+    if (options.expectedSlots && original !== options.expectedSlots.get(kind))
+      return { confirmed, blocked: kind };
     let expected = original;
     try {
       let result;

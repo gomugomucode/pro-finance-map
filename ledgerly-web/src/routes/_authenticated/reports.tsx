@@ -1,3 +1,4 @@
+import { VatRateReview } from "@/components/VatRateReview";
 import { VatReviewRegister } from "@/components/VatReviewRegister";
 import { BsReportFilter } from "@/components/BsReportFilter";
 import { OutstandingAging } from "@/components/OutstandingAging";
@@ -477,6 +478,7 @@ function ReportsContent({
         </TabsList>
 
         <TabsContent value="vat" className="mt-4">
+          <VatRateReview data={data.vatRates} currency={currency} canExport={canExport} />
           <VatReviewRegister
             key={from + to}
             sales={data.sales}
