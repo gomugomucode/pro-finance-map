@@ -87,7 +87,8 @@ function attachSecurityHeaders(
   headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
   headers.set("X-Frame-Options", "DENY");
   headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (!headers.has("Referrer-Policy"))
+    headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   if (requestId) headers.set("X-Request-ID", requestId);
   if (correlationId) headers.set("X-Correlation-ID", correlationId);
@@ -165,6 +166,17 @@ export default {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       const normalized = await normalizeCatastrophicSsrResponse(response, request);
+      if (url.pathname === "/ledger-share" || url.pathname === "/api/ledger-share") {
+        const privateHeaders = new Headers(normalized.headers);
+        privateHeaders.set("Cache-Control", "private, no-store, max-age=0");
+        privateHeaders.set("Referrer-Policy", "no-referrer");
+        privateHeaders.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+        return attachSecurityHeaders(
+          new Response(normalized.body, { status: normalized.status, headers: privateHeaders }),
+          requestId,
+          correlationId,
+        );
+      }
       return attachSecurityHeaders(normalized, requestId, correlationId);
     } catch (error) {
       if (

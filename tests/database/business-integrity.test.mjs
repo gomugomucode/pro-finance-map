@@ -13,6 +13,7 @@ await db.exec(readFileSync(migrationDir+'/20261229051427_quotation_conversion.sq
 // Simulate permissive hosted default grants before applying the accounting lock.
 await db.exec("grant truncate on all tables in schema public to authenticated, anon");
 await db.exec(readFileSync(migrationDir+'/20261229090000_business_period_lock.sql','utf8'));
+await db.exec(readFileSync(migrationDir+'/20261229100000_party_statement_shares.sql','utf8'));
 assert.equal((await db.query("select has_table_privilege('authenticated','public.sales','truncate') as allowed")).rows[0].allowed,false);
 assert.equal((await db.query("select has_table_privilege('anon','public.business_period_events','truncate') as allowed")).rows[0].allowed,false);
 await db.exec(`set request.jwt.claim.sub = '${owner}';`);
@@ -203,4 +204,40 @@ await one("select * from set_business_period_lock($1,null,1,'Correct a posting')
 assert.equal((await one("select count(*)::int n from business_period_events where business_id=$1",[biz])).n,2);
 await one("select record_business_expense_atomic($1,'Correction',50,$2,null,'cash',null,null,$3)",[biz,a,past]);
 console.log("PASS: fiscal lock owner/revision, cross-tenant RLS, rollback of backdated postings and reversals, open-period settlement, quote conversion, audited reopen.");
+// Anonymous statement access requires the original token and never exposes the table.
+const token='a'.repeat(64), token2='b'.repeat(64);
+const hash=(await one("select encode(sha256(convert_to($1,'UTF8')),'hex') h",[token])).h;
+const hash2=(await one("select encode(sha256(convert_to($1,'UTF8')),'hex') h",[token2])).h;
+await db.query("update parties set phone='private-phone',notes='private-note' where id=$1",[party]);
+await assert.rejects(one("select create_party_statement_share($1,$2,$3,1)",[biz,party2,hash]),/Party not found/);
+await assert.rejects(one("select create_party_statement_share($1,$2,$3,30)",[biz,party,hash]),/Invalid share options/);
+const share=(await one("select create_party_statement_share($1,$2,$3,1) id",[biz,party,hash])).id;
+const expire=(await one("select create_party_statement_share($1,$2,$3,3) id",[biz,supplier,hash2])).id;
+const original=(await one("select read_party_statement_share($1) s",[token])).s;
+assert.equal(original.party,'Test');
+assert.equal(original.balance_minor,(await one("select current_balance_minor::text b from parties where id=$1",[party])).b);
+assert.ok(original.entries.length>0);
+assert.ok(!JSON.stringify(original).includes('private-'));
+assert.deepEqual(Object.keys(original.entries[0]).sort(),['credit_minor','date','debit_minor','type']);
+assert.deepEqual(Object.keys(await one("select * from list_party_statement_shares($1,$2)",[biz,party])).sort(),['created_at','expires_at','id']);
+assert.equal((await one("select count(*)::int n from party_statement_shares")).n,0);
+await one("select record_party_payment($1,$2,'in',10,$3)",[biz,party,a]);
+assert.deepEqual((await one("select read_party_statement_share($1) s",[token])).s,original);
+await db.exec(`set request.jwt.claim.sub = '${other}'`);
+await assert.rejects(one("select * from list_party_statement_shares($1,$2)",[biz,party]),/Only the business owner/);
+await assert.rejects(one("select revoke_party_statement_share($1,$2,$3)",[biz,party,share]),/Only the business owner/);
+await db.exec("reset role; set request.jwt.claim.sub = ''; grant usage on schema public to anon; set role anon");
+assert.deepEqual((await one("select read_party_statement_share($1) s",[token])).s,original);
+assert.equal((await one("select read_party_statement_share($1) s",[hash])).s,null);
+assert.equal((await one("select read_party_statement_share('invalid') s")).s,null);
+await assert.rejects(one("select * from party_statement_shares"),/permission denied/);
+await assert.rejects(one("select create_party_statement_share($1,$2,$3,1)",[biz,party,hash]),/permission denied/);
+await db.exec("reset role");
+await db.query("update party_statement_shares set expires_at=now()-interval '1 second' where id=$1",[expire]);
+await db.exec("set role anon");
+assert.equal((await one("select read_party_statement_share($1) s",[token2])).s,null);
+await db.exec(`reset role; set role authenticated; set request.jwt.claim.sub = '${owner}'`);
+await one("select revoke_party_statement_share($1,$2,$3)",[biz,party,share]);
+assert.equal((await one("select read_party_statement_share($1) s",[token])).s,null);
+console.log("PASS: statement shares owner-only, token digest not bearer, tenant scope, snapshot immutability, expiry and revocation.");
 await db.close();
