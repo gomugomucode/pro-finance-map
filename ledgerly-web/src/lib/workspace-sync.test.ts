@@ -140,3 +140,26 @@ it("reconnect sync does not post a record that changed since review", async () =
   expect(calls).toBe(0);
   expect(readBusinessWrite(s, user, business, "expense")).toEqual(expense);
 });
+
+it("preserves the pending request when its acknowledgement arrives after workspace deactivation", async () => {
+  const s = storage();
+  storeBusinessWrite(s, expense);
+  storeBusinessWrite(s, cash);
+  let active = true;
+  const result = await syncWorkspace({
+    storage: s,
+    user,
+    business,
+    allowed: ["expense", "cash"],
+    active: () => active,
+    online: () => true,
+    postPos: async () => ({ id: "pos" }),
+    post: async () => {
+      active = false;
+      return { id: "posted" };
+    },
+  });
+  expect(result).toEqual({ confirmed: 0, blocked: "expense" });
+  expect(readBusinessWrite(s, user, business, "expense")).toEqual(expense);
+  expect(readBusinessWrite(s, user, business, "cash")).toEqual(cash);
+});

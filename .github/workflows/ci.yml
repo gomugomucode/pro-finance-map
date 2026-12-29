@@ -40,6 +40,12 @@ jobs:
       - name: Verify isolated Neon review schema
         run: node tools/neon/test-review-schema.mjs
 
+      - name: Verify Neon migration reconciliation gates
+        run: |
+          node tools/neon/reconcile-source-counts.test.mjs
+          node tools/neon/reconcile-audit-history.test.mjs
+          node tools/neon/reconcile-financial-history.test.mjs
+
       - name: Verify mobile Neon review transport
         run: node --experimental-strip-types tools/neon/test-review-reader.mjs
 

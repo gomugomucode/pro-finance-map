@@ -61,3 +61,52 @@ export function vatRateReview(rows: RateRow[]) {
     (a, b) => b.period.localeCompare(a.period) || a.kind.localeCompare(b.kind) || a.rate - b.rate,
   );
 }
+
+/** Compare recorded line tax against active document tax; no credit or liability inference. */
+export function vatTaxExceptions(
+  rateRows: RateRow[],
+  documents: { bs: string; ad: string; kind: "Sale" | "Purchase"; active: boolean; tax: number }[],
+) {
+  const totals = new Map<
+    string,
+    {
+      period: string;
+      kind: string;
+      documentTax: number;
+      lineTax: number;
+      documents: number;
+      lines: number;
+    }
+  >();
+  const get = (period: string, kind: string) => {
+    const key = period + ":" + kind;
+    let row = totals.get(key);
+    if (!row) {
+      row = { period, kind, documentTax: 0, lineTax: 0, documents: 0, lines: 0 };
+      totals.set(key, row);
+    }
+    return row;
+  };
+  for (const r of vatRateReview(rateRows)) {
+    const row = get(r.period, r.kind);
+    row.lineTax = minor(row.lineTax + r.tax);
+    row.lines = minor(row.lines + r.lines);
+  }
+  for (const d of documents) {
+    if (!d.active) continue;
+    const period = /^\d{4}-\d{2}-\d{2} BS$/.test(d.bs)
+      ? d.bs.slice(0, 7) + " BS"
+      : d.ad.slice(0, 7) + " AD (BS unavailable)";
+    const row = get(period, d.kind.toLowerCase());
+    row.documentTax = minor(row.documentTax + minor(d.tax));
+    row.documents++;
+  }
+  return [...totals.values()]
+    .filter(
+      (r) =>
+        r.documentTax !== r.lineTax ||
+        (r.documents > 0 && r.lines === 0) ||
+        (r.documents === 0 && r.lines > 0),
+    )
+    .sort((a, b) => b.period.localeCompare(a.period) || a.kind.localeCompare(b.kind));
+}

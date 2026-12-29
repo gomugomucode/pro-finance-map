@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { vatTaxExceptions, type RateRow } from "@/lib/vat-rate-review";
 import { vatRegister, vatMonthlyReview } from "@/lib/vat-register";
 import { downloadCsvFile } from "@/lib/csv-export";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,7 @@ export function VatReviewRegister({
   purchases,
   parties,
   identities,
+  rates,
   currency,
   canExport,
 }: {
@@ -17,15 +19,18 @@ export function VatReviewRegister({
   purchases: Inputs[1];
   parties: Inputs[2];
   identities: Inputs[3];
+  rates: RateRow[];
   currency: string;
   canExport: boolean;
 }) {
   const [page, setPage] = useState(0);
   let rows: ReturnType<typeof vatRegister>;
   let months: ReturnType<typeof vatMonthlyReview>;
+  let exceptions: ReturnType<typeof vatTaxExceptions>;
   try {
     rows = vatRegister(sales, purchases, parties, identities);
     months = vatMonthlyReview(rows);
+    exceptions = vatTaxExceptions(rates, rows);
   } catch {
     return <p role="alert">VAT register unavailable: invalid recorded document data.</p>;
   }
@@ -40,6 +45,92 @@ export function VatReviewRegister({
         documents require classification; purchase tax is not necessarily eligible for credit.
         Reversals remain visible for review.
       </p>
+      <section className="space-y-2 min-w-0" aria-label="VAT tax exceptions">
+        <h3 className="font-medium">Line-to-document VAT exceptions</h3>
+        {exceptions.length ? (
+          <>
+            <p role="alert" className="text-sm">
+              Recorded line and document totals need review. Discounts, rounding, missing lines or
+              reversals may explain differences; do not use these totals for filing without
+              reconciliation.
+            </p>
+            {canExport && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsvFile("nepal-vat-exceptions.csv", [
+                    [
+                      "Period",
+                      "Type",
+                      "Documents",
+                      "Lines",
+                      "Document VAT",
+                      "Line VAT",
+                      "Difference",
+                    ],
+                    ...exceptions.map((r) => [
+                      r.period,
+                      r.kind,
+                      r.documents,
+                      r.lines,
+                      r.documentTax / 100,
+                      r.lineTax / 100,
+                      (r.documentTax - r.lineTax) / 100,
+                    ]),
+                  ])
+                }
+              >
+                Export exceptions
+              </Button>
+            )}
+            <div
+              className="overflow-x-auto"
+              role="region"
+              tabIndex={0}
+              aria-label="Scrollable VAT exceptions"
+            >
+              <table className="w-full text-sm whitespace-nowrap text-left">
+                <thead>
+                  <tr>
+                    {[
+                      "Period",
+                      "Type",
+                      "Documents",
+                      "Lines",
+                      "Document VAT",
+                      "Line VAT",
+                      "Difference",
+                    ].map((h) => (
+                      <th key={h} scope="col" className="p-2">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {exceptions.map((r) => (
+                    <tr key={r.period + r.kind} className="border-t">
+                      <td className="p-2">{r.period}</td>
+                      <td className="p-2">{r.kind}</td>
+                      <td className="p-2">{r.documents}</td>
+                      <td className="p-2">{r.lines}</td>
+                      <td className="p-2">{money(r.documentTax)}</td>
+                      <td className="p-2">{money(r.lineTax)}</td>
+                      <td className="p-2">{money(r.documentTax - r.lineTax)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            No aggregate tax differences or missing line groups detected for this range. This is not
+            a document-level or tax eligibility audit.
+          </p>
+        )}
+      </section>
       <section className="space-y-2 min-w-0" aria-label="Monthly VAT reconciliation">
         <h3 className="font-medium">Monthly VAT reconciliation</h3>
         <p className="text-sm text-muted-foreground">

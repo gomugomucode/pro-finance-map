@@ -5,7 +5,6 @@ import {
   getBusinessContext,
   listBusinessNotifications,
   markBusinessNotificationRead,
-  seedBusinessSampleData,
   updateBusinessSettings,
 } from "@/lib/finance.functions";
 import { FiscalControlPanel } from "@/components/FiscalControlPanel";
@@ -24,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Bell, Building2, FileText, Loader2, Save, ShieldCheck, Sparkles } from "lucide-react";
+import { Bell, Building2, FileText, Loader2, Save, ShieldCheck } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/business-settings")({
   component: BusinessSettingsRoute,
@@ -114,15 +113,6 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
       toast.success("Business settings saved.");
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Save failed"),
-  });
-
-  const seedMutation = useMutation({
-    mutationFn: () => seedBusinessSampleData({ data: { business_id: businessId } }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["business_dashboard", businessId] });
-      toast.success("Sample business data populated.");
-    },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Seed failed"),
   });
 
   const markAllReadMutation = useMutation({
@@ -289,7 +279,7 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
 
         <TabsContent value="preferences" className="mt-0">
           <div className="card-elevated p-4 sm:p-6 max-w-2xl space-y-5">
-            <h2 className="section-title">Inventory Rules & Sample Data</h2>
+            <h2 className="section-title">Inventory Rules</h2>
             <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3.5">
               <div>
                 <div className="text-sm font-medium">Allow Negative Stock</div>
@@ -306,14 +296,6 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
             <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={saveMutation.isPending}>
                 Save Preferences
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={seedMutation.isPending}
-                onClick={() => seedMutation.mutate()}
-              >
-                <Sparkles className="mr-2 h-4 w-4 text-primary" /> Populate Sample Store Data
               </Button>
             </div>
           </div>

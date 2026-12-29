@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createBusiness, seedBusinessSampleData } from "@/lib/finance.functions";
+import { createBusiness } from "@/lib/finance.functions";
 import {
   Dialog,
   DialogContent,
@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Building2, Loader2, Sparkles } from "lucide-react";
+import { Building2, Loader2 } from "lucide-react";
 
 interface BusinessOnboardingModalProps {
   open: boolean;
@@ -39,7 +39,6 @@ export function BusinessOnboardingModal({
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [taxId, setTaxId] = useState("");
-  const [withSampleData, setWithSampleData] = useState(true);
 
   const createMutation = useMutation({
     mutationFn: async () => {
@@ -53,9 +52,6 @@ export function BusinessOnboardingModal({
           tax_id: taxId || null,
         },
       });
-      if (withSampleData && res.id) {
-        await seedBusinessSampleData({ data: { business_id: res.id } });
-      }
       return res;
     },
     onSuccess: async (res) => {
@@ -165,19 +161,6 @@ export function BusinessOnboardingModal({
               placeholder="City, Street"
             />
           </div>
-
-          <label className="flex items-center gap-2.5 rounded-xl border border-border bg-muted/40 p-3 text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={withSampleData}
-              onChange={(e) => setWithSampleData(e.target.checked)}
-              className="rounded border-border"
-            />
-            <Sparkles className="h-4 w-4 text-primary shrink-0" />
-            <span>
-              Populate sample customer, supplier, products, invoice & expense for quick testing
-            </span>
-          </label>
 
           <Button type="submit" disabled={createMutation.isPending} className="w-full">
             {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

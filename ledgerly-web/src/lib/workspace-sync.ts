@@ -95,6 +95,9 @@ export async function syncWorkspace(options: Options) {
       }
       if (!result || typeof result.id !== "string" || !result.id)
         throw new Error("Posting not confirmed");
+      // An old in-flight request must not mutate storage after a scope change.
+      // Keep its idempotency key for explicit retry/reconciliation.
+      if (!active()) return { confirmed, blocked: kind };
       // Do not erase a new record, changed slot, or record cleared by sign-out.
       if (storage.getItem(key) === expected) storage.removeItem(key);
       confirmed++;

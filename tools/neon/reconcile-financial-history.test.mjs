@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import {financialRelations,financialFingerprintQuery,verifyFinancialHistory} from "./reconcile-financial-history.mjs";
+const rows=financialRelations.map(relation=>({relation,n:"1",fingerprint:"a".repeat(64)}));
+const counts=Object.fromEntries(financialRelations.map(n=>[n,"1"]));
+const verify=(a=rows,b=rows,c=counts,d=counts)=>verifyFinancialHistory(a,b,c,d);
+assert.equal(verify().reconciled,true);
+assert.equal(verify(rows,rows.map(r=>r.relation==="accounts"?{...r,fingerprint:"b".repeat(64)}:r)).reconciled,false);
+assert.equal(verify(rows,rows.slice(1)).reconciled,false);
+assert.equal(verify(rows,[...rows,rows[0]]).reconciled,false);
+assert.equal(verify(rows,rows,{...counts,new_table:"1"}).reconciled,false);
+assert.equal(verify(rows,rows,{...counts,new_table:"0",audit_logs:"237"}).reconciled,true);
+assert.equal(verify(rows,rows,counts,{...counts,accounts:"2"}).reconciled,false);
+assert.ok(financialFingerprintQuery(true).includes("__unmapped_user__"));
+assert.ok(!financialFingerprintQuery(false).includes("user_mapping"));
+console.log("PASS financial content, duplicate/missing rows, unsupported relations and count gates");
