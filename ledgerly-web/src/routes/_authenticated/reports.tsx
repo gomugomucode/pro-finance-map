@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useBusiness } from "@/hooks/useBusiness";
 import { fiscalPeriod } from "@/lib/fiscal-period";
 import { downloadCsvFile } from "@/lib/csv-export";
-import { getBusinessReports } from "@/lib/finance.functions";
+import { getBusinessReports, getBusinessPeriodControl } from "@/lib/finance.functions";
 import { formatNepaliNumber } from "@/lib/business-accounting";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
 import { DataColumn, DataTable, EmptyState, KpiCard, StatusBadge } from "@/components/ds";
@@ -28,6 +28,7 @@ function ReportsRoute() {
     >
       {({ businessId, currency, can }) => (
         <ReportsContent
+          key={businessId}
           businessId={businessId}
           currency={currency}
           canExport={can("reports:export")}
@@ -100,6 +101,11 @@ function ReportsContent({
           to: to ? `${to}T23:59:59.999Z` : undefined,
         },
       }),
+  });
+
+  const periodControl = useQuery({
+    queryKey: ["business_period_control", businessId, "status"],
+    queryFn: () => getBusinessPeriodControl({ data: { business_id: businessId } }),
   });
 
   const summaryChartData = useMemo(() => {
@@ -251,12 +257,22 @@ function ReportsContent({
     <div className="space-y-6">
       <p className="text-xs text-muted-foreground">
         Date filters use UTC Gregorian dates. Inventory and party balances show current balances,
-        not historical snapshots. Fiscal presets use the configured start month; they do not close
-        or lock a year.
+        not historical snapshots. Fiscal presets only change the date filter. The posting lock is
+        not a statutory close.
       </p>
       {/* Date & Export Controls */}
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 no-print">
         <div className="flex flex-wrap items-center gap-2">
+          {periodControl.data?.state.closed_through && (
+            <span className="rounded-md border bg-muted/40 px-3 py-1.5 text-xs font-medium">
+              Posting lock through {periodControl.data.state.closed_through} (UTC)
+            </span>
+          )}
+          {periodControl.isError && (
+            <span className="text-xs text-muted-foreground">
+              Accounting lock status unavailable
+            </span>
+          )}
           {(["today", "week", "month", "year", "fiscal", "previous fiscal", "all"] as const).map(
             (p) => (
               <Button

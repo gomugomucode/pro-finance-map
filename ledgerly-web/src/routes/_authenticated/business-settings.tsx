@@ -8,6 +8,7 @@ import {
   seedBusinessSampleData,
   updateBusinessSettings,
 } from "@/lib/finance.functions";
+import { FiscalControlPanel } from "@/components/FiscalControlPanel";
 import { BusinessPageShell } from "@/components/BusinessPageShell";
 import { StatusBadge } from "@/components/ds";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,7 @@ function BusinessSettingsRoute() {
       subtitle="Manage business profile, currency & tax configuration, invoice defaults, and notifications."
       requiredPermission="settings:manage"
     >
-      {({ businessId }) => <BusinessSettingsContent businessId={businessId} />}
+      {({ businessId }) => <BusinessSettingsContent key={businessId} businessId={businessId} />}
     </BusinessPageShell>
   );
 }
@@ -276,6 +277,14 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
               Save Financial Settings
             </Button>
           </div>
+          {settings && (
+            <div className="mt-4">
+              <FiscalControlPanel
+                businessId={businessId}
+                startMonth={settings.fiscal_year_start_month}
+              />
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="preferences" className="mt-0">
