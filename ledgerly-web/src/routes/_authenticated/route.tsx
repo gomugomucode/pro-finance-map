@@ -1,3 +1,5 @@
+import { PendingRecovery } from "@/components/PendingRecovery";
+import type { RecoveryKind } from "@/lib/offline-recovery";
 import { hasPendingBusinessWrite, clearPendingBusinessWrites } from "@/lib/business-write-sync";
 import { useState, useEffect, type ComponentType } from "react";
 import {
@@ -64,7 +66,11 @@ import {
   Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { availableBusinessWorkflows, canOpenBusinessRoute } from "@/lib/business-workflows";
+import {
+  canUsePos,
+  availableBusinessWorkflows,
+  canOpenBusinessRoute,
+} from "@/lib/business-workflows";
 import { hasPendingPos, clearPendingPos } from "@/lib/pos-sync";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -182,6 +188,11 @@ function AppLayout() {
     supportsBusinessModules,
   } = useBusiness();
   const { theme, setTheme } = useTheme();
+  const [recoveryRevision, setRecoveryRevision] = useState(0);
+  const recoveryKinds: RecoveryKind[] = [];
+  if (canUsePos(can)) recoveryKinds.push("pos");
+  if (can("purchases:read") && can("purchases:write")) recoveryKinds.push("purchase");
+  if (can("expenses:read") && can("expenses:write")) recoveryKinds.push("expense");
 
   const quickActions = availableBusinessWorkflows(
     can,
@@ -775,7 +786,20 @@ function AppLayout() {
           </header>
 
           <main className="flex-1 overflow-y-auto">
-            <Outlet key={activeBusinessId ?? "no-business"} />
+            {!isPersonalMode &&
+              profile?.id &&
+              activeBusinessId &&
+              recoveryKinds.length > 0 &&
+              ["/business", "/pos", "/purchases", "/expenses"].includes(pathname) && (
+                <PendingRecovery
+                  key={profile.id + activeBusinessId + recoveryKinds.join()}
+                  user={profile.id}
+                  business={activeBusinessId}
+                  allowed={recoveryKinds}
+                  onRestored={() => setRecoveryRevision((n) => n + 1)}
+                />
+              )}
+            <Outlet key={(activeBusinessId ?? "no-business") + ":" + recoveryRevision} />
           </main>
 
           <QuickAddTransaction open={quickAddOpen} onOpenChange={setQuickAddOpen} />

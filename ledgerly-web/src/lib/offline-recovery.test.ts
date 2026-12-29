@@ -1,0 +1,75 @@
+import { it, expect, describe } from "vitest";
+import {
+  exportRecovery,
+  decryptRecovery,
+  restoreRecovery,
+  type RecoveryKind,
+} from "./offline-recovery";
+import { storeBusinessWrite, readBusinessWrite, businessWriteInput } from "./business-write-sync";
+const user = "00000000-0000-4000-8000-000000000001",
+  business = "00000000-0000-4000-8000-000000000002";
+const pass = "disposable recovery phrase",
+  allowed: RecoveryKind[] = ["pos", "purchase", "expense"];
+function storage(): Storage {
+  const m = new Map<string, string>();
+  return {
+    get length() {
+      return m.size;
+    },
+    clear: () => m.clear(),
+    getItem: (k) => m.get(k) ?? null,
+    setItem: (k, v) => {
+      m.set(k, v);
+    },
+    key: (i) => Array.from(m.keys())[i] ?? null,
+    removeItem: (k) => {
+      m.delete(k);
+    },
+  };
+}
+const write = businessWriteInput.parse({
+  kind: "expense",
+  user_id: user,
+  request_id: user,
+  payload: {
+    business_id: business,
+    title: "Private test title",
+    amount_minor: 12500,
+    payment_method: "cash",
+  },
+});
+describe("encrypted pending recovery", () => {
+  it("encrypts pending payload and restores exact idempotency identity", async () => {
+    const source = storage(),
+      target = storage();
+    storeBusinessWrite(source, write);
+    const raw = await exportRecovery(source, user, business, allowed, pass);
+    expect(raw).not.toContain("Private test title");
+    expect(raw).not.toContain(user);
+    const data = await decryptRecovery(raw, user, business, allowed, pass);
+    expect(restoreRecovery(target, data, user, business, allowed)).toBe(1);
+    expect(readBusinessWrite(target, user, business, "expense")).toEqual(write);
+    expect(() => restoreRecovery(target, data, user, business, allowed)).toThrow(
+      /Existing pending/,
+    );
+  });
+  it("rejects wrong passphrase, corrupted cipher, wrong actor and revoked role", async () => {
+    const source = storage();
+    storeBusinessWrite(source, write);
+    const raw = await exportRecovery(source, user, business, allowed, pass);
+    await expect(
+      decryptRecovery(raw, user, business, allowed, "incorrect password"),
+    ).rejects.toThrow();
+    const tampered = JSON.parse(raw);
+    tampered.cipher = (tampered.cipher[0] === "A" ? "B" : "A") + tampered.cipher.slice(1);
+    await expect(
+      decryptRecovery(JSON.stringify(tampered), user, business, allowed, pass),
+    ).rejects.toThrow();
+    await expect(decryptRecovery(raw, business, business, allowed, pass)).rejects.toThrow(
+      /different account/,
+    );
+    await expect(decryptRecovery(raw, user, business, ["pos"], pass)).rejects.toThrow(
+      /Current role/,
+    );
+  });
+});

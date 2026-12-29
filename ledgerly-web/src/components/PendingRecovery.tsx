@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  decryptRecovery,
+  exportRecovery,
+  restoreRecovery,
+  type RecoveryKind,
+} from "@/lib/offline-recovery";
+
+export function PendingRecovery({
+  user,
+  business,
+  allowed,
+  onRestored,
+}: {
+  user: string;
+  business: string;
+  allowed: RecoveryKind[];
+  onRestored: () => void;
+}) {
+  const [pass, setPass] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const mounted = useRef(true);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  async function run(mode: "export" | "restore") {
+    if (busy) return;
+    setBusy(true);
+    setStatus("");
+    try {
+      if (mode === "export") {
+        const body = await exportRecovery(sessionStorage, user, business, allowed, pass);
+        if (!mounted.current) return;
+        const url = URL.createObjectURL(new Blob([body], { type: "application/json" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "khataflow-pending-encrypted.json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setStatus("Encrypted recovery download requested. Keep the passphrase separately.");
+      } else {
+        if (!file || file.size > 1600000) throw new Error("Choose a valid recovery file.");
+        const data = await decryptRecovery(await file.text(), user, business, allowed, pass);
+        if (!mounted.current) return;
+        const count = restoreRecovery(sessionStorage, data, user, business, allowed);
+        setStatus(
+          `${count} pending record(s) restored, not posted. Review and sync in POS, Purchases or Expenses.`,
+        );
+        onRestored();
+      }
+    } catch (e) {
+      if (mounted.current)
+        setStatus(
+          e instanceof Error && e.name !== "OperationError"
+            ? e.message
+            : "Recovery failed. Check file and passphrase.",
+        );
+    } finally {
+      if (mounted.current) {
+        setPass("");
+        setBusy(false);
+        setFile(null);
+        if (input.current) input.current.value = "";
+      }
+    }
+  }
+  return (
+    <details className="mx-4 mt-4 rounded-lg border p-3 no-print">
+      <summary className="cursor-pointer text-sm font-medium">Offline record recovery</summary>
+      <div className="mt-3 space-y-3 max-w-lg">
+        <p className="text-sm text-muted-foreground">
+          Export pending records before closing this tab. Restore only to the same account and
+          business. Files are encrypted with your passphrase; no record is posted automatically.
+        </p>
+        <label className="text-sm block">
+          Recovery passphrase
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={pass}
+            onChange={(e) => setPass(e.target.value)}
+            minLength={12}
+            maxLength={256}
+          />
+        </label>
+        <Button
+          disabled={busy || pass.length < 12}
+          variant="outline"
+          onClick={() => void run("export")}
+        >
+          Download encrypted pending records
+        </Button>
+        <label className="text-sm block">
+          Encrypted recovery file
+          <Input
+            ref={input}
+            type="file"
+            accept=".json,application/json"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          />
+        </label>
+        <Button disabled={busy || !file || pass.length < 12} onClick={() => void run("restore")}>
+          Restore pending records
+        </Button>
+        {status && (
+          <p className="text-sm" role="status">
+            {status}
+          </p>
+        )}
+      </div>
+    </details>
+  );
+}
