@@ -1,3 +1,4 @@
+import { NeonPilot } from "@/components/NeonPilot";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { getNeonReviewClient } from "@/integrations/neon/review-client";
@@ -150,7 +151,7 @@ function NeonReviewPage() {
     loading: "Checking your Neon session…",
     "signed-out": "Sign in using the Google account you used for Ledgerly.",
     verified:
-      "Your original Google identity matches the migrated account. Financial access remains disabled during review.",
+      "Your original Google identity matches the migrated account. Production financial access remains disabled during review.",
     unverified:
       "Your session is signed in, but the original Google identity could not be verified. Financial access remains disabled.",
     "session-error":
@@ -213,6 +214,9 @@ function NeonReviewPage() {
           )}
         </section>
       )}
+      {status === "verified" &&
+        client.current &&
+        import.meta.env.VITE_NEON_PILOT_ENABLED === "true" && <NeonPilot client={client.current} />}
       {(status === "verified" ||
         status === "unverified" ||
         status === "identity-error" ||

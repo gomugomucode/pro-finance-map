@@ -16,6 +16,7 @@ try {
   await db.exec(readFileSync('tools/neon/review-oauth.sql','utf8'));
   await db.exec(readFileSync('tools/neon/review-business-access.sql','utf8'));
   await db.exec(readFileSync('tools/neon/review-staff-invites.sql','utf8'));
+  await db.exec(readFileSync('tools/neon/review-business-pilot.sql','utf8'));
   const one=async (q,params=[]) => (await db.query(q,params)).rows[0];
   const users=Object.fromEntries(['owner','cashier','manager','accountant','custom','disabled','unmapped','wrong-subject','unverified','other','pending'].map((k,i)=>[k,'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0')]));
   for(const [role,id] of Object.entries(users)){
@@ -78,5 +79,41 @@ try {
   await assert.rejects(one('select public.claim_external_reminders(null,null,null)'),/permission denied/);
   await assert.rejects(one('select public.read_external_reminder_claim(null,null)'),/permission denied/);
   await assert.rejects(one('select * from ledgerly_migration_private.google_subjects'),/permission denied/);
+  // Independently enabled synthetic workspace; no access without explicit allowlisting.
+  await db.exec(`set request.jwt.claim.sub = '${users.owner}'`);
+  assert.deepEqual((await one("select review_pilot_workspaces() result")).result,[]);
+  await assert.rejects(one("select review_pilot_summary($1)",[biz]),/Pilot access denied/);
+  await db.exec("reset role");
+  await db.query("insert into ledgerly_migration_private.business_pilot_allowlist values($1)",[biz]);
+  await db.exec(`set role authenticated; set request.jwt.claim.sub = '${users.owner}'`);
+  assert.equal((await one("select review_pilot_workspaces() result")).result[0].id,biz);
+  assert.equal((await one("select review_pilot_summary($1) result",[biz])).result.sales_minor,"0");
+  const request="11111111-2222-4333-8444-555555555555";
+  const expense=JSON.stringify({business_id:biz,title:"Synthetic pilot expense",amount_minor:100,payment_method:"cash"});
+  const doc=(await one("select review_pilot_post($1,$2,'expense',$3::jsonb) id",[biz,request,expense])).id;
+  assert.equal((await one("select review_pilot_post($1,$2,'expense',$3::jsonb) id",[biz,request,expense])).id,doc);
+  await assert.rejects(one("select review_pilot_post($1,$2,'expense',$3::jsonb)",[biz,request,JSON.stringify({...JSON.parse(expense),amount_minor:200})]),/payload changed/);
+  await db.exec("reset role");
+  const product=(await one("insert into public.products(business_id,name,current_stock,selling_price_minor,purchase_price_minor,tax_rate_bps) values($1,'Synthetic stock',5,1000,500,0) returning id",[biz])).id;
+  const party=(await one("insert into public.parties(business_id,name,type) values($1,'Synthetic party','both') returning id",[biz])).id;
+  const pos=JSON.stringify({party_id:party,account_id:null,paid_minor:0,payment_method:'credit',due_date:null,items:[{product_id:product,item_name:'Synthetic stock',quantity:1,unit_price_minor:1000,discount_minor:0,tax_rate_bps:0}]});
+  const purchase=JSON.stringify({business_id:biz,party_id:party,items:[{product_id:product,item_name:'Synthetic stock',quantity:2,unit_cost_minor:500,discount_minor:0,tax_rate_bps:0}],discount_minor:0,paid_minor:0,payment_method:'credit',account_id:null});
+  await db.exec(`set role authenticated; set request.jwt.claim.sub = '${users.owner}'`);
+  for(const [kind,payload,id] of [['pos',pos,'21111111-2222-4333-8444-555555555555'],['purchase',purchase,'31111111-2222-4333-8444-555555555555']]){
+    const first=(await one("select review_pilot_post($1,$2,$3,$4::jsonb) id",[biz,id,kind,payload])).id;
+    assert.equal((await one("select review_pilot_post($1,$2,$3,$4::jsonb) id",[biz,id,kind,payload])).id,first);
+  }
+  assert.equal((await one("select review_pilot_summary($1) result",[biz])).result.sales_minor,"1000");
+  await db.exec("reset role");
+  assert.equal(Number((await one("select current_stock from public.products where id=$1",[product])).current_stock),6);
+  await db.exec("set role authenticated");
+  for(const role of ['other','disabled','wrong-subject','unverified','unmapped','custom','cashier']){
+    await db.exec(`set request.jwt.claim.sub = '${users[role]}'`);
+    await assert.rejects(one("select review_pilot_post($1,$2,'expense',$3::jsonb)",[biz,request,expense]),/Pilot access denied|Forbidden/);
+  }
+  await db.exec("reset role; set role anonymous; set request.jwt.claim.sub = ''");
+  await assert.rejects(one("select review_pilot_workspaces()"),/permission denied/);
+  await assert.rejects(one("select review_pilot_post(null,null,null,null)"),/permission denied/);
+  console.log("PASS Neon pilot: explicit allowlist, verified identity, active role, native retry-safe POS/purchase/expense and direct table denial");
   console.log('PASS Neon checkpoint: owner, manager, cashier, accountant, custom, disabled, unmapped, wrong subject, unverified, unrelated tenant and anonymous denial; no base grants.');
 } finally {await db.close()}
