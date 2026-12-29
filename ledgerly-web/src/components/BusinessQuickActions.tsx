@@ -24,7 +24,7 @@ export function BusinessQuickActions() {
       <h2 id="business-quick-actions" className="text-sm font-semibold">
         Quick actions
       </h2>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-5">
         {actions.map((action) => {
           const Icon = icons[action.to];
           return (
@@ -32,9 +32,9 @@ export function BusinessQuickActions() {
               key={action.to}
               to={action.to}
               search={{ create: true }}
-              className="group flex min-h-20 items-center gap-3 rounded-xl border border-border bg-card p-3 transition hover:border-primary/50 hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group flex min-h-20 items-center gap-3 rounded-2xl border border-border bg-card p-3 transition hover:border-teal-600/50 hover:bg-teal-50 dark:hover:bg-teal-950/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200">
                 <Icon className="h-5 w-5" aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1">
@@ -42,7 +42,7 @@ export function BusinessQuickActions() {
                 <span className="block text-xs text-muted-foreground">{action.description}</span>
               </span>
               <ArrowUpRight
-                className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary"
+                className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-teal-700 dark:group-hover:text-teal-300"
                 aria-hidden="true"
               />
             </Link>

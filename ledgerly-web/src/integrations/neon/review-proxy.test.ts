@@ -94,3 +94,32 @@ it("allows Auth-only checkpoint without a Data API while blocking JWT and produc
     ),
   ).toBe(503);
 });
+
+it("permits only an explicitly enabled production auth-only canary", () => {
+  const canary = {
+    ...env,
+    VERCEL_ENV: "production",
+    VITE_NEON_REVIEW_MODE: "auth-only",
+    NEON_AUTH_CANARY_PRODUCTION: "true",
+    VITE_NEON_REVIEW_DATA_URL: "",
+  };
+  expect(status(reviewProxyConfig(req(), "get-session", canary))).toBe(200);
+  expect(status(reviewProxyConfig(req("token"), "token", canary))).toBe(404);
+  expect(
+    status(
+      reviewProxyConfig(req(), "get-session", { ...canary, VITE_NEON_REVIEW_MODE: "migration" }),
+    ),
+  ).toBe(410);
+  expect(
+    status(reviewProxyConfig(req(), "get-session", { ...canary, NEON_AUTH_CANARY_PRODUCTION: "" })),
+  ).toBe(410);
+  expect(
+    status(
+      reviewProxyConfig(
+        req("get-session", undefined, "https://evil.example.com"),
+        "get-session",
+        canary,
+      ),
+    ),
+  ).toBe(403);
+});

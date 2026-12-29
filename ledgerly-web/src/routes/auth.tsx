@@ -3,12 +3,13 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { safeAuthRedirect } from "@/lib/auth-redirect";
 import { supabase } from "@/integrations/supabase/client";
+import { BusinessPreview } from "@/components/BusinessPreview";
 import { useTheme } from "@/hooks/useTheme";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Store, Loader2, ShieldCheck, CheckCircle2, Moon, Sun, Eye, EyeOff } from "lucide-react";
+import { Store, Loader2, Moon, Sun, Eye, EyeOff } from "lucide-react";
 
 const searchSchema = z.object({
   mode: z.enum(["signin", "signup", "forgot", "reset"]).optional(),
@@ -168,8 +169,8 @@ function AuthPage() {
         </div>
 
         <div className="mx-auto w-full max-w-md py-8">
-          <div className="card-elevated p-6 sm:p-8">
-            <h1 className="text-xl font-semibold tracking-tight">
+          <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-8">
+            <h1 className="text-2xl font-bold tracking-tight">
               {mode === "signup"
                 ? "Create your business account"
                 : mode === "forgot"
@@ -178,7 +179,7 @@ function AuthPage() {
                     ? "Set a new password"
                     : "Sign in to KhataFlow"}
             </h1>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-2 text-sm text-muted-foreground">
               {mode === "forgot"
                 ? "Enter your account email to receive a password recovery link."
                 : mode === "reset"
@@ -378,35 +379,35 @@ function AuthPage() {
           </div>
         </div>
 
-        <div className="text-xs text-muted-foreground">© {new Date().getFullYear()} KhataFlow</div>
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+          <span>© {new Date().getFullYear()} KhataFlow</span>
+          {import.meta.env.VITE_NEON_REVIEW_ENABLED === "true" &&
+            import.meta.env.VITE_NEON_REVIEW_MODE === "auth-only" && (
+              <Link
+                to="/neon-review"
+                className="font-medium text-teal-700 underline underline-offset-4 dark:text-teal-300"
+              >
+                Test Neon Google sign-in
+              </Link>
+            )}
+        </div>
       </div>
 
-      {/* Right Showcase */}
-      <div className="hidden lg:flex flex-col justify-between border-l border-border bg-card p-12">
-        <div className="inline-flex items-center gap-2 rounded-md border border-border bg-muted/60 px-2.5 py-1 text-xs font-medium text-primary w-fit">
-          <ShieldCheck className="h-3.5 w-3.5" /> PostgreSQL Row-Level Security
-        </div>
-        <div className="max-w-md space-y-5">
-          <h2 className="text-2xl font-semibold tracking-tight">
-            Designed for reliable daily business operations.
+      <aside className="hidden min-w-0 flex-col justify-center gap-8 border-l border-border bg-gradient-to-br from-teal-50 via-slate-50 to-white px-10 py-12 dark:from-teal-950/40 dark:via-background dark:to-card lg:flex xl:px-16">
+        <div className="max-w-lg">
+          <p className="text-sm font-semibold text-teal-700 dark:text-teal-300">
+            KhataFlow for Nepal
+          </p>
+          <h2 className="mt-2 text-3xl font-bold tracking-tight xl:text-4xl">
+            Your business, in one place.
           </h2>
-          <ul className="space-y-3 text-sm text-muted-foreground">
-            <li className="flex items-start gap-2.5">
-              <CheckCircle2 className="h-4 w-4 text-success mt-0.5 shrink-0" />
-              <span>Atomic sales invoicing, tax/discount math, and stock movements</span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <CheckCircle2 className="h-4 w-4 text-success mt-0.5 shrink-0" />
-              <span>Customer & supplier credit ledgers with printable statements</span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <CheckCircle2 className="h-4 w-4 text-success mt-0.5 shrink-0" />
-              <span>Multi-staff RBAC with least-privilege financial controls</span>
-            </li>
-          </ul>
+          <p className="mt-3 text-base leading-relaxed text-muted-foreground">
+            Manage sales, customer and supplier khata, stock and business reports from one
+            workspace.
+          </p>
         </div>
-        <div className="text-xs text-muted-foreground">TanStack Start · React 19 · Supabase</div>
-      </div>
+        <BusinessPreview />
+      </aside>
     </div>
   );
 }
