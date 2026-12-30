@@ -1,7 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { safeAuthRedirect } from "@/lib/auth-redirect";
+import {
+  authCallbackUrl,
+  clearAuthDestination,
+  pendingAuthDestination,
+  rememberAuthDestination,
+  safeAuthRedirect,
+} from "@/lib/auth-redirect";
 import { supabase } from "@/integrations/supabase/client";
 import { BusinessPreview } from "@/components/BusinessPreview";
 import { useTheme } from "@/hooks/useTheme";
@@ -41,13 +47,18 @@ function AuthPage() {
   const supabaseConfigured = Boolean(
     import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
   );
-  const redirectTo = safeAuthRedirect(search.redirect);
+  const redirectTo = safeAuthRedirect(
+    search.redirect ?? (typeof window !== "undefined" ? pendingAuthDestination() : null),
+  );
 
   useEffect(() => {
     if (mode === "reset") return;
     if (!supabaseConfigured) return;
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: redirectTo, replace: true });
+      if (data.session) {
+        clearAuthDestination();
+        navigate({ to: redirectTo, replace: true });
+      }
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") {
@@ -55,6 +66,7 @@ function AuthPage() {
         return;
       }
       if (event === "SIGNED_IN") {
+        clearAuthDestination();
         navigate({ to: redirectTo, replace: true });
       }
     });
@@ -110,7 +122,7 @@ function AuthPage() {
           email: cleanEmail,
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/auth`,
+            emailRedirectTo: authCallbackUrl(window.location.origin),
             data: { display_name: name || undefined, workspace_type: "business" },
           },
         });
@@ -120,8 +132,8 @@ function AuthPage() {
         const { error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
         if (error) throw error;
       }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Authentication failed");
+    } catch {
+      toast.error("Authentication could not be completed. Check your details and try again.");
     } finally {
       setLoading(false);
     }
@@ -131,17 +143,17 @@ function AuthPage() {
     setLoading(true);
     try {
       if (!supabaseConfigured) throw new Error("Supabase is not configured.");
-      const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+      rememberAuthDestination(redirectTo);
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth`,
-          queryParams: googleClientId ? { client_id: googleClientId } : undefined,
+          redirectTo: authCallbackUrl(window.location.origin),
         },
       });
       if (error) throw error;
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Google sign-in failed");
+    } catch {
+      clearAuthDestination();
+      toast.error("Google sign-in could not start. Please try again.");
       setLoading(false);
     }
   };
