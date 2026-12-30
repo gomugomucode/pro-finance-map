@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main, develop ]
   pull_request:
-    branches: [ main, develop ]
+    branches: [ main, develop, "feature/web-*" ]
 
 jobs:
   database-sync-ci:
@@ -46,6 +46,9 @@ jobs:
           node tools/neon/reconcile-audit-history.test.mjs
           node tools/neon/reconcile-financial-history.test.mjs
           node tools/neon/plan-google-identity-mapping.test.mjs
+          node tools/neon/identity-manifest.test.mjs
+          node tools/neon/private-source-snapshot.test.mjs
+          node tools/neon/stage-private-source-snapshot.test.mjs
 
       - name: Verify mobile Neon review transport
         run: node --experimental-strip-types tools/neon/test-review-reader.mjs
