@@ -401,7 +401,10 @@ function DashboardContent({
           <div className="flex flex-wrap items-center gap-2">
             {canViewReports && (
               <Select value={preset} onValueChange={(v: DatePreset) => setPreset(v)}>
-                <SelectTrigger className="h-9 w-40 text-xs font-medium bg-card">
+                <SelectTrigger
+                  aria-label="Financial reporting period"
+                  className="h-11 sm:h-9 w-40 text-xs font-medium bg-card"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -482,21 +485,7 @@ function DashboardContent({
         </p>
       )}
 
-      {/* 6 Primary Financial KPIs */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <KpiCard
-          label="Cash & Bank"
-          value={
-            canViewAccounts
-              ? formatNepaliNumber(
-                  dash.kpis.cashBalanceMinor + dash.kpis.bankBalanceMinor,
-                  currency,
-                )
-              : "Restricted"
-          }
-          icon={<Landmark className="h-4 w-4 text-primary" />}
-          comparison={canViewAccounts ? "Current balance" : "Role restricted"}
-        />
+      <div className="grid gap-3 grid-cols-1 min-[380px]:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label="Total Sales"
           value={monetaryValue(totals?.totalSalesMinor, canViewSales)}
@@ -524,19 +513,41 @@ function DashboardContent({
           icon={<TrendingUp className="h-4 w-4 text-success" />}
           comparison={scope}
         />
-        <KpiCard
-          label="Receivables"
-          value={
-            canViewParties ? formatNepaliNumber(dash.kpis.receivableMinor, currency) : "Restricted"
-          }
-          icon={<ArrowDownRight className="h-4 w-4 text-warning" />}
-          comparison={
-            canViewParties
-              ? `Current payable: ${formatNepaliNumber(dash.kpis.payableMinor, currency)}`
-              : "Role restricted"
-          }
-        />
       </div>
+      <section aria-labelledby="current-balances-heading" className="space-y-3">
+        <h2 id="current-balances-heading" className="text-base font-semibold">
+          Current balances
+        </h2>
+        <div className="grid gap-3 grid-cols-1 min-[380px]:grid-cols-2">
+          <KpiCard
+            label="Cash & Bank"
+            value={
+              canViewAccounts
+                ? formatNepaliNumber(
+                    dash.kpis.cashBalanceMinor + dash.kpis.bankBalanceMinor,
+                    currency,
+                  )
+                : "Restricted"
+            }
+            icon={<Landmark className="h-4 w-4 text-primary" />}
+            comparison={canViewAccounts ? "Current balance" : "Role restricted"}
+          />
+          <KpiCard
+            label="Receivables"
+            value={
+              canViewParties
+                ? formatNepaliNumber(dash.kpis.receivableMinor, currency)
+                : "Restricted"
+            }
+            icon={<ArrowDownRight className="h-4 w-4 text-warning" />}
+            comparison={
+              canViewParties
+                ? `Current payable: ${formatNepaliNumber(dash.kpis.payableMinor, currency)}`
+                : "Role restricted"
+            }
+          />
+        </div>
+      </section>
 
       {/* Rolling trends are separate from the report-period summary. */}
       <h2 className="text-base font-semibold">Trends and expenses</h2>
