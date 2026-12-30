@@ -1,0 +1,2 @@
+-- Operational receipt: production applied the canonical business migrations as one atomic batch.
+-- Their individual canonical versions are recorded separately. Do not repeat their DDL.
