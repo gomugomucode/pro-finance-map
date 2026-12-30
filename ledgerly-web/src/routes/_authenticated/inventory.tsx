@@ -1,3 +1,5 @@
+import { invalidateBusinessRecords } from "@/lib/business-query-cache";
+import { BusinessDataState } from "@/components/BusinessDataState";
 import { useProfile } from "@/hooks/useProfile";
 import { useBusinessWrite } from "@/hooks/useBusinessWrite";
 import { PendingBusinessWrite } from "@/components/PendingBusinessWrite";
@@ -97,7 +99,7 @@ function InventoryContent({
   const queryClient = useQueryClient();
   const stockQueue = useBusinessWrite(userId, businessId, "stock");
   const invalidatePosted = async () => {
-    await queryClient.invalidateQueries({ predicate: (q) => q.queryKey.includes(businessId) });
+    await invalidateBusinessRecords(queryClient, businessId);
   };
   const [importOpen, setImportOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -124,7 +126,7 @@ function InventoryContent({
   const [stock, setStock] = useState("0");
   const [minThreshold, setMinThreshold] = useState("5");
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isPending, isError, refetch } = useQuery({
     queryKey: ["business_products", businessId],
     queryFn: () => listProducts({ data: { business_id: businessId } }),
   });
@@ -166,10 +168,7 @@ function InventoryContent({
         },
       }),
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["business_products", businessId] }),
-        queryClient.invalidateQueries({ queryKey: ["pos_catalog", businessId] }),
-      ]);
+      await invalidateBusinessRecords(queryClient, businessId);
       toast.success("Product added to inventory.");
       setAddOpen(false);
       setName("");
@@ -212,10 +211,7 @@ function InventoryContent({
         },
       }),
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["business_products", businessId] }),
-        queryClient.invalidateQueries({ queryKey: ["pos_catalog", businessId] }),
-      ]);
+      await invalidateBusinessRecords(queryClient, businessId);
       toast.success("Product updated.");
       setEditProd(null);
     },
@@ -239,10 +235,6 @@ function InventoryContent({
         return;
       }
       await invalidatePosted();
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["business_products", businessId] }),
-        queryClient.invalidateQueries({ queryKey: ["pos_catalog", businessId] }),
-      ]);
       toast.success("Stock adjusted.");
       setAdjustProd(null);
       setAdjNote("");
@@ -254,10 +246,7 @@ function InventoryContent({
     mutationFn: () =>
       createProductCategory({ data: { business_id: businessId, name: newCatName } }),
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["business_products", businessId] }),
-        queryClient.invalidateQueries({ queryKey: ["pos_catalog", businessId] }),
-      ]);
+      await invalidateBusinessRecords(queryClient, businessId);
       toast.success("Category created.");
       setNewCatName("");
     },
@@ -453,6 +442,9 @@ function InventoryContent({
       render: (m) => <span className="text-xs text-muted-foreground">{m.note || "—"}</span>,
     },
   ];
+
+  if (isError || isPending)
+    return <BusinessDataState label="inventory" failed={isError} retry={() => void refetch()} />;
 
   return (
     <div className="space-y-6">
