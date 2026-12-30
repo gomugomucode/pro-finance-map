@@ -15,6 +15,7 @@ import {
   productInput,
   stockAdjustmentInput,
 } from "@/lib/business-schemas";
+import { isPostedInvoice, readCompleteDashboardRows } from "@/lib/business-dashboard";
 import { computeInventoryValuation, computeProfitAndLoss } from "@/lib/business-accounting";
 import { BUSINESS_PERMISSIONS, BusinessPermission } from "@/lib/business-permissions";
 import type {
@@ -281,56 +282,70 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
     const canViewProfits = access.permissions.includes("profits:view");
     const client = db(context.supabase);
 
-    const [
-      { data: sales },
-      { data: purchases },
-      { data: expenses },
-      { data: parties },
-      { data: accounts },
-      { data: products },
-      { data: notifications },
-    ] = await Promise.all([
-      client
-        .from("sales")
-        .select("*, parties(name, phone)")
-        .eq("business_id", data.business_id)
-        .order("issued_at", { ascending: false }),
-      client
-        .from("purchases")
-        .select("*, parties(name, phone)")
-        .eq("business_id", data.business_id)
-        .order("billed_at", { ascending: false }),
-      client
-        .from("business_expenses")
-        .select("*, expense_categories(name, color)")
-        .eq("business_id", data.business_id)
-        .order("occurred_at", { ascending: false }),
-      client
-        .from("parties")
-        .select("*")
-        .eq("business_id", data.business_id)
-        .eq("is_archived", false),
-      client
-        .rpc("read_business_accounts", { _business_id: data.business_id })
-        .eq("is_archived", false),
-      client
-        .rpc("read_business_products", { _business_id: data.business_id })
-        .eq("is_archived", false),
-      client
-        .from("business_notifications")
-        .select("*")
-        .eq("business_id", data.business_id)
-        .eq("is_read", false)
-        .order("created_at", { ascending: false })
-        .limit(10),
-    ]);
+    // A dashboard must not present a partial or failed ledger query as a zero balance.
+    function dashboardRows(query: any) {
+      query.order("id", { ascending: true });
+      return readCompleteDashboardRows<unknown>((from, to) => query.range(from, to));
+    }
 
-    const salesRows = (sales ?? []) as SaleRecord[];
-    const purchaseRows = (purchases ?? []) as PurchaseRecord[];
-    const expenseRows = (expenses ?? []) as BusinessExpenseRecord[];
-    const partyRows = (parties ?? []) as PartyRecord[];
-    const accountRows = (accounts ?? []) as BusinessAccountRecord[];
-    const productRows = (products ?? []) as ProductRecord[];
+    const [sales, purchases, expenses, parties, accounts, products, notificationsResult] =
+      await Promise.all([
+        dashboardRows(
+          client
+            .from("sales")
+            .select("*, parties(name, phone)", { count: "exact" })
+            .eq("business_id", data.business_id)
+            .eq("sale_type", "invoice")
+            .order("issued_at", { ascending: false }),
+        ),
+        dashboardRows(
+          client
+            .from("purchases")
+            .select("*, parties(name, phone)", { count: "exact" })
+            .eq("business_id", data.business_id)
+            .order("billed_at", { ascending: false }),
+        ),
+        dashboardRows(
+          client
+            .from("business_expenses")
+            .select("*, expense_categories(name, color)", { count: "exact" })
+            .eq("business_id", data.business_id)
+            .order("occurred_at", { ascending: false }),
+        ),
+        dashboardRows(
+          client
+            .from("parties")
+            .select("*", { count: "exact" })
+            .eq("business_id", data.business_id)
+            .eq("is_archived", false),
+        ),
+        dashboardRows(
+          client
+            .rpc("read_business_accounts", { _business_id: data.business_id }, { count: "exact" })
+            .eq("is_archived", false),
+        ),
+        dashboardRows(
+          client
+            .rpc("read_business_products", { _business_id: data.business_id }, { count: "exact" })
+            .eq("is_archived", false),
+        ),
+        client
+          .from("business_notifications")
+          .select("*")
+          .eq("business_id", data.business_id)
+          .eq("is_read", false)
+          .order("created_at", { ascending: false })
+          .limit(10),
+      ]);
+    if (notificationsResult.error) throw new Error("Unable to load business notifications.");
+
+    const salesRows = (sales as SaleRecord[]).filter(isPostedInvoice);
+    const purchaseRows = purchases as PurchaseRecord[];
+    const expenseRows = expenses as BusinessExpenseRecord[];
+    const partyRows = parties as PartyRecord[];
+    const accountRows = accounts as BusinessAccountRecord[];
+    const productRows = products as ProductRecord[];
+    const notifications = notificationsResult.data;
 
     const cogs = await saleCogs(client, data.business_id, salesRows, canViewProfits);
     const pnl = computeProfitAndLoss({
@@ -397,7 +412,7 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
       if (y) y.sales += s.total_minor / 100;
     }
     for (const p of purchaseRows) {
-      if (p.status === "cancelled" || p.status === "returned") continue;
+      if (!canViewProfits || p.status === "cancelled" || p.status === "returned") continue;
       const key = p.billed_at.slice(0, 7);
       const b = monthBuckets.get(key);
       if (b) b.purchases += p.total_minor / 100;
@@ -431,6 +446,7 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
           (p) => p.track_inventory && Number(p.current_stock) <= Number(p.min_stock_threshold),
         )
         .slice(0, 6),
+      hasPostedInvoice: salesRows.length > 0,
       recentSales: salesRows.slice(0, 5),
       recentExpenses: expenseRows.slice(0, 5),
       monthlyChart: Array.from(monthBuckets.values()),
