@@ -1,3 +1,11 @@
+import { BusinessFilterBar } from "@/components/BusinessFilterBar";
+import {
+  SALE_FILTERS,
+  matchesSaleFilter,
+  nepalBusinessDate,
+  type SaleFilter,
+} from "@/lib/business-list-filters";
+import { isPostedInvoice } from "@/lib/business-dashboard";
 import { BusinessDataState } from "@/components/BusinessDataState";
 import { useProfile } from "@/hooks/useProfile";
 import { useBusinessWrite } from "@/hooks/useBusinessWrite";
@@ -57,7 +65,7 @@ function SalesRoute() {
   return (
     <BusinessPageShell
       title="Sales & Invoices"
-      subtitle="Create GST/VAT invoices, track collections, print PDFs, and process returns."
+      subtitle="Create VAT invoices, track collections, print PDFs, and process returns."
       requiredPermission="sales:read"
       actionPermission="sales:write"
       actions={
@@ -121,7 +129,7 @@ function SalesContent({
   const { settings } = useBusiness();
   const [search, setSearch] = useState("");
   const [quickCode, setQuickCode] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<SaleFilter>("all");
   const [customerFilter, setCustomerFilter] = useState("all");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -361,12 +369,9 @@ function SalesContent({
   });
 
   const filtered = sales.filter((s: any) => {
-    const matchStatus =
-      statusFilter === "overdue"
-        ? isOverdue(s, nepalToday())
-        : statusFilter === "all" || saleStatus(s) === statusFilter;
+    const matchStatus = matchesSaleFilter(s, saleStatus(s), statusFilter, nepalToday());
     const matchCust = customerFilter === "all" || s.party_id === customerFilter;
-    const d = s.issued_at.slice(0, 10);
+    const d = nepalBusinessDate(s.issued_at);
     const matchFrom = !fromDate || d >= fromDate;
     const matchTo = !toDate || d <= toDate;
     const matchSearch =
@@ -376,9 +381,7 @@ function SalesContent({
     return matchStatus && matchCust && matchFrom && matchTo && matchSearch;
   });
 
-  const activeSales = filtered.filter(
-    (s: any) => s.status !== "returned" && s.status !== "cancelled" && s.sale_type === "invoice",
-  );
+  const activeSales = filtered.filter(isPostedInvoice);
   const totalSalesMinor = activeSales.reduce(
     (acc: number, s: any) => acc + Number(s.total_minor),
     0,
@@ -632,9 +635,18 @@ function SalesContent({
           value={formatNepaliNumber(totalDueMinor, currency)}
           trendTone="negative"
         />
-        <KpiCard label="Filtered Invoices" value={String(filtered.length)} />
+        <KpiCard label="Matching Documents" value={String(filtered.length)} />
       </div>
 
+      <div className="space-y-2">
+        <h2 className="text-base font-semibold">Sales register</h2>
+        <BusinessFilterBar
+          label="Filter sales by status"
+          options={SALE_FILTERS}
+          value={statusFilter}
+          onChange={setStatusFilter}
+        />
+      </div>
       <DataTable
         data={filtered}
         columns={columns}
@@ -655,24 +667,11 @@ function SalesContent({
         }
         toolbar={
           <>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="h-11 sm:h-9 w-[calc(50%-0.25rem)] sm:w-36 text-xs bg-card">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Statuses</SelectItem>
-                <SelectItem value="paid">Paid</SelectItem>
-                <SelectItem value="partial">Partial</SelectItem>
-                <SelectItem value="unpaid">Unpaid</SelectItem>
-                <SelectItem value="overdue">Overdue</SelectItem>
-                <SelectItem value="returned">Returned</SelectItem>
-                <SelectItem value="cancelled">Cancelled</SelectItem>
-                <SelectItem value="draft">Open quotation</SelectItem>
-                <SelectItem value="converted">Converted quotation</SelectItem>
-              </SelectContent>
-            </Select>
             <Select value={customerFilter} onValueChange={setCustomerFilter}>
-              <SelectTrigger className="h-11 sm:h-9 w-[calc(50%-0.25rem)] sm:w-40 text-xs bg-card">
+              <SelectTrigger
+                aria-label="Filter by customer"
+                className="h-11 sm:h-9 w-full sm:w-40 text-xs bg-card"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -686,12 +685,14 @@ function SalesContent({
             </Select>
             <Input
               type="date"
+              aria-label="From date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
               className="h-11 sm:h-9 w-[calc(50%-0.25rem)] sm:w-36 text-xs bg-card"
             />
             <Input
               type="date"
+              aria-label="To date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
               className="h-11 sm:h-9 w-[calc(50%-0.25rem)] sm:w-36 text-xs bg-card"
@@ -958,6 +959,7 @@ function SalesContent({
                           prev.map((x, i) => (i === idx ? { ...x, item_name: e.target.value } : x)),
                         )
                       }
+                      aria-label={`Item ${idx + 1} name`}
                       placeholder="Item name"
                       className="h-11 sm:h-8 text-xs"
                     />
@@ -968,6 +970,7 @@ function SalesContent({
                       type="number"
                       step="0.001"
                       min="0.001"
+                      aria-label={`Item ${idx + 1} quantity`}
                       value={line.quantity}
                       onChange={(e) =>
                         setLines((prev) =>
@@ -985,6 +988,7 @@ function SalesContent({
                       type="number"
                       step="0.01"
                       min="0"
+                      aria-label={`Item ${idx + 1} unit price`}
                       value={line.unit_price}
                       onChange={(e) =>
                         setLines((prev) =>
@@ -1002,6 +1006,7 @@ function SalesContent({
                       type="number"
                       step="0.1"
                       min="0"
+                      aria-label={`Item ${idx + 1} tax rate`}
                       value={line.tax_pct}
                       onChange={(e) =>
                         setLines((prev) =>
