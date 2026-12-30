@@ -1,3 +1,4 @@
+import { BusinessFilterBar } from "@/components/BusinessFilterBar";
 import { invalidateBusinessRecords } from "@/lib/business-query-cache";
 import { BusinessDataState } from "@/components/BusinessDataState";
 import { useProfile } from "@/hooks/useProfile";
@@ -405,6 +406,20 @@ function PartiesContent({
         />
       </div>
 
+      <div className="space-y-2">
+        <h2 className="text-base font-semibold">Party directory</h2>
+        <BusinessFilterBar
+          label="Filter parties by balance"
+          value={balanceFilter}
+          onChange={setBalanceFilter}
+          options={[
+            { value: "all", label: "All balances" },
+            { value: "receivable", label: "To collect" },
+            { value: "payable", label: "To pay" },
+            { value: "settled", label: "Settled" },
+          ]}
+        />
+      </div>
       <DataTable
         data={filtered}
         columns={columns}
@@ -438,17 +453,6 @@ function PartiesContent({
                 </TabsTrigger>
               </TabsList>
             </Tabs>
-            <Select value={balanceFilter} onValueChange={setBalanceFilter}>
-              <SelectTrigger className="h-11 sm:h-9 w-full sm:w-36 text-xs bg-card">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Balances</SelectItem>
-                <SelectItem value="receivable">Receivable</SelectItem>
-                <SelectItem value="payable">Payable</SelectItem>
-                <SelectItem value="settled">Settled</SelectItem>
-              </SelectContent>
-            </Select>
           </>
         }
         mobileCard={(p) => {
