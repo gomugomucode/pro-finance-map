@@ -103,6 +103,12 @@ jobs:
           node scripts/check-public-env.test.mjs
           npm run build
 
+      - name: Install Chromium for public web smoke tests
+        run: cd ledgerly-web && npx playwright install --with-deps chromium
+
+      - name: Test public browser flows and signed-out business route protection
+        run: cd ledgerly-web && npx playwright test tests/e2e/critical-flows.spec.ts --project=chromium --project="Mobile Chrome"
+
   mobile-ci:
     name: Ledgerly Mobile - Typecheck & Tests
     needs: [ database-sync-ci ]
