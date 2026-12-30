@@ -57,8 +57,8 @@ export function useProfile() {
         email: user.email || "",
         displayName: name || "Ledgerly User",
         avatarUrl: meta.avatar_url || meta.picture || "",
-        baseCurrency: meta.base_currency || "USD",
-        country: meta.country || "United States",
+        baseCurrency: meta.base_currency || "NPR",
+        country: meta.country || "Nepal",
         language: meta.language || "English",
         timezone: meta.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
         workspaceType,
@@ -74,7 +74,7 @@ export function useProfile() {
       const { data: userData, error: authError } = await supabase.auth.getUser();
       if (authError || !userData?.user) throw new Error("Authentication required.");
 
-      const newMeta: Record<string, any> = {};
+      const newMeta: Record<string, unknown> = {};
       if (updates.displayName !== undefined) newMeta.display_name = updates.displayName;
       if (updates.avatarUrl !== undefined) newMeta.avatar_url = updates.avatarUrl;
       if (updates.baseCurrency !== undefined) newMeta.base_currency = updates.baseCurrency;
@@ -100,8 +100,8 @@ export function useProfile() {
       queryClient.invalidateQueries({ queryKey: ["profile"] });
       toast.success("Workspace profile updated");
     },
-    onError: (err: any) => {
-      toast.error(`Update failed: ${err.message || "Error updating workspace"}`);
+    onError: () => {
+      toast.error("Unable to update workspace preferences. Please try again.");
     },
   });
 
