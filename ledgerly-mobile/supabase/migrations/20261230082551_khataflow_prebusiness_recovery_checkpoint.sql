@@ -1,0 +1,2 @@
+-- Operational receipt: production recovery checkpoint created and verified before the business migration.
+-- Intentionally no-op on fresh databases. Never copy customer snapshots into the repository.
