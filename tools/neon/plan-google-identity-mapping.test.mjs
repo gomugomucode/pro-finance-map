@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import {planIdentityMapping} from "./plan-google-identity-mapping.mjs";
+const identity = (user_key, subject_key, email_key, verified = true) => ({user_key,subject_key,email_key,verified});
+const source = [identity("s1","g1","e1"),identity("s2","g2","e2")];
+const target = [identity("t1","g1","e1"),identity("t2","g2","e2")];
+assert.equal(planIdentityMapping(source,target).ready,true);
+assert.equal(planIdentityMapping(source,[]).missingTarget,2);
+assert.equal(planIdentityMapping(source,[identity("t1","different","e1"),target[1]]).ready,false);
+assert.equal(planIdentityMapping(source,[identity("t1","g1","different"),target[1]]).emailMismatch,1);
+assert.equal(planIdentityMapping(source,[identity("t1","g1","e1",false),target[1]]).ready,false);
+assert.equal(planIdentityMapping(source,[...target,identity("t3","g1","e1")]).ambiguous,1);
+assert.equal(planIdentityMapping(source,[...target,identity("t3","g3","e3")]).ready,false);
+assert.equal(planIdentityMapping([...source,identity("s3",null,"e3")],target).sourceIneligible,1);
+assert.equal(planIdentityMapping([],[]).ready,false);
+console.log("Identity mapping: nine fail-closed and parity checks passed");

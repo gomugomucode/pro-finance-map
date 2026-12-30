@@ -114,8 +114,9 @@ export function DataTable<T>({
                   onSearchChange(e.target.value);
                   setPage(1);
                 }}
+                aria-label={searchPlaceholder}
                 placeholder={searchPlaceholder}
-                className="h-9 pl-8 text-sm bg-card"
+                className="h-11 sm:h-10 pl-8 text-sm bg-card"
               />
             </div>
           ) : (
@@ -170,14 +171,23 @@ export function DataTable<T>({
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow className="hover:bg-transparent border-border bg-muted/30">
+                  <TableRow className="hover:bg-transparent border-border bg-muted/60">
                     {columns.map((col) => {
                       const isSorted = sortKey === col.key;
                       return (
                         <TableHead
                           key={col.key}
+                          aria-sort={
+                            col.sortValue
+                              ? isSorted
+                                ? sortDir === "asc"
+                                  ? "ascending"
+                                  : "descending"
+                                : "none"
+                              : undefined
+                          }
                           className={cn(
-                            "h-10 text-xs font-medium text-muted-foreground whitespace-nowrap",
+                            "h-12 text-xs font-semibold text-muted-foreground whitespace-nowrap",
                             col.align === "right" && "text-right",
                             col.align === "center" && "text-center",
                             col.className,
@@ -261,7 +271,7 @@ export function DataTable<T>({
                     setPage(1);
                   }}
                 >
-                  <SelectTrigger className="h-10 sm:h-7 w-16 text-xs">
+                  <SelectTrigger aria-label="Rows per page" className="h-10 sm:h-8 w-16 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
