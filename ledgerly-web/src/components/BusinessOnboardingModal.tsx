@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { businessCreateInput } from "@/lib/business-schemas";
 import { createBusiness } from "@/lib/finance.functions";
 import {
   Dialog,
@@ -65,13 +66,20 @@ export function BusinessOnboardingModal({
       setTaxId("");
       onOpenChange(false);
     },
-    onError: (err) => {
-      toast.error(err instanceof Error ? err.message : "Failed to create business");
+    onError: () => {
+      toast.error(
+        "Unable to create the business. Check your connection and try again. If the problem persists, contact support.",
+      );
     },
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!createMutation.isPending) onOpenChange(next);
+      }}
+    >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -86,6 +94,19 @@ export function BusinessOnboardingModal({
           className="space-y-4 mt-2"
           onSubmit={(e) => {
             e.preventDefault();
+            if (createMutation.isPending) return;
+            const validation = businessCreateInput.safeParse({
+              name,
+              business_type: businessType,
+              currency,
+              phone: phone || null,
+              address: address || null,
+              tax_id: taxId || null,
+            });
+            if (!validation.success) {
+              toast.error("Check your business name, currency and contact details.");
+              return;
+            }
             createMutation.mutate();
           }}
         >
