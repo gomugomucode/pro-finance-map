@@ -1,3 +1,5 @@
+import { BusinessFilterBar } from "@/components/BusinessFilterBar";
+import { STOCK_FILTERS, matchesStockFilter, type StockFilter } from "@/lib/business-list-filters";
 import { invalidateBusinessRecords } from "@/lib/business-query-cache";
 import { BusinessDataState } from "@/components/BusinessDataState";
 import { useProfile } from "@/hooks/useProfile";
@@ -104,7 +106,7 @@ function InventoryContent({
   const [importOpen, setImportOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("all");
-  const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [stockFilter, setStockFilter] = useState<StockFilter>("all");
   const [adjustProd, setAdjustProd] = useState<any | null>(null);
   const [labelProd, setLabelProd] = useState<LabelProduct | null>(null);
   const [editProd, setEditProd] = useState<any | null>(null);
@@ -137,14 +139,16 @@ function InventoryContent({
   const movements = data?.movements ?? [];
 
   const valuation = computeInventoryValuation(
-    products.map((p) => ({
-      id: p.id,
-      name: p.name,
-      currentStock: Number(p.current_stock),
-      purchasePriceMinor: p.purchase_price_minor ?? 0,
-      sellingPriceMinor: p.selling_price_minor,
-      minStockThreshold: Number(p.min_stock_threshold),
-    })),
+    products
+      .filter((p) => p.track_inventory)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        currentStock: Number(p.current_stock),
+        purchasePriceMinor: p.purchase_price_minor ?? 0,
+        sellingPriceMinor: p.selling_price_minor,
+        minStockThreshold: Number(p.min_stock_threshold),
+      })),
   );
 
   const createMutation = useMutation({
@@ -260,8 +264,7 @@ function InventoryContent({
       (p.sku ?? "").toLowerCase().includes(search.toLowerCase()) ||
       (p.barcode ?? "").toLowerCase().includes(search.toLowerCase());
     const matchCat = catFilter === "all" || p.category_id === catFilter;
-    const isLow = Number(p.current_stock) <= Number(p.min_stock_threshold);
-    return matchText && matchCat && (!lowStockOnly || isLow);
+    return matchText && matchCat && matchesStockFilter(p, stockFilter);
   });
 
   const productColumns: DataColumn<any>[] = [
@@ -454,7 +457,7 @@ function InventoryContent({
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label="Total Products"
-          value={String(valuation.totalProducts)}
+          value={String(products.length)}
           icon={<Package className="h-4 w-4" />}
         />
         <KpiCard
@@ -496,7 +499,13 @@ function InventoryContent({
           <TabsTrigger value="movements">Stock Movements</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="products" className="mt-4">
+        <TabsContent value="products" className="mt-4 space-y-3">
+          <BusinessFilterBar
+            label="Filter inventory by stock"
+            options={STOCK_FILTERS}
+            value={stockFilter}
+            onChange={setStockFilter}
+          />
           <DataTable
             data={filtered}
             columns={productColumns}
@@ -518,7 +527,10 @@ function InventoryContent({
             toolbar={
               <>
                 <Select value={catFilter} onValueChange={setCatFilter}>
-                  <SelectTrigger className="h-11 sm:h-9 w-full sm:w-40 text-xs bg-card">
+                  <SelectTrigger
+                    aria-label="Filter by category"
+                    className="h-11 sm:h-9 w-full sm:w-40 text-xs bg-card"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -530,15 +542,6 @@ function InventoryContent({
                     ))}
                   </SelectContent>
                 </Select>
-                <label className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 h-11 sm:h-9 text-xs font-medium cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={lowStockOnly}
-                    onChange={(e) => setLowStockOnly(e.target.checked)}
-                    className="h-5 w-5 sm:h-4 sm:w-4"
-                  />
-                  Low stock only
-                </label>
                 {canWrite && (
                   <div className="flex w-full sm:w-auto items-center gap-1.5">
                     <Input
