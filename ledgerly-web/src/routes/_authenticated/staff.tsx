@@ -1,3 +1,4 @@
+import { BusinessDataState } from "@/components/BusinessDataState";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -91,7 +92,7 @@ function StaffContent({
     "sales:write",
   ]);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isPending, isError, refetch } = useQuery({
     queryKey: ["business_staff", businessId],
     queryFn: () => listBusinessStaff({ data: { business_id: businessId } }),
   });
@@ -280,6 +281,11 @@ function StaffContent({
       ),
     },
   ];
+
+  if (isError || isPending)
+    return (
+      <BusinessDataState label="staff records" failed={isError} retry={() => void refetch()} />
+    );
 
   return (
     <div className="space-y-6">
