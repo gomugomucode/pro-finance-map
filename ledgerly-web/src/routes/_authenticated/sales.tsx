@@ -1,3 +1,4 @@
+import { BusinessDataState } from "@/components/BusinessDataState";
 import { useProfile } from "@/hooks/useProfile";
 import { useBusinessWrite } from "@/hooks/useBusinessWrite";
 import { PendingBusinessWrite } from "@/components/PendingBusinessWrite";
@@ -599,6 +600,15 @@ function SalesContent({
       ),
     },
   ];
+
+  if (salesQuery.isError || salesQuery.isPending)
+    return (
+      <BusinessDataState
+        label="sales"
+        failed={salesQuery.isError}
+        retry={() => void salesQuery.refetch()}
+      />
+    );
 
   return (
     <div className="space-y-6">
