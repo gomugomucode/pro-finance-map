@@ -1,3 +1,4 @@
+import { BusinessDataState } from "@/components/BusinessDataState";
 import { useProfile } from "@/hooks/useProfile";
 import { useBusinessWrite } from "@/hooks/useBusinessWrite";
 import { PendingBusinessWrite } from "@/components/PendingBusinessWrite";
@@ -302,6 +303,15 @@ function ExpensesContent({
         ),
     },
   ];
+
+  if (expQuery.isError || expQuery.isPending)
+    return (
+      <BusinessDataState
+        label="expenses"
+        failed={expQuery.isError}
+        retry={() => void expQuery.refetch()}
+      />
+    );
 
   return (
     <div className="space-y-6">
