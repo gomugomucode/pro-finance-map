@@ -393,7 +393,8 @@ function AuthPage() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
           <span>© {new Date().getFullYear()} KhataFlow</span>
-          {import.meta.env.VITE_NEON_REVIEW_ENABLED === "true" &&
+          {import.meta.env.DEV &&
+            import.meta.env.VITE_NEON_REVIEW_ENABLED === "true" &&
             import.meta.env.VITE_NEON_REVIEW_MODE === "auth-only" && (
               <Link
                 to="/neon-review"
