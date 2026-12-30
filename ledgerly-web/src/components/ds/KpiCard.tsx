@@ -49,7 +49,7 @@ export function KpiCard({
   return (
     <div
       className={cn(
-        "card-elevated min-w-0 p-4 sm:p-5 transition-colors hover:border-foreground/15",
+        "card-elevated min-w-0 p-3 sm:p-4 transition-colors hover:border-foreground/15",
         className,
       )}
     >
@@ -62,7 +62,9 @@ export function KpiCard({
         )}
       </div>
 
-      <div className="mt-2.5 kpi-value text-foreground break-words">{value}</div>
+      <div className="mt-2.5 text-xl sm:text-2xl font-semibold tracking-tight tabular-nums leading-tight text-foreground [overflow-wrap:anywhere]">
+        {value}
+      </div>
 
       {comparison && (
         <div className={cn("mt-2 inline-flex items-center gap-1 text-xs font-medium", toneClass)}>
