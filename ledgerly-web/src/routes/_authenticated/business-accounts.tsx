@@ -1,3 +1,5 @@
+import { invalidateBusinessRecords } from "@/lib/business-query-cache";
+import { BusinessDataState } from "@/components/BusinessDataState";
 import { useProfile } from "@/hooks/useProfile";
 import { useBusinessWrite } from "@/hooks/useBusinessWrite";
 import { PendingBusinessWrite } from "@/components/PendingBusinessWrite";
@@ -107,7 +109,7 @@ function BusinessAccountsContent({
   const transferQueue = useBusinessWrite(userId, businessId, "transfer");
   const cashQueue = useBusinessWrite(userId, businessId, "cash");
   const invalidatePosted = async () => {
-    await queryClient.invalidateQueries({ predicate: (q) => q.queryKey.includes(businessId) });
+    await invalidateBusinessRecords(queryClient, businessId);
   };
   const [search, setSearch] = useState("");
   const [accName, setAccName] = useState("");
@@ -125,7 +127,7 @@ function BusinessAccountsContent({
   const [manAmount, setManAmount] = useState("0");
   const [manNote, setManNote] = useState("");
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isPending, isError, refetch } = useQuery({
     queryKey: ["business_accounts", businessId],
     queryFn: () => listBusinessAccounts({ data: { business_id: businessId } }),
   });
@@ -145,7 +147,7 @@ function BusinessAccountsContent({
         },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["business_accounts", businessId] });
+      await invalidateBusinessRecords(queryClient, businessId);
       toast.success("Account created.");
       setAddOpen(false);
       setAccName("");
@@ -280,6 +282,11 @@ function BusinessAccountsContent({
       ),
     },
   ];
+
+  if (isError || isPending)
+    return (
+      <BusinessDataState label="business accounts" failed={isError} retry={() => void refetch()} />
+    );
 
   return (
     <div className="space-y-6">
