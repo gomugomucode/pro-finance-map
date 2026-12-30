@@ -1,3 +1,5 @@
+import { invalidateBusinessRecords } from "@/lib/business-query-cache";
+import { BusinessDataState } from "@/components/BusinessDataState";
 import { useProfile } from "@/hooks/useProfile";
 import { useBusinessWrite } from "@/hooks/useBusinessWrite";
 import { PendingBusinessWrite } from "@/components/PendingBusinessWrite";
@@ -165,7 +167,7 @@ function PartiesContent({
         },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["business_parties", businessId] });
+      await invalidateBusinessRecords(queryClient, businessId);
       toast.success("Party created.");
       setAddOpen(false);
       setPName("");
@@ -192,7 +194,7 @@ function PartiesContent({
         },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["business_parties", businessId] });
+      await invalidateBusinessRecords(queryClient, businessId);
       toast.success("Party updated.");
       setEditParty(null);
     },
@@ -217,10 +219,7 @@ function PartiesContent({
         setPaymentParty(null);
         return;
       }
-      await queryClient.invalidateQueries({ queryKey: ["business_parties", businessId] });
-      await queryClient.invalidateQueries({ queryKey: ["party_ledger", businessId] });
-      await queryClient.invalidateQueries({ queryKey: ["business_accounts", businessId] });
-      await queryClient.invalidateQueries({ queryKey: ["business_dashboard", businessId] });
+      await invalidateBusinessRecords(queryClient, businessId);
       toast.success("Payment recorded and ledger updated.");
       setPaymentParty(null);
       setPayAmount("0");
@@ -368,6 +367,15 @@ function PartiesContent({
       ),
     },
   ];
+
+  if (partiesQuery.isError || partiesQuery.isPending)
+    return (
+      <BusinessDataState
+        label="parties"
+        failed={partiesQuery.isError}
+        retry={() => void partiesQuery.refetch()}
+      />
+    );
 
   return (
     <div className="space-y-6">
