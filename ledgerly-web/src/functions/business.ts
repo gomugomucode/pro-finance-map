@@ -455,6 +455,12 @@ export const getBusinessDashboard = createServerFn({ method: "GET" })
     };
   });
 
+/** Do not let the hosted API row cap turn a ledger/catalog into a partial total. */
+function readBusinessList(query: any) {
+  query.order("id", { ascending: true });
+  return readCompleteDashboardRows<any>((from, to) => query.range(from, to));
+}
+
 // ============ PARTIES & LEDGER ============
 export const listParties = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -462,14 +468,15 @@ export const listParties = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "parties:read");
     const client = db(context.supabase);
-    const { data: rows, error } = await client
-      .from("parties")
-      .select("*")
-      .eq("business_id", data.business_id)
-      .eq("is_archived", false)
-      .order("name", { ascending: true });
-    if (error) throw new Error(error.message);
-    return (rows ?? []) as PartyRecord[];
+    const rows = await readBusinessList(
+      client
+        .from("parties")
+        .select("*", { count: "exact" })
+        .eq("business_id", data.business_id)
+        .eq("is_archived", false)
+        .order("name", { ascending: true }),
+    );
+    return rows as PartyRecord[];
   });
 
 export const createParty = createServerFn({ method: "POST" })
@@ -600,23 +607,26 @@ export const listProducts = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "inventory:read");
     const client = db(context.supabase);
-    const [{ data: products, error }, { data: categories }, { data: movements }] =
-      await Promise.all([
+    const [products, categories, { data: movements, error: movementError }] = await Promise.all([
+      readBusinessList(
         client
-          .rpc("read_business_products", { _business_id: data.business_id })
+          .rpc("read_business_products", { _business_id: data.business_id }, { count: "exact" })
           .eq("is_archived", false)
           .order("name", { ascending: true }),
+      ),
+      readBusinessList(
         client
           .from("product_categories")
-          .select("*")
+          .select("*", { count: "exact" })
           .eq("business_id", data.business_id)
           .order("name", { ascending: true }),
-        client
-          .rpc("read_business_stock_movements", { _business_id: data.business_id })
-          .order("created_at", { ascending: false })
-          .limit(60),
-      ]);
-    if (error) throw new Error(error.message);
+      ),
+      client
+        .rpc("read_business_stock_movements", { _business_id: data.business_id })
+        .order("created_at", { ascending: false })
+        .limit(60),
+    ]);
+    if (movementError) throw new Error("Unable to load stock movements.");
     const access = await resolveUserPermissions(context.supabase, data.business_id, context.userId);
     const productRows = (products ?? []) as ProductRecord[];
     const cats = (categories ?? []) as { id: string; name: string }[];
@@ -810,15 +820,17 @@ export const listSales = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "sales:read");
     const client = db(context.supabase);
-    const { data: rows, error } = await client
-      .from("sales")
-      .select(
-        "*, parties(name, phone), sales_items(id,product_id,item_name,quantity,unit_price_minor,discount_minor,tax_rate_bps,tax_minor,line_total_minor)",
-      )
-      .eq("business_id", data.business_id)
-      .order("issued_at", { ascending: false });
-    if (error) throw new Error(error.message);
-    return rows ?? [];
+    const rows = await readBusinessList(
+      client
+        .from("sales")
+        .select(
+          "*, parties(name, phone), sales_items(id,product_id,item_name,quantity,unit_price_minor,discount_minor,tax_rate_bps,tax_minor,line_total_minor)",
+          { count: "exact" },
+        )
+        .eq("business_id", data.business_id)
+        .order("issued_at", { ascending: false }),
+    );
+    return rows;
   });
 
 /** Read one persisted sale for a receipt. Do not expose purchase costs or unrelated records. */
@@ -1017,13 +1029,14 @@ export const listPurchases = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "purchases:read");
     const client = db(context.supabase);
-    const { data: rows, error } = await client
-      .from("purchases")
-      .select("*, parties(name, phone), purchase_items(*)")
-      .eq("business_id", data.business_id)
-      .order("billed_at", { ascending: false });
-    if (error) throw new Error(error.message);
-    return rows ?? [];
+    const rows = await readBusinessList(
+      client
+        .from("purchases")
+        .select("*, parties(name, phone), purchase_items(*)", { count: "exact" })
+        .eq("business_id", data.business_id)
+        .order("billed_at", { ascending: false }),
+    );
+    return rows;
   });
 
 export const createPurchase = createServerFn({ method: "POST" })
@@ -1074,19 +1087,22 @@ export const listBusinessExpenses = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "expenses:read");
     const client = db(context.supabase);
-    const [{ data: expenses, error }, { data: categories }] = await Promise.all([
-      client
-        .from("business_expenses")
-        .select("*, expense_categories(name, color)")
-        .eq("business_id", data.business_id)
-        .order("occurred_at", { ascending: false }),
-      client
-        .from("expense_categories")
-        .select("*")
-        .eq("business_id", data.business_id)
-        .order("name", { ascending: true }),
+    const [expenses, categories] = await Promise.all([
+      readBusinessList(
+        client
+          .from("business_expenses")
+          .select("*, expense_categories(name, color)", { count: "exact" })
+          .eq("business_id", data.business_id)
+          .order("occurred_at", { ascending: false }),
+      ),
+      readBusinessList(
+        client
+          .from("expense_categories")
+          .select("*", { count: "exact" })
+          .eq("business_id", data.business_id)
+          .order("name", { ascending: true }),
+      ),
     ]);
-    if (error) throw new Error(error.message);
     return { expenses: (expenses ?? []) as BusinessExpenseRecord[], categories: categories ?? [] };
   });
 
@@ -1143,11 +1159,13 @@ export const listBusinessAccounts = createServerFn({ method: "GET" })
   .validator((v: unknown) => z.object({ business_id: z.string().uuid() }).parse(v))
   .handler(async ({ data, context }) => {
     const client = db(context.supabase);
-    const [{ data: accounts, error }, { data: transactions }] = await Promise.all([
-      client
-        .rpc("read_business_accounts", { _business_id: data.business_id })
-        .eq("is_archived", false)
-        .order("created_at", { ascending: true }),
+    const [accounts, { data: transactions, error: transactionError }] = await Promise.all([
+      readBusinessList(
+        client
+          .rpc("read_business_accounts", { _business_id: data.business_id }, { count: "exact" })
+          .eq("is_archived", false)
+          .order("created_at", { ascending: true }),
+      ),
       client
         .from("account_transactions")
         .select("*, business_accounts!account_transactions_account_id_fkey(name)")
@@ -1155,7 +1173,7 @@ export const listBusinessAccounts = createServerFn({ method: "GET" })
         .order("occurred_at", { ascending: false })
         .limit(80),
     ]);
-    if (error) throw new Error(error.message);
+    if (transactionError) throw new Error("Unable to load account transactions.");
     return {
       accounts: (accounts ?? []) as BusinessAccountRecord[],
       transactions: transactions ?? [],
@@ -1248,7 +1266,11 @@ export const listBusinessStaff = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "staff:manage");
     const client = db(context.supabase);
-    const [{ data: members }, { data: roles }, { data: logs }] = await Promise.all([
+    const [
+      { data: members, error: memberError },
+      { data: roles, error: roleError },
+      { data: logs, error: logError },
+    ] = await Promise.all([
       client
         .from("business_members")
         .select("*, roles(id, key, name, description)")
@@ -1265,6 +1287,7 @@ export const listBusinessStaff = createServerFn({ method: "GET" })
         .order("created_at", { ascending: false })
         .limit(50),
     ]);
+    if (memberError || roleError || logError) throw new Error("Unable to load staff records.");
     return { members: members ?? [], roles: roles ?? [], logs: logs ?? [] };
   });
 
@@ -1374,13 +1397,14 @@ export const listBusinessDocuments = createServerFn({ method: "GET" })
   .validator((v: unknown) => z.object({ business_id: z.string().uuid() }).parse(v))
   .handler(async ({ data, context }) => {
     const client = db(context.supabase);
-    const { data: rows, error } = await client
-      .from("business_attachments")
-      .select("*")
-      .eq("business_id", data.business_id)
-      .order("created_at", { ascending: false });
-    if (error) throw new Error(error.message);
-    return rows ?? [];
+    const rows = await readBusinessList(
+      client
+        .from("business_attachments")
+        .select("*", { count: "exact" })
+        .eq("business_id", data.business_id)
+        .order("created_at", { ascending: false }),
+    );
+    return rows;
   });
 
 export const createBusinessDocument = createServerFn({ method: "POST" })
