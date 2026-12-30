@@ -1,5 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { pendingAuthDestination } from "@/lib/auth-redirect";
+import { supabase } from "@/integrations/supabase/client";
 import { BusinessPreview } from "@/components/BusinessPreview";
 import { useTheme } from "@/hooks/useTheme";
 import { Button } from "@/components/ui/button";
@@ -119,6 +121,27 @@ function MarketingLanding() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showAllFeatures, setShowAllFeatures] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+
+  useEffect(() => {
+    // Supabase may fall back to the Site URL if the callback is not allowlisted.
+    // Wait for the SDK's PKCE exchange, then continue via the verified auth route.
+    if (!pendingAuthDestination() && !new URLSearchParams(window.location.search).has("code"))
+      return;
+    if (!import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)
+      return;
+    let active = true;
+    void supabase.auth
+      .getSession()
+      .then(() => {
+        if (active) window.location.replace("/auth");
+      })
+      .catch(() => {
+        if (active) window.location.replace("/auth");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const visibleFeatures = showAllFeatures ? [...CORE_FEATURES, ...EXTRA_FEATURES] : CORE_FEATURES;
 

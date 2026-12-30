@@ -95,11 +95,11 @@ export const Route = createFileRoute("/_authenticated")({
     }
   },
   component: AppLayout,
-  errorComponent: ({ error, reset }) => (
+  errorComponent: ({ reset }) => (
     <div className="flex h-screen w-full flex-col items-center justify-center p-4 bg-background">
       <h2 className="text-lg font-semibold">Something went wrong</h2>
       <p className="mt-1.5 text-sm text-muted-foreground">
-        {error instanceof Error ? error.message : String(error)}
+        Your workspace could not be loaded. Please try again.
       </p>
       <Button className="mt-4" onClick={reset}>
         Try again
@@ -855,7 +855,13 @@ function AppLayout() {
             onOpenChange={setCmdOpen}
             onOpenQuickAdd={() => setQuickAddOpen(true)}
           />
-          <OnboardingModal open={onboardingOpen} onOpenChange={setOnboardingOpen} />
+          {profile && (
+            <OnboardingModal
+              key={profile.id}
+              open={onboardingOpen}
+              onOpenChange={setOnboardingOpen}
+            />
+          )}
           <BusinessOnboardingModal
             open={newBizOpen}
             onOpenChange={setNewBizOpen}

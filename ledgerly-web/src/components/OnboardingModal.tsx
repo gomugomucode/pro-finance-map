@@ -4,10 +4,11 @@ import { useTheme } from "@/hooks/useTheme";
 import { WORKSPACE_CONFIGS, WorkspaceType } from "@/lib/modules";
 import { getCurrencyInfo } from "@/lib/currencies";
 import { CurrencyPickerModal } from "@/components/CurrencyPickerModal";
-import { createAccount } from "@/lib/finance.functions";
+import { createAccount, listAccounts } from "@/lib/finance.functions";
 import { useServerFn } from "@tanstack/react-start";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toMinor } from "@/lib/money";
+import { useQueryClient } from "@tanstack/react-query";
+import { completeWorkspace, initialAccount } from "@/lib/onboarding";
+import { useNavigate } from "@tanstack/react-router";
 import {
   Dialog,
   DialogContent,
@@ -25,9 +26,6 @@ import {
   ArrowRight,
   ArrowLeft,
   CheckCircle2,
-  Building2,
-  Wallet,
-  Globe,
   Sun,
   Moon,
   Monitor,
@@ -45,57 +43,69 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onOpenCh
   const { theme, setTheme } = useTheme();
   const queryClient = useQueryClient();
   const createAccountFn = useServerFn(createAccount);
+  const listAccountsFn = useServerFn(listAccounts);
+  const navigate = useNavigate();
 
   const [step, setStep] = useState(1);
   const [selectedWorkspace, setSelectedWorkspace] = useState<WorkspaceType>(
-    profile?.workspaceType || "personal",
+    profile?.onboardingCompleted ? profile.workspaceType : "business",
   );
-  const [currency, setCurrency] = useState(profile?.baseCurrency || "USD");
-  const [country, setCountry] = useState(profile?.country || "United States");
+  const [currency, setCurrency] = useState(
+    profile?.onboardingCompleted ? profile.baseCurrency : "NPR",
+  );
+  const [country, setCountry] = useState(profile?.onboardingCompleted ? profile.country : "Nepal");
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
 
   // Initial account setup
   const [accountName, setAccountName] = useState("Main Account");
-  const [startingBalance, setStartingBalance] = useState("1000");
+  const [startingBalance, setStartingBalance] = useState("0");
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const currencyInfo = getCurrencyInfo(currency);
 
+  const lastStep = selectedWorkspace === "business" ? 3 : 4;
   const handleComplete = async () => {
+    if (isSubmitting) return;
+    const input = {
+      workspaceType: selectedWorkspace,
+      baseCurrency: currency,
+      country: country.trim(),
+      accountName,
+      startingBalance,
+    };
+    if (!input.country) {
+      toast.error("Enter your home country.");
+      setStep(2);
+      return;
+    }
+    try {
+      initialAccount(input);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Check your account details.");
+      return;
+    }
     setIsSubmitting(true);
     try {
-      // 1. Save Profile metadata
-      await updateProfile({
-        workspaceType: selectedWorkspace,
-        baseCurrency: currency,
-        country,
-        onboardingCompleted: true,
+      await completeWorkspace(input, {
+        listAccounts: () => listAccountsFn(),
+        createAccount: (data) => createAccountFn({ data }),
+        saveProfile: updateProfile,
       });
-
-      // 2. Create Initial Account if balance is entered
-      if (accountName.trim()) {
-        const balanceNumber = parseFloat(startingBalance) || 0;
-        const balanceMinor = toMinor(balanceNumber);
-        await createAccountFn({
-          data: {
-            name: accountName.trim(),
-            type: selectedWorkspace === "business" ? "bank" : "checking",
-            currency,
-            opening_balance_minor: balanceMinor,
-            current_balance_minor: balanceMinor,
-            color: "#2563EB",
-          },
-        });
-        queryClient.invalidateQueries({ queryKey: ["accounts"] });
-        queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      }
-
-      toast.success("Welcome to Ledgerly! Your workspace is ready.");
+      await queryClient.invalidateQueries({ queryKey: ["accounts"] });
+      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       onOpenChange(false);
-    } catch (e) {
-      const errMsg = e instanceof Error ? e.message : "Failed to complete onboarding";
-      toast.error(errMsg);
+      if (selectedWorkspace === "business") {
+        await navigate({ to: "/business", replace: true });
+        toast.success("Preferences saved. Create your business to finish setup.");
+      } else {
+        await navigate({ to: "/dashboard", replace: true });
+        toast.success("Your workspace is ready.");
+      }
+    } catch {
+      toast.error(
+        "Unable to save workspace setup. Please try again. Existing records are preserved.",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -103,7 +113,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onOpenCh
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!isSubmitting) onOpenChange(next);
+        }}
+      >
         <DialogContent className="sm:max-w-xl bg-card border-border p-6 shadow-2xl">
           <DialogHeader className="space-y-1">
             <div className="flex items-center justify-between">
@@ -113,7 +128,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onOpenCh
               >
                 <Sparkles className="h-3 w-3 mr-1" /> Welcome to Ledgerly OS
               </Badge>
-              <span className="text-xs font-mono text-muted-foreground">Step {step} of 4</span>
+              <span className="text-xs font-mono text-muted-foreground">
+                Step {step} of {lastStep}
+              </span>
             </div>
             <DialogTitle className="text-2xl font-extrabold tracking-tight">
               {step === 1 && "Choose Your Financial Workspace"}
@@ -139,10 +156,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onOpenCh
                 const isSelected = selectedWorkspace === key;
 
                 return (
-                  <div
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
                     key={key}
                     onClick={() => setSelectedWorkspace(key)}
-                    className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all cursor-pointer ${
+                    className={`flex text-left items-start gap-3 p-3.5 rounded-xl border transition-all cursor-pointer ${
                       isSelected
                         ? "border-primary bg-primary/5 shadow-xs ring-1 ring-primary/30"
                         : "border-border/70 hover:border-border hover:bg-muted/40"
@@ -161,7 +180,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onOpenCh
                     {isSelected && (
                       <CheckCircle2 className="h-5 w-5 text-primary shrink-0 mt-0.5" />
                     )}
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -278,6 +297,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onOpenCh
                 type="button"
                 variant="outline"
                 size="sm"
+                disabled={isSubmitting}
                 onClick={() => setStep(step - 1)}
                 className="text-xs"
               >
@@ -287,7 +307,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onOpenCh
               <div />
             )}
 
-            {step < 4 ? (
+            {step < lastStep ? (
               <Button
                 type="button"
                 size="sm"
@@ -305,7 +325,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ open, onOpenCh
                 className="text-xs font-bold bg-primary text-primary-foreground shadow-sm"
               >
                 {isSubmitting && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
-                Launch Workspace <CheckCircle2 className="h-3.5 w-3.5 ml-1" />
+                {selectedWorkspace === "business"
+                  ? "Continue to business setup"
+                  : "Launch Workspace"}{" "}
+                <CheckCircle2 className="h-3.5 w-3.5 ml-1" />
               </Button>
             )}
           </DialogFooter>
