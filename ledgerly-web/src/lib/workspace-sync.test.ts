@@ -163,3 +163,40 @@ it("preserves the pending request when its acknowledgement arrives after workspa
   expect(readBusinessWrite(s, user, business, "expense")).toEqual(expense);
   expect(readBusinessWrite(s, user, business, "cash")).toEqual(cash);
 });
+
+it("persists only encrypted envelopes and restores reviewed IndexedDB checkpoints without overwrite", async () => {
+  const { deviceScope, saveIndexedCheckpoint, restoreIndexedCheckpoint, removeIndexedCheckpoint } =
+    await import("./indexed-recovery");
+  const entries = new Map<string, string>();
+  const device = {
+    read: async (key: string) => entries.get(key) ?? null,
+    compareAndSet: async (key: string, before: string | null, after: string | null) => {
+      if ((entries.get(key) ?? null) !== before) return false;
+      if (after === null) entries.delete(key);
+      else entries.set(key, after);
+      return true;
+    },
+  };
+  const s = storage(),
+    fresh = storage(),
+    pass = "a strong fixture passphrase";
+  storeBusinessWrite(s, expense);
+  await saveIndexedCheckpoint(device, s, user, business, ["expense"], pass, false);
+  expect(entries.get(deviceScope(user, business))).not.toContain("Secret fixture");
+  await expect(
+    saveIndexedCheckpoint(device, s, user, business, ["expense"], pass, false),
+  ).rejects.toThrow(/exists/);
+  await expect(
+    restoreIndexedCheckpoint(device, fresh, user, business, ["cash"], pass),
+  ).rejects.toThrow(/role/);
+  await expect(
+    restoreIndexedCheckpoint(device, fresh, business, user, ["expense"], pass),
+  ).rejects.toThrow(/No device/);
+  expect(await restoreIndexedCheckpoint(device, fresh, user, business, ["expense"], pass)).toBe(1);
+  expect(readBusinessWrite(fresh, user, business, "expense")).toEqual(expense);
+  await expect(
+    restoreIndexedCheckpoint(device, fresh, user, business, ["expense"], pass),
+  ).rejects.toThrow(/Existing pending/);
+  await removeIndexedCheckpoint(device, user, business);
+  expect(entries.size).toBe(0);
+});
