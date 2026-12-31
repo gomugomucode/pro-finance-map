@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { acknowledgePending } from "@/lib/pending-ack";
 import { syncBusinessWrite } from "@/lib/finance.functions";
 import {
   businessWriteInput,
@@ -11,19 +12,25 @@ import {
 
 export function useBusinessWrite(user: string, business: string, kind: WriteKind) {
   const [pending, setPending] = useState<BusinessWrite | null>(null);
-  const [ready, setReady] = useState(false);
+  const [loadedScope, setLoadedScope] = useState<string | null>(null);
+  const scope = writeKey(user, business, kind);
+  const activeScope = useRef(scope);
+  activeScope.current = scope;
+  const ready = loadedScope === scope;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   useEffect(() => {
+    setPending(null);
+    setError("");
     try {
       setPending(readBusinessWrite(sessionStorage, user, business, kind));
     } catch {
       setError("Pending record storage is unreadable. Check the ledger before clearing this tab.");
     } finally {
-      setReady(true);
+      setLoadedScope(scope);
     }
-  }, [user, business, kind]);
+  }, [user, business, kind, scope]);
   async function submit(payload?: unknown) {
     if (!ready || error || lock.current) throw new Error("Pending record storage is unavailable.");
     lock.current = true;
@@ -38,13 +45,19 @@ export function useBusinessWrite(user: string, business: string, kind: WriteKind
           kind,
           payload,
         });
+        if (write.payload.business_id !== business)
+          throw new Error("Pending record account mismatch.");
         storeBusinessWrite(sessionStorage, write);
         setPending(write);
       }
       if (!write) throw new Error("No pending record.");
       if (!navigator.onLine) return null;
+      const sent = sessionStorage.getItem(scope);
+      if (sent === null) throw new Error("Pending record disappeared.");
       const result = await syncBusinessWrite({ data: write });
-      sessionStorage.removeItem(writeKey(user, business, kind));
+      if (activeScope.current !== scope)
+        throw new Error("Business changed during sync. Check the posted ledger.");
+      acknowledgePending(sessionStorage, scope, sent, result);
       setPending(null);
       return result;
     } finally {
@@ -54,6 +67,7 @@ export function useBusinessWrite(user: string, business: string, kind: WriteKind
   }
   function discard() {
     if (
+      !ready ||
       lock.current ||
       !window.confirm("Check the posted ledger first. Discard this pending record?")
     )
@@ -62,5 +76,12 @@ export function useBusinessWrite(user: string, business: string, kind: WriteKind
     setPending(null);
     setError("");
   }
-  return { pending, ready, error, busy, submit, discard };
+  return {
+    pending: ready ? pending : null,
+    ready,
+    error: ready ? error : "",
+    busy,
+    submit,
+    discard,
+  };
 }
