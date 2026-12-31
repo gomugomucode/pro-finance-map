@@ -2,7 +2,7 @@
 
 ## Phase 1: Neon readiness (BLOCKED on actual production)
 Read-only connector inspection on 2026-12-31: production Auth schema exists but
-contains zero Auth users. All 16 required business tables and six required RPCs
+contains zero Auth users. All 17 required business tables and six required RPCs
 in production-preflight.sql are missing; identity mapping absent, public RLS
 coverage not complete. Existing review branch has RLS and identity map, but lacks
 business_write_requests, pos_sync_requests, vat_identity_snapshots and five RPCs.
@@ -84,3 +84,39 @@ The recurring worker is still disabled by default. Synthetic database tests
 exercise terminal failure after five unsuccessful attempts without posting
 money or advancing the schedule. Do not enable the production schedule until
 live identity, financial reconciliation and operator review are complete.
+
+
+### Live Upstash rollout (2026-12-31)
+
+Provisioned `khataflow` on the free tier, Singapore primary (`ap-southeast-1`).
+The provider returned PONG, an exact synthetic SET/GET value, a positive 60-second
+TTL, and sequential atomic rate counter values 1/2/3. No customer data was used.
+The web checkout has a git-ignored local environment file. Direct HTTPS from
+the development environment timed out; the deployed runtime still needs a
+connectivity check. In Vercel, set **server-only**:
+`UPSTASH_REDIS_REST_URL=https://precious-marten-223607.upstash.io`,
+`UPSTASH_REDIS_REST_TOKEN` (copy from the Upstash console),
+`REDIS_NAMESPACE` (distinct preview and production values), and initially
+`REDIS_RATE_LIMIT_REQUIRED=false`. Set the required flag only after a successful
+deployment smoke test and monitoring. Do not use VITE_ variables.
+
+QStash free account is available; no schedule was created. The new
+`POST /api/jobs/recurring` endpoint rejects unsigned, expired, tampered or
+wrong-destination deliveries using the official Receiver SDK. It is disabled
+unless explicitly configured for review. Configure the exact HTTPS preview
+destination, current/next signing keys and a least-privilege
+`khataflow_recurring_worker` PostgreSQL login with TLS verify-full and only the
+private job function grants. Never use the database owner role. Supply exactly
+`{"job":"recurring-v1"}` as the message body. A transaction advisory lock
+serializes invocations; PostgreSQL owns occurrence deduplication. Limit each
+delivery to ten jobs. Start scheduling only after review branch migration,
+synthetic posting and deployed signed delivery verification. Financial
+production activation is not authorized by these tests.
+
+IndexedDB API tests use fake-indexeddb to exercise actual asynchronous
+transactions and a concurrent compare-and-set, and restore all eight pending
+write kinds with the same request IDs. This verifies the explicit encrypted
+recovery path, not automatic full offline operation or a real browser reload.
+
+Neon production still has zero target users, five staged source identities,
+zero verified matches. No production schema or financial rows were changed.
