@@ -65,3 +65,22 @@ schema tests, queue/worker and readiness checks, lint, typecheck and build.
 CI public browser auth tests now wait for hydration; full authenticated hosted
 workflows, visual breakpoints, live Redis/worker integration and production
 migration remain explicit gates. No deploy or merge performed.
+
+### Identity and offline acknowledgement gate
+
+The readiness check now requires a one-to-one verified Google subject **and**
+email match against the staged source identity manifest, not merely a matching
+user count. A missing manifest, extra target account, unverified email, or
+unmatched subject blocks readiness. This is still not a substitute for
+authenticated business acceptance testing or row reconciliation.
+
+The POS and seven business-write pending slots retain their exact stored draft
+until a valid UUID acknowledgement arrives. A changed/cleared slot is never
+deleted by a late acknowledgement; check the posted ledger before retrying.
+Offline drafts are still session-scoped, with explicit encrypted recovery;
+this is not a fully autonomous offline-first ledger.
+
+The recurring worker is still disabled by default. Synthetic database tests
+exercise terminal failure after five unsuccessful attempts without posting
+money or advancing the schedule. Do not enable the production schedule until
+live identity, financial reconciliation and operator review are complete.
