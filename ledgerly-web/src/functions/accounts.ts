@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth, applyRateLimit } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { applyDistributedRateLimit } from "@/integrations/supabase/distributed-rate-limit";
 import { accountInput } from "@/lib/schemas";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
@@ -20,7 +21,7 @@ export const listAccounts = createServerFn({ method: "GET" })
   });
 
 export const createAccount = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth, applyRateLimit("createAccount", 30, 60)])
+  .middleware([requireSupabaseAuth, applyDistributedRateLimit("createAccount", 30, 60)])
   .validator((v: unknown) => accountInput.parse(v))
   .handler(async ({ data, context }) => {
     const opening = data.opening_balance_minor ?? 0;
@@ -40,7 +41,7 @@ export const createAccount = createServerFn({ method: "POST" })
   });
 
 export const updateAccount = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth, applyRateLimit("updateAccount", 30, 60)])
+  .middleware([requireSupabaseAuth, applyDistributedRateLimit("updateAccount", 30, 60)])
   .validator((v: unknown) =>
     z.object({ id: z.string().uuid(), patch: accountInput.partial() }).parse(v),
   )
@@ -55,7 +56,7 @@ export const updateAccount = createServerFn({ method: "POST" })
   });
 
 export const deleteAccount = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth, applyRateLimit("deleteAccount", 30, 60)])
+  .middleware([requireSupabaseAuth, applyDistributedRateLimit("deleteAccount", 30, 60)])
   .validator((v: unknown) => z.object({ id: z.string().uuid() }).parse(v))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
