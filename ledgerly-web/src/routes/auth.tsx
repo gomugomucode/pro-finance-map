@@ -43,6 +43,8 @@ function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
 
   const supabaseConfigured = Boolean(
     import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
@@ -181,7 +183,10 @@ function AuthPage() {
         </div>
 
         <div className="mx-auto w-full max-w-md py-8">
-          <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-8">
+          <div
+            className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-8"
+            data-auth-ready={hydrated}
+          >
             <h1 className="text-2xl font-bold tracking-tight">
               {mode === "signup"
                 ? "Create your business account"
@@ -206,188 +211,190 @@ function AuthPage() {
               </div>
             )}
 
-            {(mode === "signin" || mode === "signup") && (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={onGoogle}
-                  disabled={loading || !supabaseConfigured}
-                  className="mt-5 w-full"
-                >
-                  <GoogleIcon /> Continue with Google
-                </Button>
-
-                <div className="mt-4 flex rounded-lg border border-border p-1 bg-muted/50 text-xs font-medium">
-                  <button
+            <fieldset disabled={!hydrated} className="min-w-0">
+              {(mode === "signin" || mode === "signup") && (
+                <>
+                  <Button
                     type="button"
-                    onClick={() => {
-                      setChannel("email");
-                      setOtpSent(false);
-                    }}
-                    className={`flex-1 min-h-11 sm:min-h-0 rounded-md py-1.5 transition ${
-                      channel === "email"
-                        ? "bg-card shadow-2xs text-foreground"
-                        : "text-muted-foreground"
-                    }`}
+                    variant="outline"
+                    onClick={onGoogle}
+                    disabled={loading || !supabaseConfigured}
+                    className="mt-5 w-full"
                   >
-                    Email
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setChannel("phone")}
-                    className={`flex-1 min-h-11 sm:min-h-0 rounded-md py-1.5 transition ${
-                      channel === "phone"
-                        ? "bg-card shadow-2xs text-foreground"
-                        : "text-muted-foreground"
-                    }`}
-                  >
-                    Phone OTP (+977)
-                  </button>
-                </div>
-              </>
-            )}
+                    <GoogleIcon /> Continue with Google
+                  </Button>
 
-            <form className="mt-5 space-y-4" onSubmit={onSubmit}>
-              {mode === "signup" && channel === "email" && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="name">Full Name</Label>
-                  <Input
-                    id="name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Aarav Shrestha"
-                  />
-                </div>
+                  <div className="mt-4 flex rounded-lg border border-border p-1 bg-muted/50 text-xs font-medium">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChannel("email");
+                        setOtpSent(false);
+                      }}
+                      className={`flex-1 min-h-11 sm:min-h-0 rounded-md py-1.5 transition ${
+                        channel === "email"
+                          ? "bg-card shadow-2xs text-foreground"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      Email
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setChannel("phone")}
+                      className={`flex-1 min-h-11 sm:min-h-0 rounded-md py-1.5 transition ${
+                        channel === "phone"
+                          ? "bg-card shadow-2xs text-foreground"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      Phone OTP (+977)
+                    </button>
+                  </div>
+                </>
               )}
 
-              {channel === "phone" && (mode === "signin" || mode === "signup") ? (
-                <>
+              <form className="mt-5 space-y-4" onSubmit={onSubmit}>
+                {mode === "signup" && channel === "email" && (
                   <div className="space-y-1.5">
-                    <Label htmlFor="phone">Mobile Number</Label>
-                    <div className="flex gap-2">
-                      <span className="inline-flex items-center rounded-md border border-border bg-muted px-3 text-xs font-mono">
-                        +977
-                      </span>
-                      <Input
-                        id="phone"
-                        type="tel"
-                        required
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="98XXXXXXXX"
-                      />
-                    </div>
+                    <Label htmlFor="name">Full Name</Label>
+                    <Input
+                      id="name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Aarav Shrestha"
+                    />
                   </div>
-                  {otpSent && (
+                )}
+
+                {channel === "phone" && (mode === "signin" || mode === "signup") ? (
+                  <>
                     <div className="space-y-1.5">
-                      <Label htmlFor="otp">Verification Code</Label>
-                      <Input
-                        id="otp"
-                        required
-                        value={otp}
-                        onChange={(e) => setOtp(e.target.value)}
-                        placeholder="6-digit OTP"
-                      />
+                      <Label htmlFor="phone">Mobile Number</Label>
+                      <div className="flex gap-2">
+                        <span className="inline-flex items-center rounded-md border border-border bg-muted px-3 text-xs font-mono">
+                          +977
+                        </span>
+                        <Input
+                          id="phone"
+                          type="tel"
+                          required
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder="98XXXXXXXX"
+                        />
+                      </div>
                     </div>
-                  )}
-                </>
-              ) : (
-                <>
-                  {mode !== "reset" && (
-                    <div className="space-y-1.5">
-                      <Label htmlFor="email">Email</Label>
-                      <Input
-                        id="email"
-                        type="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="owner@business.com"
-                      />
-                    </div>
-                  )}
-                  {mode !== "forgot" && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="password">Password</Label>
-                        {mode === "signin" && (
+                    {otpSent && (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="otp">Verification Code</Label>
+                        <Input
+                          id="otp"
+                          required
+                          value={otp}
+                          onChange={(e) => setOtp(e.target.value)}
+                          placeholder="6-digit OTP"
+                        />
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {mode !== "reset" && (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="email">Email</Label>
+                        <Input
+                          id="email"
+                          type="email"
+                          required
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="owner@business.com"
+                        />
+                      </div>
+                    )}
+                    {mode !== "forgot" && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <Label htmlFor="password">Password</Label>
+                          {mode === "signin" && (
+                            <button
+                              type="button"
+                              onClick={() => setMode("forgot")}
+                              className="inline-flex min-h-11 sm:min-h-0 items-center text-xs text-primary hover:underline"
+                            >
+                              Forgot password?
+                            </button>
+                          )}
+                        </div>
+                        <div className="relative">
+                          <Input
+                            id="password"
+                            type={showPassword ? "text" : "password"}
+                            required
+                            minLength={8}
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="Minimum 8 characters"
+                            className="pr-11"
+                          />
                           <button
                             type="button"
-                            onClick={() => setMode("forgot")}
-                            className="inline-flex min-h-11 sm:min-h-0 items-center text-xs text-primary hover:underline"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            aria-label={showPassword ? "Hide password" : "Show password"}
+                            className="absolute right-0 top-0 grid h-11 w-11 sm:h-9 sm:w-9 place-items-center text-muted-foreground hover:text-foreground"
                           >
-                            Forgot password?
+                            {showPassword ? (
+                              <EyeOff className="h-4 w-4" />
+                            ) : (
+                              <Eye className="h-4 w-4" />
+                            )}
                           </button>
-                        )}
+                        </div>
                       </div>
-                      <div className="relative">
-                        <Input
-                          id="password"
-                          type={showPassword ? "text" : "password"}
-                          required
-                          minLength={8}
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder="Minimum 8 characters"
-                          className="pr-11"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword((prev) => !prev)}
-                          aria-label={showPassword ? "Hide password" : "Show password"}
-                          className="absolute right-0 top-0 grid h-11 w-11 sm:h-9 sm:w-9 place-items-center text-muted-foreground hover:text-foreground"
-                        >
-                          {showPassword ? (
-                            <EyeOff className="h-4 w-4" />
-                          ) : (
-                            <Eye className="h-4 w-4" />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
+                    )}
+                  </>
+                )}
 
-              <Button type="submit" disabled={loading || !supabaseConfigured} className="w-full">
-                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {mode === "forgot"
-                  ? "Send Reset Link"
-                  : mode === "reset"
-                    ? "Update Password"
-                    : channel === "phone"
-                      ? otpSent
-                        ? "Verify OTP"
-                        : "Send OTP"
-                      : mode === "signup"
-                        ? "Create Account"
-                        : "Sign In"}
-              </Button>
-            </form>
+                <Button type="submit" disabled={loading || !supabaseConfigured} className="w-full">
+                  {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {mode === "forgot"
+                    ? "Send Reset Link"
+                    : mode === "reset"
+                      ? "Update Password"
+                      : channel === "phone"
+                        ? otpSent
+                          ? "Verify OTP"
+                          : "Send OTP"
+                        : mode === "signup"
+                          ? "Create Account"
+                          : "Sign In"}
+                </Button>
+              </form>
 
-            <div className="mt-5 text-center text-xs text-muted-foreground">
-              {mode === "forgot" || mode === "reset" ? (
-                <button
-                  type="button"
-                  onClick={() => setMode("signin")}
-                  className="inline-flex min-h-11 sm:min-h-0 items-center px-1 font-medium text-primary hover:underline"
-                >
-                  Back to sign in
-                </button>
-              ) : (
-                <p>
-                  {mode === "signup" ? "Already have an account?" : "New to KhataFlow?"}{" "}
+              <div className="mt-5 text-center text-xs text-muted-foreground">
+                {mode === "forgot" || mode === "reset" ? (
                   <button
                     type="button"
-                    onClick={() => setMode(mode === "signup" ? "signin" : "signup")}
+                    onClick={() => setMode("signin")}
                     className="inline-flex min-h-11 sm:min-h-0 items-center px-1 font-medium text-primary hover:underline"
                   >
-                    {mode === "signup" ? "Sign in" : "Create account"}
+                    Back to sign in
                   </button>
-                </p>
-              )}
-            </div>
+                ) : (
+                  <p>
+                    {mode === "signup" ? "Already have an account?" : "New to KhataFlow?"}{" "}
+                    <button
+                      type="button"
+                      onClick={() => setMode(mode === "signup" ? "signin" : "signup")}
+                      className="inline-flex min-h-11 sm:min-h-0 items-center px-1 font-medium text-primary hover:underline"
+                    >
+                      {mode === "signup" ? "Sign in" : "Create account"}
+                    </button>
+                  </p>
+                )}
+              </div>
+            </fieldset>
           </div>
         </div>
 
