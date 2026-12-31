@@ -6,7 +6,7 @@ export function forbiddenPublicNames(env) {
   return Object.keys(env)
     .filter(
       (name) =>
-        /^VITE_.*(?:SECRET|PASSWORD|SERVICE_ROLE|PRIVATE_KEY|DATABASE_URL|ACCESS_TOKEN|REFRESH_TOKEN|API_TOKEN|CONNECTION_STRING)/i.test(
+        /^VITE_.*(?:SECRET|PASSWORD|SERVICE_ROLE|PRIVATE_KEY|DATABASE_URL|ACCESS_TOKEN|REFRESH_TOKEN|API_TOKEN|CONNECTION_STRING|REDIS.*(?:TOKEN|URL|KEY)|UPSTASH)/i.test(
           name,
         ) &&
         typeof env[name] === "string" &&
