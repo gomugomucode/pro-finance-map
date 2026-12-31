@@ -4,6 +4,8 @@ assert.deepEqual(
   forbiddenPublicNames({
     VITE_GOOGLE_CLIENT_SECRET: "example",
     VITE_DATABASE_URL: "example",
+    VITE_UPSTASH_REDIS_REST_TOKEN: "example",
+    VITE_REDIS_REST_URL: "example",
     VITE_SUPABASE_SERVICE_ROLE_KEY: "example",
     VITE_GOOGLE_CLIENT_ID: "public",
     VITE_SUPABASE_PUBLISHABLE_KEY: "public",
@@ -11,6 +13,12 @@ assert.deepEqual(
     VITE_NEON_REVIEW_AUTH_URL: "public",
     VITE_UNUSED_SECRET: "",
   }),
-  ["VITE_DATABASE_URL", "VITE_GOOGLE_CLIENT_SECRET", "VITE_SUPABASE_SERVICE_ROLE_KEY"],
+  [
+    "VITE_DATABASE_URL",
+    "VITE_GOOGLE_CLIENT_SECRET",
+    "VITE_REDIS_REST_URL",
+    "VITE_SUPABASE_SERVICE_ROLE_KEY",
+    "VITE_UPSTASH_REDIS_REST_TOKEN",
+  ],
 );
 console.log("Public environment boundary test passed");
