@@ -40,6 +40,12 @@ jobs:
       - name: Verify isolated Neon review schema
         run: node tools/neon/test-review-schema.mjs
 
+      - name: Verify Neon recurring job queue and disabled worker
+        run: |
+          node tools/neon/recurring-queue.test.mjs
+          node tools/neon/recurring-worker.test.mjs
+          node tools/neon/verify-production-readiness.test.mjs
+
       - name: Verify Neon migration reconciliation gates
         run: |
           node tools/neon/reconcile-source-counts.test.mjs
