@@ -37,11 +37,25 @@ try {
   await db.query('update public.recurring_transactions set is_paused=true where id=$1',[paused]);
   assert.equal((await one('select khataflow_jobs.process_one() s')).s,'skipped');
   assert.equal((await one("select count(*)::int n from public.transactions")).n,1);
+  // Retries are capped, never post or advance the invalid rule.
+  const before=(await one('select next_due_date::text as due from public.recurring_transactions where id=$1',[bad])).due;
+  for(let attempt=2;attempt<=5;attempt++){
+    await db.query("update khataflow_jobs.recurring_jobs set available_at=now()-interval '1 second' where rule_id=$1",[bad]);
+    assert.equal((await one('select khataflow_jobs.process_one() s')).s,'deferred');
+    const job=await one('select attempts,state,transaction_id from khataflow_jobs.recurring_jobs where rule_id=$1',[bad]);
+    assert.equal(job.attempts,attempt);
+    assert.equal(job.state,attempt===5?'failed':'pending');
+    assert.equal(job.transaction_id,null);
+  }
+  assert.equal((await one('select next_due_date::text as due from public.recurring_transactions where id=$1',[bad])).due,before);
+  assert.equal((await one('select khataflow_jobs.enqueue_due(50) n')).n,0);
+  assert.equal((await one('select khataflow_jobs.process_one() s')).s,'empty');
+  assert.equal((await one('select count(*)::int n from public.transactions')).n,1);
   for(const role of ['anonymous','authenticated']){
     await db.exec('set role '+role);
     await assert.rejects(db.query('select khataflow_jobs.enqueue_due(1)'),/permission denied/);
     await assert.rejects(db.query('select * from khataflow_jobs.recurring_jobs'),/permission denied/);
     await db.exec('reset role');
   }
-  console.log('PASS recurring queue: deduplication, atomic posting, tenant scope, pause, retry, private ACL');
+  console.log('PASS recurring queue: deduplication, atomic posting, tenant scope, pause, bounded terminal retry, private ACL');
 } finally { await db.close(); }
