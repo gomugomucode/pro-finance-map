@@ -115,6 +115,11 @@ export default {
       request.headers.get("x-correlation-id") ||
       `corr_${Math.random().toString(36).substring(2, 11)}`;
 
+    if (url.pathname === "/api/jobs/recurring") {
+      const { handleRecurringQstash } = await import("./lib/recurring-qstash.server");
+      return attachSecurityHeaders(await handleRecurringQstash(request), requestId, correlationId);
+    }
+
     // Health, Readiness, and Liveness endpoints
     if (url.pathname === "/api/health") {
       return attachSecurityHeaders(
