@@ -1,6 +1,7 @@
 import { businessWriteInput } from "@/lib/business-write-sync";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { applyDistributedRateLimit } from "@/integrations/supabase/distributed-rate-limit";
 import {
   accountTransferInput,
   businessAccountInput,
@@ -607,6 +608,7 @@ export const listProducts = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "inventory:read");
     const client = db(context.supabase);
+    const { readCatalogCategories } = await import("@/lib/catalog-cache.server");
     const [products, categories, { data: movements, error: movementError }] = await Promise.all([
       readBusinessList(
         client
@@ -614,12 +616,14 @@ export const listProducts = createServerFn({ method: "GET" })
           .eq("is_archived", false)
           .order("name", { ascending: true }),
       ),
-      readBusinessList(
-        client
-          .from("product_categories")
-          .select("*", { count: "exact" })
-          .eq("business_id", data.business_id)
-          .order("name", { ascending: true }),
+      readCatalogCategories(data.business_id, () =>
+        readBusinessList(
+          client
+            .from("product_categories")
+            .select("id,business_id,name,description,created_at", { count: "exact" })
+            .eq("business_id", data.business_id)
+            .order("name", { ascending: true }),
+        ),
       ),
       client
         .rpc("read_business_stock_movements", { _business_id: data.business_id })
@@ -698,12 +702,14 @@ export const createProductCategory = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertPermission(context.supabase, data.business_id, context.userId, "inventory:write");
     const client = db(context.supabase);
+    const { invalidateCatalogCategories } = await import("@/lib/catalog-cache.server");
     const { data: row, error } = await client
       .from("product_categories")
       .insert(data)
       .select()
       .single();
     if (error) throw new Error(error.message);
+    await invalidateCatalogCategories(data.business_id);
     return row;
   });
 
@@ -877,7 +883,7 @@ export const createSale = createServerFn({ method: "POST" })
   });
 
 export const syncBusinessWrite = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireSupabaseAuth, applyDistributedRateLimit("syncBusinessWrite", 60, 60)])
   .validator((v: unknown) => businessWriteInput.parse(v))
   .handler(async ({ data, context }) => {
     if (data.user_id !== context.userId) throw new Error("The signed-in account changed.");
@@ -893,7 +899,7 @@ export const syncBusinessWrite = createServerFn({ method: "POST" })
   });
 
 export const syncPosSale = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireSupabaseAuth, applyDistributedRateLimit("syncPosSale", 60, 60)])
   .validator((v: unknown) => posSyncInput.parse(v))
   .handler(async ({ data, context }) => {
     if (data.user_id !== context.userId)
