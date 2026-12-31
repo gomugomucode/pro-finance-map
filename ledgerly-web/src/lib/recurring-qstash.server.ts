@@ -66,7 +66,7 @@ async function runBatch(config: Config): Promise<JobResult> {
       const {
         rows: [row],
       } = await client.query("select khataflow_jobs.process_one() s");
-      const outcome = row?.s;
+      const outcome: unknown = row?.s;
       if (outcome === "empty") break;
       if (outcome !== "posted" && outcome !== "skipped" && outcome !== "deferred")
         throw new Error("Unknown queue outcome");
