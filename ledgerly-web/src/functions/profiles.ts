@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth, applyRateLimit } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { applyDistributedRateLimit } from "@/integrations/supabase/distributed-rate-limit";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -18,7 +19,7 @@ export const getProfile = createServerFn({ method: "GET" })
   });
 
 export const updateProfile = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth, applyRateLimit("updateProfile", 30, 60)])
+  .middleware([requireSupabaseAuth, applyDistributedRateLimit("updateProfile", 30, 60)])
   .validator((v: unknown) =>
     z
       .object({

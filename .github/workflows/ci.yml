@@ -40,6 +40,12 @@ jobs:
       - name: Verify isolated Neon review schema
         run: node tools/neon/test-review-schema.mjs
 
+      - name: Verify Neon recurring job queue and disabled worker
+        run: |
+          node tools/neon/recurring-queue.test.mjs
+          node tools/neon/recurring-worker.test.mjs
+          node tools/neon/verify-production-readiness.test.mjs
+
       - name: Verify Neon migration reconciliation gates
         run: |
           node tools/neon/reconcile-source-counts.test.mjs
@@ -102,6 +108,12 @@ jobs:
           cd ledgerly-web
           node scripts/check-public-env.test.mjs
           npm run build
+
+      - name: Install Chromium for public web smoke tests
+        run: cd ledgerly-web && npx playwright install --with-deps chromium
+
+      - name: Test public browser flows and signed-out business route protection
+        run: cd ledgerly-web && npx playwright test tests/e2e/critical-flows.spec.ts --project=chromium --project="Mobile Chrome"
 
   mobile-ci:
     name: Ledgerly Mobile - Typecheck & Tests

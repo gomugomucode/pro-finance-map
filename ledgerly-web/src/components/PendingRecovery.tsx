@@ -1,4 +1,11 @@
 import {
+  deviceScope,
+  indexedCheckpointStore,
+  saveIndexedCheckpoint,
+  restoreIndexedCheckpoint,
+  removeIndexedCheckpoint,
+} from "@/lib/indexed-recovery";
+import {
   saveDeviceCheckpoint,
   restoreDeviceCheckpoint,
   removeDeviceCheckpoint,
@@ -30,16 +37,35 @@ export function PendingRecovery({
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [checkpoint, setCheckpoint] = useState(false);
+  const [deviceReady, setDeviceReady] = useState(false);
   const mounted = useRef(true);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     mounted.current = true;
-    try {
-      setCheckpoint(hasDeviceCheckpoint(localStorage, user, business));
-    } catch {
-      setCheckpoint(false);
+    setDeviceReady(false);
+    setCheckpoint(false);
+    let current = true;
+    async function inspect() {
+      try {
+        const legacy = hasDeviceCheckpoint(localStorage, user, business);
+        const indexed = await indexedCheckpointStore.read(deviceScope(user, business));
+        if (!current) return;
+        if (legacy && indexed)
+          throw new Error(
+            "Two checkpoints exist. Export pending records before resolving storage.",
+          );
+        setCheckpoint(legacy || indexed !== null);
+        setDeviceReady(true);
+      } catch {
+        if (current)
+          setStatus(
+            "Device storage unavailable or conflicting; encrypted file recovery is still available.",
+          );
+      }
     }
+    void inspect();
     return () => {
+      current = false;
       mounted.current = false;
     };
   }, [user, business]);
@@ -64,30 +90,58 @@ export function PendingRecovery({
           !window.confirm("Replace the existing encrypted checkpoint? Check its records first.")
         )
           return;
-        await saveDeviceCheckpoint(
-          sessionStorage,
-          localStorage,
-          user,
-          business,
-          allowed,
-          pass,
-          checkpoint,
-          () => mounted.current,
-        );
+        if (hasDeviceCheckpoint(localStorage, user, business)) {
+          if (await indexedCheckpointStore.read(deviceScope(user, business)))
+            throw new Error("Conflicting device checkpoints.");
+          await saveDeviceCheckpoint(
+            sessionStorage,
+            localStorage,
+            user,
+            business,
+            allowed,
+            pass,
+            checkpoint,
+            () => mounted.current,
+          );
+        } else {
+          await saveIndexedCheckpoint(
+            indexedCheckpointStore,
+            sessionStorage,
+            user,
+            business,
+            allowed,
+            pass,
+            checkpoint,
+            () => mounted.current,
+          );
+        }
         if (mounted.current) {
           setCheckpoint(true);
           setStatus("Encrypted checkpoint saved on this device. Keep the passphrase separately.");
         }
       } else if (mode === "restore-device") {
-        const count = await restoreDeviceCheckpoint(
-          sessionStorage,
-          localStorage,
-          user,
-          business,
-          allowed,
-          pass,
-          () => mounted.current,
-        );
+        const legacy = hasDeviceCheckpoint(localStorage, user, business);
+        if (legacy && (await indexedCheckpointStore.read(deviceScope(user, business))))
+          throw new Error("Conflicting device checkpoints.");
+        const count = legacy
+          ? await restoreDeviceCheckpoint(
+              sessionStorage,
+              localStorage,
+              user,
+              business,
+              allowed,
+              pass,
+              () => mounted.current,
+            )
+          : await restoreIndexedCheckpoint(
+              indexedCheckpointStore,
+              sessionStorage,
+              user,
+              business,
+              allowed,
+              pass,
+              () => mounted.current,
+            );
         if (mounted.current) {
           setStatus(`${count} pending records restored, not posted. Review and sync them.`);
           onRestored();
@@ -151,29 +205,34 @@ export function PendingRecovery({
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
-            disabled={busy || pass.length < 12}
+            disabled={busy || !deviceReady || pass.length < 12}
             onClick={() => void run("save-device")}
           >
             {checkpoint ? "Replace device checkpoint" : "Save device checkpoint"}
           </Button>
           <Button
             variant="outline"
-            disabled={busy || !checkpoint || pass.length < 12}
+            disabled={busy || !deviceReady || !checkpoint || pass.length < 12}
             onClick={() => void run("restore-device")}
           >
             Restore device checkpoint
           </Button>
           <Button
             variant="outline"
-            disabled={busy || !checkpoint}
-            onClick={() => {
+            disabled={busy || !deviceReady || !checkpoint}
+            onClick={async () => {
               if (
                 window.confirm(
                   "Remove encrypted device checkpoint? This does not change the ledger.",
                 )
               ) {
                 try {
-                  removeDeviceCheckpoint(localStorage, user, business);
+                  const legacy = hasDeviceCheckpoint(localStorage, user, business);
+                  if (legacy && (await indexedCheckpointStore.read(deviceScope(user, business))))
+                    throw new Error("Conflicting device checkpoints.");
+                  if (legacy) removeDeviceCheckpoint(localStorage, user, business);
+                  else await removeIndexedCheckpoint(indexedCheckpointStore, user, business);
+                  if (!mounted.current) return;
                   setCheckpoint(false);
                   setStatus("Checkpoint removed.");
                 } catch {

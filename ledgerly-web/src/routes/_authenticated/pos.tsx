@@ -22,11 +22,13 @@ import { syncPosSale, getPosCatalog } from "@/lib/finance.functions";
 import { useProfile } from "@/hooks/useProfile";
 import {
   posSyncPayload,
+  pendingPosKey,
   readPendingPos,
   storePendingPos,
   removePendingPos,
   type PendingPos,
 } from "@/lib/pos-sync";
+import { acknowledgePending } from "@/lib/pending-ack";
 import { CameraBarcodeDialog } from "@/components/CameraBarcodeDialog";
 import { formatNepaliNumber } from "@/lib/business-accounting";
 import { canUsePos } from "@/lib/business-workflows";
@@ -95,6 +97,7 @@ function Register({
   });
   const [query, setQuery] = useState("");
   const scanInput = useRef<HTMLInputElement>(null);
+  const checkoutHeading = useRef<HTMLHeadingElement>(null);
   const locked = useRef(false);
   const [cart, setCart] = useState<PosCartLine[]>([]);
   const [customer, setCustomer] = useState("");
@@ -209,9 +212,15 @@ function Register({
     setMessage("");
     setSaved(null);
     try {
+      const current = readPendingPos(sessionStorage, userId, businessId);
+      if (!current || JSON.stringify(current) !== JSON.stringify(entry))
+        throw new Error("Pending sale changed. Reload before syncing.");
       const attempted = { ...entry, attempted: true };
       storePendingPos(sessionStorage, attempted);
       setPending(attempted);
+      const key = pendingPosKey(userId, businessId);
+      const sent = sessionStorage.getItem(key);
+      if (sent === null) throw new Error("Pending sale disappeared.");
       const result = await syncPosSale({
         data: {
           business_id: attempted.business_id,
@@ -221,7 +230,7 @@ function Register({
         },
       });
       // Do not unlock a new sale until the acknowledged draft is removed.
-      removePendingPos(sessionStorage, userId, businessId);
+      acknowledgePending(sessionStorage, key, sent, result);
       setPending(null);
       setCart([]);
       setCustomer("");
@@ -285,6 +294,8 @@ function Register({
         payload,
       };
       // Persist before sending. If local storage is unavailable, fail closed.
+      if (readPendingPos(sessionStorage, userId, businessId))
+        throw new Error("Sync the existing pending sale first.");
       storePendingPos(sessionStorage, entry);
       setPending(entry);
       setMessage("");
@@ -441,6 +452,29 @@ function Register({
           }}
         />
       )}
+      {cart.length > 0 && (
+        <div className="sticky top-0 z-10 flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-card p-3 shadow-sm lg:hidden">
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">
+              {cart.length} product{cart.length === 1 ? "" : "s"} in cart
+            </p>
+            <p className="font-semibold tabular-nums [overflow-wrap:anywhere]">
+              {totals.value ? money(totals.value.totalMinor) : "Check cart"}
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            className="min-h-11 shrink-0"
+            onClick={() => {
+              checkoutHeading.current?.focus({ preventScroll: true });
+              checkoutHeading.current?.scrollIntoView({ block: "start" });
+            }}
+          >
+            <ShoppingCart className="mr-2 h-4 w-4" aria-hidden="true" /> Checkout
+          </Button>
+        </div>
+      )}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
         <section className="min-w-0 space-y-4" aria-label="Product catalog">
           <div className="rounded-xl border bg-card p-4">
@@ -541,10 +575,14 @@ function Register({
         </section>
         <section
           aria-label="Checkout"
-          className="h-fit rounded-xl border bg-card lg:sticky lg:top-4"
+          className="min-w-0 h-fit rounded-xl border bg-card lg:sticky lg:top-4"
         >
           <div className="flex items-center justify-between border-b p-4">
-            <h2 className="flex items-center gap-2 font-semibold">
+            <h2
+              ref={checkoutHeading}
+              tabIndex={-1}
+              className="flex items-center gap-2 font-semibold scroll-mt-24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               <ShoppingCart className="h-5 w-5 text-primary" /> Current sale
             </h2>
             <Button
@@ -589,8 +627,8 @@ function Register({
               return (
                 <div key={p.id} className="space-y-2 p-3">
                   <div className="flex justify-between gap-2">
-                    <span className="text-sm font-medium">{p.name}</span>
-                    <span className="text-sm font-semibold tabular-nums">
+                    <span className="min-w-0 text-sm font-medium break-words">{p.name}</span>
+                    <span className="shrink-0 max-w-[50%] text-right text-sm font-semibold tabular-nums [overflow-wrap:anywhere]">
                       {totals.value
                         ? money(
                             totals.value.lines.find((l) => l.productId === p.id)
@@ -603,7 +641,7 @@ function Register({
                     <Button
                       size="icon"
                       variant="outline"
-                      className="h-8 w-8"
+                      className="h-11 w-11 sm:h-8 sm:w-8"
                       aria-label={`Decrease ${p.name} quantity`}
                       disabled={blocked}
                       onClick={() => changeQuantity(p, Math.max(0, line.quantity - 1))}
@@ -611,7 +649,7 @@ function Register({
                       <Minus className="h-3.5 w-3.5" />
                     </Button>
                     <Input
-                      className="w-20 h-8 text-center"
+                      className="w-20 h-11 sm:h-8 text-center"
                       aria-label={`Quantity of ${p.name}`}
                       type="number"
                       min="0.001"
@@ -631,7 +669,7 @@ function Register({
                     <Button
                       size="icon"
                       variant="outline"
-                      className="h-8 w-8"
+                      className="h-11 w-11 sm:h-8 sm:w-8"
                       aria-label={`Increase ${p.name} quantity`}
                       disabled={blocked}
                       onClick={() => add(p)}
@@ -665,7 +703,7 @@ function Register({
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="ml-auto h-8 w-8 text-destructive"
+                      className="ml-auto h-11 w-11 sm:h-8 sm:w-8 text-destructive"
                       aria-label={`Remove ${p.name}`}
                       disabled={blocked}
                       onClick={() => changeQuantity(p, 0)}

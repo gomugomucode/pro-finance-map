@@ -1,3 +1,4 @@
+import { BusinessDataState } from "@/components/BusinessDataState";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -125,6 +126,15 @@ function BusinessSettingsContent({ businessId }: { businessId: string }) {
   });
 
   const notifications = notifQuery.data ?? [];
+
+  if (ctxQuery.isError || ctxQuery.isPending)
+    return (
+      <BusinessDataState
+        label="business settings"
+        failed={ctxQuery.isError}
+        retry={() => void ctxQuery.refetch()}
+      />
+    );
 
   return (
     <Tabs defaultValue="profile" className="space-y-6">

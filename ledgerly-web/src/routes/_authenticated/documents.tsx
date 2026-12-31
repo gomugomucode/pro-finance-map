@@ -1,3 +1,4 @@
+import { BusinessDataState } from "@/components/BusinessDataState";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -42,7 +43,7 @@ function DocumentsRoute() {
       subtitle="Upload, organize, and securely preview supplier bills, invoices, and expense receipts."
       requiredPermission="documents:manage"
     >
-      {({ businessId }) => <DocumentsContent businessId={businessId} />}
+      {({ businessId }) => <DocumentsContent key={businessId} businessId={businessId} />}
     </BusinessPageShell>
   );
 }
@@ -57,7 +58,12 @@ function DocumentsContent({ businessId }: { businessId: string }) {
   const [uploading, setUploading] = useState(false);
   const [confirmDoc, setConfirmDoc] = useState<any | null>(null);
 
-  const { data: docs = [] } = useQuery({
+  const {
+    data: docs = [],
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ["business_documents", businessId],
     queryFn: () => listBusinessDocuments({ data: { business_id: businessId } }),
   });
@@ -138,6 +144,9 @@ function DocumentsContent({ businessId }: { businessId: string }) {
     const matchSearch = !search || d.file_name.toLowerCase().includes(search.toLowerCase());
     return matchType && matchSearch;
   });
+
+  if (isError || isPending)
+    return <BusinessDataState label="documents" failed={isError} retry={() => void refetch()} />;
 
   return (
     <div className="space-y-6">

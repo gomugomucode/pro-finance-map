@@ -10,6 +10,7 @@ import {
   listParties,
   listSales,
 } from "@/lib/finance.functions";
+import { dashboardTotals, isPostedInvoice, pendingBusinessSetup } from "@/lib/business-dashboard";
 import { formatNepaliNumber } from "@/lib/business-accounting";
 import { useBusiness } from "@/hooks/useBusiness";
 import { BusinessQuickActions } from "@/components/BusinessQuickActions";
@@ -71,21 +72,6 @@ function getGreeting(): string {
   if (hr < 12) return "Good morning";
   if (hr < 17) return "Good afternoon";
   return "Good evening";
-}
-
-function formatPctComparison(
-  current: number,
-  previous: number,
-): { text: string; trend: "up" | "down" | "neutral" } {
-  if (previous <= 0) {
-    return { text: "Current period", trend: "neutral" };
-  }
-  const pct = ((current - previous) / previous) * 100;
-  const sign = pct > 0 ? "+" : "";
-  return {
-    text: `${sign}${pct.toFixed(1)}% vs prior month`,
-    trend: pct > 0 ? "up" : pct < 0 ? "down" : "neutral",
-  };
 }
 
 const PIE_COLORS = ["#2563EB", "#16A34A", "#D97706", "#64748B", "#DC2626"];
@@ -199,6 +185,7 @@ function DashboardContent({
   preset: DatePreset;
   setPreset: (p: DatePreset) => void;
 }) {
+  const { can } = useBusiness();
   const bounds = useMemo(() => getRangeBounds(preset), [preset]);
 
   const dashQuery = useQuery({
@@ -245,12 +232,15 @@ function DashboardContent({
   // Derived period series and breakdowns from real DB records
   const chartSeries = useMemo(() => {
     if (!dash) return [];
-    const base = preset === "12m" || preset === "all" ? dash.yearlyChart : dash.monthlyChart;
-    return base;
-  }, [dash, preset]);
+    return dash.monthlyChart;
+  }, [dash]);
 
   const expenseBreakdown = useMemo(() => {
-    const list = rep?.expenses ?? dash?.recentExpenses ?? [];
+    const list = canViewReports
+      ? reportsQuery.isSuccess
+        ? (rep?.expenses ?? [])
+        : []
+      : (dash?.recentExpenses ?? []);
     const map = new Map<string, number>();
     for (const e of list) {
       const cat = e.expense_categories?.name || "General";
@@ -260,13 +250,13 @@ function DashboardContent({
       .map(([name, value]) => ({ name, value: Number(value.toFixed(2)) }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 5);
-  }, [rep?.expenses, dash?.recentExpenses]);
+  }, [canViewReports, reportsQuery.isSuccess, rep?.expenses, dash?.recentExpenses]);
 
   const topSellingProducts = useMemo(() => {
     const sales = salesQuery.data ?? [];
     const agg = new Map<string, { name: string; qty: number; revenueMinor: number }>();
     for (const s of sales) {
-      if (s.status === "cancelled" || s.status === "returned" || s.status === "draft") continue;
+      if (!isPostedInvoice(s)) continue;
       for (const it of s.sales_items ?? []) {
         const key = it.product_id || it.item_name;
         const prev = agg.get(key) ?? { name: it.item_name, qty: 0, revenueMinor: 0 };
@@ -275,7 +265,8 @@ function DashboardContent({
         agg.set(key, prev);
       }
     }
-    return Array.from(agg.values())
+    return Array.from(agg.entries())
+      .map(([key, value]) => ({ key, ...value }))
       .sort((a, b) => b.revenueMinor - a.revenueMinor)
       .slice(0, 5);
   }, [salesQuery.data]);
@@ -312,22 +303,30 @@ function DashboardContent({
       .slice(0, 5);
   }, [partiesQuery.data]);
 
+  const totals = dash
+    ? dashboardTotals(canViewReports, reportsQuery.isSuccess ? rep?.pnl : undefined, dash.kpis)
+    : undefined;
   const exportSummaryCsv = () => {
-    if (!dash) return;
+    if (!dash || !totals || !canExportReports) return;
+    const major = (minor: number | null) => (minor === null ? "Unavailable" : minor / 100);
     const rows = [
       ["Business", businessName],
-      ["Range", preset],
-      ["Total Income", (rep ? rep.pnl.totalSalesMinor : dash.kpis.totalIncomeMinor) / 100],
-      ["Total Sales", (rep ? rep.pnl.totalSalesMinor : dash.kpis.totalSalesMinor) / 100],
+      ["Range", canViewReports ? preset : "All time"],
+      ["Total Sales", canViewSales ? major(totals.totalSalesMinor) : "Restricted"],
       [
         "Total Purchases",
-        ((rep ? rep.pnl.totalPurchasesMinor : dash.kpis.totalPurchasesMinor) ?? 0) / 100,
+        can("profits:view") && can("purchases:read")
+          ? major(totals.totalPurchasesMinor)
+          : "Restricted",
       ],
-      ["Total Expenses", (rep ? rep.pnl.totalExpensesMinor : dash.kpis.totalExpensesMinor) / 100],
-      ["Net Profit", ((rep ? rep.pnl.netProfitMinor : dash.kpis.netProfitMinor) ?? 0) / 100],
-      ["Outstanding Receivables", dash.kpis.receivableMinor / 100],
+      ["Total Expenses", can("expenses:read") ? major(totals.totalExpensesMinor) : "Restricted"],
+      ["Net Profit", major(totals.netProfitMinor)],
+      [
+        "Current outstanding receivables",
+        canViewParties ? major(dash.kpis.receivableMinor) : "Restricted",
+      ],
     ];
-    downloadCsvFile(`ledgerly-dashboard-${preset}.csv`, rows);
+    downloadCsvFile(`khataflow-dashboard-${preset}.csv`, rows);
   };
 
   if (dashQuery.isError)
@@ -354,28 +353,37 @@ function DashboardContent({
     );
   }
 
-  // Real month-over-month comparisons derived from monthlyChart (last two buckets)
-  const mLen = dash.monthlyChart.length;
-  const currMonth = mLen >= 1 ? dash.monthlyChart[mLen - 1] : null;
-  const prevMonth = mLen >= 2 ? dash.monthlyChart[mLen - 2] : null;
-
-  const salesCmp =
-    currMonth && prevMonth
-      ? formatPctComparison(currMonth.sales, prevMonth.sales)
-      : { text: "Current period", trend: "neutral" as const };
-  const expCmp =
-    currMonth && prevMonth
-      ? formatPctComparison(currMonth.expenses, prevMonth.expenses)
-      : { text: "Current period", trend: "neutral" as const };
-  const purCmp =
-    currMonth && prevMonth
-      ? formatPctComparison(currMonth.purchases, prevMonth.purchases)
-      : { text: "Current period", trend: "neutral" as const };
-
-  const activeSalesMinor = rep ? rep.pnl.totalSalesMinor : dash.kpis.totalSalesMinor;
-  const activePurchasesMinor = rep ? rep.pnl.totalPurchasesMinor : dash.kpis.totalPurchasesMinor;
-  const activeExpensesMinor = rep ? rep.pnl.totalExpensesMinor : dash.kpis.totalExpensesMinor;
-  const activeProfitMinor = rep ? rep.pnl.netProfitMinor : dash.kpis.netProfitMinor;
+  const scope = canViewReports ? "Selected period" : "All recorded dates";
+  const reportStatus = !totals ? (reportsQuery.isError ? "Unavailable" : "Loading…") : null;
+  const monetaryValue = (amount: number | null | undefined, authorized = true) =>
+    !authorized
+      ? "Restricted"
+      : (reportStatus ?? (amount == null ? "Unavailable" : formatNepaliNumber(amount, currency)));
+  const setup = pendingBusinessSetup({
+    productCount: can("inventory:read") ? dash.inventorySummary.totalProducts : undefined,
+    partyCount: partiesQuery.isSuccess ? partiesQuery.data.length : undefined,
+    hasPostedInvoice: canViewSales ? dash.hasPostedInvoice : undefined,
+    canAddProduct: can("inventory:read") && can("inventory:write"),
+    canAddParty: canViewParties && can("parties:write"),
+    canAddSale: canViewSales && can("sales:write"),
+  });
+  const setupActions = {
+    product: {
+      to: "/inventory",
+      title: "Add your products",
+      detail: "Set prices, units and opening stock.",
+    },
+    party: {
+      to: "/parties",
+      title: "Add a customer or supplier",
+      detail: "Track credit and payments in the party ledger.",
+    },
+    sale: {
+      to: "/sales",
+      title: "Create your first invoice",
+      detail: "Record a cash or credit sale.",
+    },
+  } as const;
 
   const todayFormatted = new Date().toLocaleDateString("en-US", {
     weekday: "long",
@@ -391,23 +399,29 @@ function DashboardContent({
         subtitle={todayFormatted}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Select value={preset} onValueChange={(v: DatePreset) => setPreset(v)}>
-              <SelectTrigger className="h-9 w-40 text-xs font-medium bg-card">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="30d">Last 30 days</SelectItem>
-                <SelectItem value="90d">Last 90 days</SelectItem>
-                <SelectItem value="6m">Last 6 months</SelectItem>
-                <SelectItem value="12m">Last 12 months</SelectItem>
-                <SelectItem value="all">All time</SelectItem>
-              </SelectContent>
-            </Select>
+            {canViewReports && (
+              <Select value={preset} onValueChange={(v: DatePreset) => setPreset(v)}>
+                <SelectTrigger
+                  aria-label="Financial reporting period"
+                  className="h-11 sm:h-9 w-40 text-xs font-medium bg-card"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="30d">Last 30 days</SelectItem>
+                  <SelectItem value="90d">Last 90 days</SelectItem>
+                  <SelectItem value="6m">Last 6 months</SelectItem>
+                  <SelectItem value="12m">Last 12 months</SelectItem>
+                  <SelectItem value="all">All time</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
             {canExportReports && (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={exportSummaryCsv}
+                disabled={!totals || reportsQuery.isFetching}
                 className="h-9 text-xs"
               >
                 <Download className="mr-1.5 h-3.5 w-3.5" /> Export
@@ -417,98 +431,133 @@ function DashboardContent({
         }
       />
 
+      {setup.length > 0 && (
+        <section
+          aria-labelledby="business-setup-title"
+          className="rounded-2xl border border-primary/20 bg-card p-4 sm:p-6 space-y-4"
+        >
+          <div>
+            <h2 id="business-setup-title" className="text-lg font-semibold">
+              Get your business ready
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Start with these steps, or record a sale right away.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {setup.map((step) => {
+              const action = setupActions[step];
+              return (
+                <Link
+                  key={step}
+                  to={action.to}
+                  search={{ create: true }}
+                  className="min-w-0 rounded-xl border border-border p-4 hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="flex items-center gap-2 text-sm font-semibold">
+                    <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {action.title}
+                  </span>
+                  <span className="mt-1 block text-xs text-muted-foreground">{action.detail}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
       <BusinessQuickActions />
 
-      {/* 6 Primary Financial KPIs */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <KpiCard
-          label="Cash & Bank"
-          value={
-            canViewAccounts
-              ? formatNepaliNumber(
-                  dash.kpis.cashBalanceMinor + dash.kpis.bankBalanceMinor,
-                  currency,
-                )
-              : "Restricted"
-          }
-          icon={<Landmark className="h-4 w-4 text-primary" />}
-          comparison={canViewAccounts ? "Current balance" : "Role restricted"}
-        />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">
+          Financial overview{" "}
+          <span className="ml-1 text-xs font-normal text-muted-foreground">· {scope}</span>
+        </h2>
+        {canViewReports && reportsQuery.isError && (
+          <Button variant="outline" size="sm" onClick={() => void reportsQuery.refetch()}>
+            Retry report
+          </Button>
+        )}
+      </div>
+      {canViewReports && reportsQuery.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          Could not load the selected period. Current balances remain visible; period totals and
+          export are unavailable.
+        </p>
+      )}
+
+      <div className="grid gap-3 grid-cols-1 min-[380px]:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label="Total Sales"
-          value={formatNepaliNumber(activeSalesMinor, currency)}
+          value={monetaryValue(totals?.totalSalesMinor, canViewSales)}
           icon={<Receipt className="h-4 w-4 text-primary" />}
-          comparison={salesCmp.text}
-          trend={salesCmp.trend}
-          trendTone={
-            salesCmp.trend === "up"
-              ? "positive"
-              : salesCmp.trend === "down"
-                ? "negative"
-                : "neutral"
-          }
+          comparison={scope}
         />
         <KpiCard
           label="Total Purchases"
-          value={
-            activePurchasesMinor !== null
-              ? formatNepaliNumber(activePurchasesMinor, currency)
-              : "Restricted"
-          }
+          value={monetaryValue(
+            totals?.totalPurchasesMinor,
+            can("profits:view") && can("purchases:read"),
+          )}
           icon={<ShoppingBag className="h-4 w-4 text-info" />}
-          comparison={activePurchasesMinor !== null ? purCmp.text : "Role restricted"}
-          trend={purCmp.trend}
+          comparison={scope}
         />
         <KpiCard
           label="Total Expenses"
-          value={formatNepaliNumber(activeExpensesMinor, currency)}
+          value={monetaryValue(totals?.totalExpensesMinor, can("expenses:read"))}
           icon={<Wallet className="h-4 w-4 text-destructive" />}
-          comparison={expCmp.text}
-          trend={expCmp.trend}
-          trendTone={
-            expCmp.trend === "up" ? "negative" : expCmp.trend === "down" ? "positive" : "neutral"
-          }
+          comparison={scope}
         />
         <KpiCard
           label="Net Profit"
-          value={
-            activeProfitMinor !== null
-              ? formatNepaliNumber(activeProfitMinor, currency)
-              : "Restricted"
-          }
+          value={monetaryValue(totals?.netProfitMinor, can("profits:view"))}
           icon={<TrendingUp className="h-4 w-4 text-success" />}
-          comparison={
-            activeProfitMinor === null
-              ? "Role restricted"
-              : activeProfitMinor >= 0
-                ? "Net surplus"
-                : "Net deficit"
-          }
-          trend={
-            activeProfitMinor !== null && activeProfitMinor > 0
-              ? "up"
-              : activeProfitMinor !== null && activeProfitMinor < 0
-                ? "down"
-                : "neutral"
-          }
-          trendTone={activeProfitMinor !== null && activeProfitMinor >= 0 ? "positive" : "negative"}
-        />
-        <KpiCard
-          label="Receivables"
-          value={formatNepaliNumber(dash.kpis.receivableMinor, currency)}
-          icon={<ArrowDownRight className="h-4 w-4 text-warning" />}
-          comparison={`Payable: ${formatNepaliNumber(dash.kpis.payableMinor, currency)}`}
+          comparison={scope}
         />
       </div>
+      <section aria-labelledby="current-balances-heading" className="space-y-3">
+        <h2 id="current-balances-heading" className="text-base font-semibold">
+          Current balances
+        </h2>
+        <div className="grid gap-3 grid-cols-1 min-[380px]:grid-cols-2">
+          <KpiCard
+            label="Cash & Bank"
+            value={
+              canViewAccounts
+                ? formatNepaliNumber(
+                    dash.kpis.cashBalanceMinor + dash.kpis.bankBalanceMinor,
+                    currency,
+                  )
+                : "Restricted"
+            }
+            icon={<Landmark className="h-4 w-4 text-primary" />}
+            comparison={canViewAccounts ? "Current balance" : "Role restricted"}
+          />
+          <KpiCard
+            label="Receivables"
+            value={
+              canViewParties
+                ? formatNepaliNumber(dash.kpis.receivableMinor, currency)
+                : "Restricted"
+            }
+            icon={<ArrowDownRight className="h-4 w-4 text-warning" />}
+            comparison={
+              canViewParties
+                ? `Current payable: ${formatNepaliNumber(dash.kpis.payableMinor, currency)}`
+                : "Role restricted"
+            }
+          />
+        </div>
+      </section>
 
-      {/* 4 Recharts Visualizations (2x2 Grid) */}
+      {/* Rolling trends are separate from the report-period summary. */}
+      <h2 className="text-base font-semibold">Trends and expenses</h2>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="min-w-0 card-elevated p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="section-title">Income vs Expenses</h2>
               <p className="text-xs text-muted-foreground">
-                Monthly sales inflow vs operating spend
+                Last six calendar months · invoices and expenses
               </p>
             </div>
           </div>
@@ -539,8 +588,12 @@ function DashboardContent({
                     fontSize: 12,
                   }}
                 />
-                <Bar dataKey="sales" name="Income / Sales" fill="#2563EB" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="expenses" name="Expenses" fill="#DC2626" radius={[4, 4, 0, 0]} />
+                {canViewSales && (
+                  <Bar dataKey="sales" name="Invoice sales" fill="#2563EB" radius={[4, 4, 0, 0]} />
+                )}
+                {can("expenses:read") && (
+                  <Bar dataKey="expenses" name="Expenses" fill="#DC2626" radius={[4, 4, 0, 0]} />
+                )}
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -551,7 +604,7 @@ function DashboardContent({
             <div>
               <h2 className="section-title">Sales & Purchase Volume</h2>
               <p className="text-xs text-muted-foreground">
-                Sales revenue compared to stock purchases
+                Last six calendar months · invoices and purchases
               </p>
             </div>
           </div>
@@ -582,8 +635,12 @@ function DashboardContent({
                     fontSize: 12,
                   }}
                 />
-                <Bar dataKey="sales" name="Sales" fill="#16A34A" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="purchases" name="Purchases" fill="#64748B" radius={[4, 4, 0, 0]} />
+                {canViewSales && (
+                  <Bar dataKey="sales" name="Sales" fill="#16A34A" radius={[4, 4, 0, 0]} />
+                )}
+                {can("profits:view") && can("purchases:read") && (
+                  <Bar dataKey="purchases" name="Purchases" fill="#64748B" radius={[4, 4, 0, 0]} />
+                )}
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -592,7 +649,9 @@ function DashboardContent({
         <div className="min-w-0 card-elevated p-5">
           <div className="mb-4">
             <h2 className="section-title">Revenue Trend</h2>
-            <p className="text-xs text-muted-foreground">Monthly invoice revenue</p>
+            <p className="text-xs text-muted-foreground">
+              Last six calendar months · invoice revenue
+            </p>
           </div>
           <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -621,15 +680,17 @@ function DashboardContent({
                     fontSize: 12,
                   }}
                 />
-                <Area
-                  type="monotone"
-                  dataKey="sales"
-                  name="Revenue"
-                  stroke="#2563EB"
-                  fill="#2563EB"
-                  fillOpacity={0.12}
-                  strokeWidth={2}
-                />
+                {canViewSales && (
+                  <Area
+                    type="monotone"
+                    dataKey="sales"
+                    name="Revenue"
+                    stroke="#2563EB"
+                    fill="#2563EB"
+                    fillOpacity={0.12}
+                    strokeWidth={2}
+                  />
+                )}
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -639,15 +700,23 @@ function DashboardContent({
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="section-title">Expense Breakdown</h2>
-              <p className="text-xs text-muted-foreground">Top operating cost categories</p>
+              <p className="text-xs text-muted-foreground">
+                {canViewReports ? "Selected period" : "Recent expenses only"}
+              </p>
             </div>
-            <Link to="/expenses" className="text-xs font-medium text-primary hover:underline">
-              View all
-            </Link>
+            {can("expenses:read") && (
+              <Link to="/expenses" className="text-xs font-medium text-primary hover:underline">
+                View all
+              </Link>
+            )}
           </div>
           {expenseBreakdown.length === 0 ? (
             <div className="flex h-60 items-center justify-center text-xs text-muted-foreground">
-              No categorized expenses recorded yet.
+              {!can("expenses:read")
+                ? "Expense access is restricted."
+                : canViewReports && !totals
+                  ? "Selected period unavailable."
+                  : "No categorized expenses recorded."}
             </div>
           ) : (
             <div className="grid sm:grid-cols-2 items-center gap-4 sm:h-60">
@@ -827,13 +896,15 @@ function DashboardContent({
             <h2 className="section-title flex items-center gap-1.5">
               <AlertTriangle className="h-4 w-4 text-warning" /> Low Stock Products
             </h2>
-            <Link to="/inventory" className="text-xs font-medium text-primary hover:underline">
-              Inventory →
-            </Link>
+            {can("inventory:read") && (
+              <Link to="/inventory" className="text-xs font-medium text-primary hover:underline">
+                Inventory →
+              </Link>
+            )}
           </div>
           {dash.lowStockProducts.length === 0 ? (
             <p className="py-8 text-center text-xs text-muted-foreground">
-              All stocked SKUs are healthy.
+              {can("inventory:read") ? "No low-stock items." : "Inventory access is restricted."}
             </p>
           ) : (
             <div className="divide-y divide-border">
@@ -855,7 +926,7 @@ function DashboardContent({
           )}
         </div>
 
-        {/* Top-Selling Products */}
+        {/* Top Products · Loaded Invoices */}
         <div className="min-w-0 card-elevated p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="section-title flex items-center gap-1.5">
@@ -881,7 +952,7 @@ function DashboardContent({
             <div className="divide-y divide-border">
               {topSellingProducts.map((item) => (
                 <div
-                  key={item.name}
+                  key={item.key}
                   className="flex items-center justify-between gap-2 py-2.5 text-xs"
                 >
                   <div className="min-w-0">

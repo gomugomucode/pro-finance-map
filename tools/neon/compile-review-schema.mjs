@@ -17,6 +17,11 @@ export function compileReviewSchema() {
     if (name.includes('receipt_document_vault')) sql = sql.replace(/insert into storage\.buckets[\s\S]*?-- 6\. Audit Trigger/, '-- Native object storage is a separate release gate.\n-- 6. Audit Trigger');
     if (name.includes('storage_hardening')) sql = '-- Native object storage hardening is a separate release gate.\n';
     if (name.includes('business_security_consolidation')) sql = sql.replace(/create policy "business receipt access" on storage\.objects[\s\S]*?\);\s*\n\s*-- Owner identity/, '-- Native storage authorization is a separate release gate.\n\n-- Owner identity');
+    // Supabase's hosted role names and migration owner do not exist on Neon.
+    // Keep the hardening revocations, applying default ACLs to the actual review owner.
+    if (name.includes('hosted_default_grant_hardening')) {
+      sql = sql.replace(/\banon\b/g, 'anonymous').replace(/alter default privileges for role postgres/gi, 'alter default privileges');
+    }
     // The review branch is not exposed to app clients while security is evaluated.
     sql = sql.replace(/^\s*grant\s+[^\n;]+;\s*$/gim, '');
     sql = sql.replace(/^\s*execute format\('grant [^\n]+\n/gim, '');

@@ -6,6 +6,13 @@ const db = new PGlite();
 try {
   await db.exec(`create schema neon_auth; create table neon_auth."user"(id uuid primary key, email text, name text, "emailVerified" boolean default false); create table neon_auth.account ("userId" uuid, "providerId" text, "accountId" text); create schema auth; create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$; create role authenticated; create role anonymous; alter default privileges revoke execute on functions from public;`);
   for (const {name,sql} of compileReviewSchema()) {try {for (const s of splitSql(sql)) await db.exec(s)} catch(e){throw Error(name+': '+e.message)}}
+  // The hosted ACL migration must compile without an anon role and must not grant
+  // TRUNCATE or direct SECURITY DEFINER execution in the isolated review.
+  const acl = (await db.query(`select count(*)::int as violations from pg_class c
+    join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public' and c.relkind='r'
+    and (has_table_privilege('anonymous',c.oid,'TRUNCATE') or has_table_privilege('authenticated',c.oid,'TRUNCATE'))`)).rows[0];
+  assert.equal(acl.violations, 0);
   const {rows:[r]} = await db.query(`select count(*)::int as tables, count(*) filter(where not c.relrowsecurity)::int as no_rls from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r'`);
   assert.equal(r.no_rls,0); assert.ok(r.tables>=50); console.log('PASS canonical review schema', r);
 

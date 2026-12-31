@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { verifyReadiness } from './verify-production-readiness.mjs';
+const pass=Object.fromEntries(['auth_schema_present','required_tables_present','required_functions_present','all_public_tables_rls','no_direct_table_grants','identity_mapping_present','latest_queue_schema_present'].map(k=>[k,true]));
+const identities={ready:true,staged_users:5,verified_matches:5,target_users:5,pending_users:0};
+assert.equal(verifyReadiness(pass,5,5,identities).readyForFurtherVerification,true);
+assert.equal(verifyReadiness(pass,5,5).readyForFurtherVerification,false);
+assert.equal(verifyReadiness(pass,5,5,{...identities,verified_matches:4,pending_users:1}).readyForFurtherVerification,false);
+assert.equal(verifyReadiness(pass,5,5,{...identities,target_users:6}).readyForFurtherVerification,false);
+assert.deepEqual(verifyReadiness({...pass,required_tables_present:false},0,5).blockers,['required_tables_present','auth_user_count_mismatch','verified_google_identity_mismatch']);
+assert.equal(verifyReadiness({},5,5).readyForFurtherVerification,false);
+assert.equal(verifyReadiness(pass,0,0).readyForFurtherVerification,false);
+console.log('PASS Neon readiness gate: schema, permissions, verified Google identity manifest match');

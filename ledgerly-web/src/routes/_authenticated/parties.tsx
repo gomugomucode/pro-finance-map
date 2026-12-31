@@ -1,3 +1,6 @@
+import { BusinessFilterBar } from "@/components/BusinessFilterBar";
+import { invalidateBusinessRecords } from "@/lib/business-query-cache";
+import { BusinessDataState } from "@/components/BusinessDataState";
 import { useProfile } from "@/hooks/useProfile";
 import { useBusinessWrite } from "@/hooks/useBusinessWrite";
 import { PendingBusinessWrite } from "@/components/PendingBusinessWrite";
@@ -165,7 +168,7 @@ function PartiesContent({
         },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["business_parties", businessId] });
+      await invalidateBusinessRecords(queryClient, businessId);
       toast.success("Party created.");
       setAddOpen(false);
       setPName("");
@@ -192,7 +195,7 @@ function PartiesContent({
         },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["business_parties", businessId] });
+      await invalidateBusinessRecords(queryClient, businessId);
       toast.success("Party updated.");
       setEditParty(null);
     },
@@ -217,10 +220,7 @@ function PartiesContent({
         setPaymentParty(null);
         return;
       }
-      await queryClient.invalidateQueries({ queryKey: ["business_parties", businessId] });
-      await queryClient.invalidateQueries({ queryKey: ["party_ledger", businessId] });
-      await queryClient.invalidateQueries({ queryKey: ["business_accounts", businessId] });
-      await queryClient.invalidateQueries({ queryKey: ["business_dashboard", businessId] });
+      await invalidateBusinessRecords(queryClient, businessId);
       toast.success("Payment recorded and ledger updated.");
       setPaymentParty(null);
       setPayAmount("0");
@@ -369,6 +369,15 @@ function PartiesContent({
     },
   ];
 
+  if (partiesQuery.isError || partiesQuery.isPending)
+    return (
+      <BusinessDataState
+        label="parties"
+        failed={partiesQuery.isError}
+        retry={() => void partiesQuery.refetch()}
+      />
+    );
+
   return (
     <div className="space-y-6">
       {canPay && (
@@ -397,6 +406,20 @@ function PartiesContent({
         />
       </div>
 
+      <div className="space-y-2">
+        <h2 className="text-base font-semibold">Party directory</h2>
+        <BusinessFilterBar
+          label="Filter parties by balance"
+          value={balanceFilter}
+          onChange={setBalanceFilter}
+          options={[
+            { value: "all", label: "All balances" },
+            { value: "receivable", label: "To collect" },
+            { value: "payable", label: "To pay" },
+            { value: "settled", label: "Settled" },
+          ]}
+        />
+      </div>
       <DataTable
         data={filtered}
         columns={columns}
@@ -430,17 +453,6 @@ function PartiesContent({
                 </TabsTrigger>
               </TabsList>
             </Tabs>
-            <Select value={balanceFilter} onValueChange={setBalanceFilter}>
-              <SelectTrigger className="h-11 sm:h-9 w-full sm:w-36 text-xs bg-card">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Balances</SelectItem>
-                <SelectItem value="receivable">Receivable</SelectItem>
-                <SelectItem value="payable">Payable</SelectItem>
-                <SelectItem value="settled">Settled</SelectItem>
-              </SelectContent>
-            </Select>
           </>
         }
         mobileCard={(p) => {
