@@ -22,11 +22,13 @@ import { syncPosSale, getPosCatalog } from "@/lib/finance.functions";
 import { useProfile } from "@/hooks/useProfile";
 import {
   posSyncPayload,
+  pendingPosKey,
   readPendingPos,
   storePendingPos,
   removePendingPos,
   type PendingPos,
 } from "@/lib/pos-sync";
+import { acknowledgePending } from "@/lib/pending-ack";
 import { CameraBarcodeDialog } from "@/components/CameraBarcodeDialog";
 import { formatNepaliNumber } from "@/lib/business-accounting";
 import { canUsePos } from "@/lib/business-workflows";
@@ -210,9 +212,15 @@ function Register({
     setMessage("");
     setSaved(null);
     try {
+      const current = readPendingPos(sessionStorage, userId, businessId);
+      if (!current || JSON.stringify(current) !== JSON.stringify(entry))
+        throw new Error("Pending sale changed. Reload before syncing.");
       const attempted = { ...entry, attempted: true };
       storePendingPos(sessionStorage, attempted);
       setPending(attempted);
+      const key = pendingPosKey(userId, businessId);
+      const sent = sessionStorage.getItem(key);
+      if (sent === null) throw new Error("Pending sale disappeared.");
       const result = await syncPosSale({
         data: {
           business_id: attempted.business_id,
@@ -222,7 +230,7 @@ function Register({
         },
       });
       // Do not unlock a new sale until the acknowledged draft is removed.
-      removePendingPos(sessionStorage, userId, businessId);
+      acknowledgePending(sessionStorage, key, sent, result);
       setPending(null);
       setCart([]);
       setCustomer("");
@@ -286,6 +294,8 @@ function Register({
         payload,
       };
       // Persist before sending. If local storage is unavailable, fail closed.
+      if (readPendingPos(sessionStorage, userId, businessId))
+        throw new Error("Sync the existing pending sale first.");
       storePendingPos(sessionStorage, entry);
       setPending(entry);
       setMessage("");
