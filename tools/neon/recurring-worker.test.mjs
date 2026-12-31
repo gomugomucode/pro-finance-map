@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { runRecurringWorker, workerConfig } from './recurring-worker.mjs';
+assert.deepEqual(await runRecurringWorker({},()=>{throw Error('should not connect')}),{enabled:false});
+const host='ep-example-pooler.c-6.ap-southeast-1.aws.neon.tech';
+const env={RECURRING_WORKER_ENABLED:'true',RECURRING_WORKER_STAGE:'review',RECURRING_WORKER_EXPECTED_HOST:host,RECURRING_WORKER_DATABASE_URL:'postgresql://worker:example@'+host+'/neondb?sslmode=verify-full'};
+assert.throws(()=>workerConfig({...env,RECURRING_WORKER_STAGE:'production'}));
+assert.throws(()=>workerConfig({...env,RECURRING_WORKER_DATABASE_URL:env.RECURRING_WORKER_DATABASE_URL.replace('verify-full','disable')}));
+let closed=false; const values=['posted','deferred','empty'];
+const result=await runRecurringWorker(env,()=>({connect:async()=>{},end:async()=>{closed=true;},query: async sql=>({rows:[sql.includes('enqueue')?{n:2}:{s:values.shift()}]})}));
+assert.deepEqual(result,{enabled:true,enqueued:2,posted:1,skipped:0,deferred:1});
+assert.equal(closed,true);
+console.log('PASS recurring worker: disabled by default, review TLS gate, bounded work');
