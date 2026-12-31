@@ -16,6 +16,7 @@ test.describe("KhataFlow public and signed-out business workflows", () => {
 
   test("sign-in form labels and invalid email validation", async ({ page }) => {
     await page.goto("/auth");
+    await expect(page.locator("[data-auth-ready=true]")).toBeVisible();
     await expect(page.getByRole("heading", { name: /sign in to KhataFlow/i })).toBeVisible();
     const email = page.getByLabel("Email", { exact: true });
     const password = page.getByLabel("Password", { exact: true });
@@ -31,6 +32,7 @@ test.describe("KhataFlow public and signed-out business workflows", () => {
 
   test("Google, phone OTP and password recovery entry points render", async ({ page }) => {
     await page.goto("/auth");
+    await expect(page.locator("[data-auth-ready=true]")).toBeVisible();
     await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
     await page.getByRole("button", { name: /Phone OTP/ }).click();
     await expect(page.getByPlaceholder("98XXXXXXXX")).toBeVisible();
