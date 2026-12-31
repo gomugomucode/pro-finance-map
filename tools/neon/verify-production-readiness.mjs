@@ -2,11 +2,16 @@ import pg from 'pg';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export function verifyReadiness(row, authUsers, expectedUsers) {
+export function verifyReadiness(row, authUsers, expectedUsers, identityStatus) {
   const gates = ['auth_schema_present','required_tables_present','required_functions_present','all_public_tables_rls','no_direct_table_grants','identity_mapping_present','latest_queue_schema_present'];
   const blockers = gates.filter(gate=>row?.[gate]!==true);
   if (!Number.isSafeInteger(authUsers) || !Number.isSafeInteger(expectedUsers) ||
       expectedUsers<1 || authUsers!==expectedUsers) blockers.push('auth_user_count_mismatch');
+  if (identityStatus?.ready!==true ||
+      identityStatus.staged_users!==expectedUsers ||
+      identityStatus.verified_matches!==expectedUsers ||
+      identityStatus.target_users!==expectedUsers ||
+      identityStatus.pending_users!==0) blockers.push('verified_google_identity_mismatch');
   return {readyForFurtherVerification:blockers.length===0,blockers};
 }
 export async function run(env=process.env) {
@@ -23,8 +28,15 @@ export async function run(env=process.env) {
   try {
     await client.query('begin isolation level repeatable read read only');
     const {rows:[row]}=await client.query(readFileSync(new URL('./production-preflight.sql',import.meta.url),'utf8'));
-    const {rows:[{count}]}=await client.query('select count(*)::int count from neon_auth."user"');
-    return verifyReadiness(row,count,expectedUsers);
+    // A matching count alone cannot prove that the same people were migrated.
+    const {rows:[statusTables]}=await client.query(`select
+      to_regclass('neon_auth.account') is not null
+      and to_regclass('ledgerly_migration_private.google_identity_manifest') is not null
+      and to_regclass('neon_auth."user"') is not null as present`);
+    const identityStatus=statusTables.present
+      ? (await client.query(readFileSync(new URL('./identity-manifest-status.sql',import.meta.url),'utf8'))).rows[0]
+      : null;
+    return verifyReadiness(row,identityStatus?.target_users,expectedUsers,identityStatus);
   } finally {
     try { await client.query('rollback'); } finally { await client.end(); }
   }
